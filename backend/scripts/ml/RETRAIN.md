@@ -690,6 +690,7 @@ Read it before quoting any accuracy figure. Short version:
 
 
 
+
 ## Ticketmaster backfill: CLOSED, impossible (measured 2026-09-01)
 
 The backlog carried "Philly Ticketmaster event backfill + ablation" since
