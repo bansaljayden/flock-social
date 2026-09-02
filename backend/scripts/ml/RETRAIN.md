@@ -701,7 +701,10 @@ that ended ten days ago: 0) while an identical future-window control returned
 the API simply drops events once they occur, on every tier. No call budget
 fixes unfetchable data. The intended experiment, real historical event
 signal on PA rows then ablate, is exactly what the sports pipeline already
-delivers (146 distinct game-days inside the corpus window, real schedules,
+delivers (62 distinct game-days, 119 games, inside the corpus window of
+2026-03-10 to 2026-05-18, counted from sports_events.csv on 2026-09-01; an
+earlier version of this line said 146, which no count of the file supports,
+real schedules,
 no attendance guessing) via FLOCK_SPORTS_FEATURES=1 plus sports_ablation.py.
 The only path to real GENERAL event features is forward accumulation:
 collectEvents.js is currently wired into nothing; putting it on a cadence
