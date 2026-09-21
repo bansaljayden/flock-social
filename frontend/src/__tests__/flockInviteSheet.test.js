@@ -1,7 +1,8 @@
 /**
  * THE INVITE SHEET, AND THE TWO SILENT FAILURES AROUND IT.
  *
- * the report. You could not. Opening Invite Friends showed no
+ * On what the sheet was expected to do: "you can go to your friend's
+ * list and just pick them". You could not. Opening Invite Friends showed no
  * list at all. An empty search box returned an empty array, and the only
  * default content was "Available tonight", which is the availability pulses,
  * so a user with eight friends and nobody who had posted a pulse opened the
