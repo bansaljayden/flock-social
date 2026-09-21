@@ -1,6 +1,7 @@
 /**
  * BIRD BRAND MOMENTS — the photoreal mascots are the brand identity now
- *, and this file locks the rules that placement pass
+ * (decided 2026-08-14: "just use the new ones that we made... the warm one
+ * and the cobalt one"), and this file locks the rules that placement pass
  * followed so a later edit cannot silently unwind them:
  *
  *   1. A still bird is a COMPOSITE. The body file's own head is deliberately
@@ -16,7 +17,9 @@
  *      dashboards are work tools and the rAF loop is a per-instance cost.
  *
  *   3. RETIRED 2026-08-25, and replaced, not deleted. The rule used to be
- *      "the bird marks genuine-empty, never an error". the report So errors get birds now.
+ *      "the bird marks genuine-empty, never an error". From the review of
+ *      TestFlight build 26: "Birds on empty and error states. Yes. It should
+ *      be everywhere." So errors get birds now.
  *
  *      What that rule was protecting is still protected, and it is the half
  *      worth keeping: a failed read is not an empty list, and no bird may
@@ -33,7 +36,7 @@
  *
  *   4. Both birds, on purpose. Cobalt where the subject is Flock users, warm
  *      where it is the owner's or the flock's own space. If one of them drops
- *      to zero uses, the mix the brief asked for twice is gone.
+ *      to zero uses, the mix asked for twice is gone.
  *
  *   5. Never a tiny functional glyph. Below ~40px the photograph is a smudge;
  *      that register belongs to Icons.birdie.
@@ -297,7 +300,7 @@ describe('empty AND error states carry a bird', () => {
     expect(failedBranch).not.toContain('No reviews yet');
   });
 
-  test('the states the brief named by hand all have one', () => {
+  test('the states named by hand in the report all have one', () => {
     // "The Reviews tab that failed to load, lists with nothing in them,
     // failed fetches, blocked-users-empty, no-friends, no-flocks,
     // no-search-results, and so on."
@@ -377,7 +380,9 @@ describe('BirdieStill source hygiene', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The 2026-09-01 sweep. the report The first pass covered the venue dashboard, blocked accounts,
+// The 2026-09-01 sweep. From the TestFlight pass of 2026-08-21: "Any error page or
+// no-content page needs a bird. We have five birds, and we can add multiple
+// of them." The first pass covered the venue dashboard, blocked accounts,
 // past flocks and the friend search; this one covered what was left. Each
 // anchor below is a state that had no bird before the sweep. The point of
 // pinning the list is that it cannot shrink quietly: a refactor that drops
