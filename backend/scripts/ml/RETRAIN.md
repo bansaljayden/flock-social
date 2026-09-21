@@ -1,14 +1,18 @@
 # Crowd model: retrain runbook + the continuous-learning loop
 
-**Currently shipped: v2.6.0-starling** (`models/model_metadata.json`,
-trained 2026-08-18 on the clock-corrected corpus, 106 features, ship gate `verdict: ship` on the realtime
-holdout slice). The narrative below was written during the v2.3 work and is
-kept because the *reasoning* still holds; the version numbers in it are not
-current. Always read `model_metadata.json` for live figures.
+**Currently shipped: v2.6.0-starling** (`models/model_metadata.json`, trained
+2026-08-18 on the clock-corrected corpus, 106 features, ship gate
+`verdict: ship` on the realtime holdout slice, CPU-trained and bit-reproducible).
+The artifact's own metadata is the authority on every live figure; this file is
+the procedure that produces one.
 
-Read `ml_overfitting_fixes` doctrine first
-(memory) — high R² alone means NOTHING on this problem; the weekly rows are a
-tautology and the realtime slice is the only honest gate.
+The narrative in the v2.3 section below is kept because its *reasoning* still
+holds, and its version numbers do not.
+
+One rule governs every number this runbook reports: **score the realtime served
+slice.** A high R² on the blended population means nothing here, because the
+weekly rows carry a delta label of zero by construction. The realtime slice is
+the population production serves and it is the only gate.
 
 ## The v2.3 change (why this retrain exists)
 
@@ -241,9 +245,9 @@ serves the rule engine instead and logs why at startup. So:
 
 ## GATE-B: the two-metric alternative — **ARMED 2026-08-28**, as the either-path gate
 
-**the brief made the decision this section was written to wait for** (2026-08-28:
-within-10 is the primary metric, "I'm really big on the one number"), and the
-qmap serves by default the same day. The arming interpretation, since the
+**The decision this section was written to wait for was taken on 2026-08-28:
+within-10 is the primary metric, because it is the one number a user feels.**
+The qmap serves by default from the same day. The arming interpretation, since the
 draft predated the decision: the legacy arms and B1-B3 are ALTERNATIVE
 admission paths (a routine retrain that spends no MAE ships the old way; a
 deliberate dispersion-spending candidate ships the B way), the floor binds on
@@ -254,7 +258,7 @@ The draft below is kept as written.
 
 **The draft (2026-08-20), as it stood before arming.** `quick_eval.py` implements the four criteria
 above and only those. GATE-B is written down so the trade it describes can be
-taken deliberately, in one decision, instead of being smuggled in as
+taken deliberately, in one recorded decision, instead of being smuggled in as
 a waiver of an arm that is doing its job. Arming it is a code change in
 `quick_eval.py` plus that decision. The gate above is not modified.
 
@@ -375,7 +379,7 @@ REPORTED METRICS, naming what remains by design; `corpus_contract
 `prepare_features.py` and cannot be otherwise — it has no folds.
 
 
-## Holiday / holiday-eve features
+## Holiday / holiday-eve features (plumbing spec)
 
 The data has `is_holiday` (stamped at collection) but NO date column, and
 weekly rows are dateless by nature ("typical Tuesday"), so holiday-EVE
