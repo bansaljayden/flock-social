@@ -143,8 +143,9 @@ function hedgeLabel(label) {
 // in weekly rows whose label equals the baseline by construction: 33.3% and
 // not 87.3% on v2.6.0-starling. On 2.8.0-starling it is neither the blended
 // 96.8% nor the served slice's 92.6%, whose rows are mostly readings the data
-// provider generated from its own weekly forecast, but 38.3%, measured on real
-// readings in a city it never trained on (mlPredictor REAL_READINGS_MEASURED).
+// provider generated from its own weekly forecast, but 37.4%, measured on real
+// readings in a city it never trained on, served with no reading input, as it
+// serves since the label quarantine (mlPredictor REAL_READINGS_MEASURED).
 // Do not "improve" this by pointing it at either larger number.
 //
 // TURN THIS BACK TO false if the served artifact is ever rolled back to a
@@ -328,7 +329,7 @@ function describePublishedArithmetic(result, { reportsBlended = false, ownerRead
 // model path now reports 'measured_accuracy' and the number means what its name
 // implies, but only for the metric mlPredictor actually publishes:
 // training_metrics_by_population.realtime_served.within_15 on v2.6.0-starling
-// (33.3%), and on 2.8.0-starling the 38.3% measured on real readings, not that
+// (33.3%), and on 2.8.0-starling the 37.4% measured on real readings, not that
 // artifact's served slice (92.6%, mostly readings the data provider generated
 // from its own weekly forecast). The blended figure over all training rows
 // (87.3%, then 96.8%) is still not this number and still must not become it:

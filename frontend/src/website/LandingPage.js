@@ -489,11 +489,13 @@ export default function LandingPage() {
                 (lib/crowd.js), never the model.
                 No live reading has come in since 2026-11-25 15:59 UTC (the
                 provider's subscription was cancelled at 11:08 EST, 16:08 UTC,
-                that day), so the copy names none; the trailing offset from
-                earlier readings is one of 2.8.0's inputs (recent_offset;
-                v2.6.0 added it after the model at weight 0.5) until its 28-day
-                window empties, about 2026-12-23
-                (mlPredictor.js OFFSET_WINDOW_HOURS). "Will be": every number is
+                that day), so the copy names none. The trailing offset is one
+                of 2.8.0's inputs (recent_offset; v2.6.0 added it after the
+                model at weight 0.5), and it is empty too: every reading in its
+                28-day window (mlPredictor.js OFFSET_WINDOW_HOURS) is one the
+                provider generated, and the label quarantine
+                (backend/services/labelQuarantine.json, 2026-11-28) keeps those
+                out of serving. "Will be": every number is
                 a forecast. The quieter pick is the venue card's own suggestion. */}
             <p className="lp-lead">
               Search any place below. Where Flock knows a place’s usual week,

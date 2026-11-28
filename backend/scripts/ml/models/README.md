@@ -28,8 +28,13 @@ On real readings it never trained on, 9,912 in Miami from 2026-09-05 to 10-12
 with no reading from the hour before, 2.8.0-starling is within 15 points 38.3%
 of the time and within 10 points 27.0%. The stored weekly chart scores 38.5%
 and 28.4% on the same readings, so the model runs level with it, with an
-average miss about 3 points smaller (25.2 against 28.4). That 38.3 is the
-confidence `services/mlPredictor.js` publishes for the model's numbers
+average miss about 3 points smaller (25.2 against 28.4). Those numbers had the
+offsets of Miami's older real readings. Since the label quarantine of
+2026-11-28 (`services/labelQuarantine.json`) no generated reading reaches
+serving and none has come since 2026-11-25, so the app serves the model with
+no reading input: on the 9,893 of those readings at hours with a curve it is
+within 15 points 37.4% of the time (26.3% within 10, MAE 25.8). That 37.4 is
+the confidence `services/mlPredictor.js` publishes for the model's numbers
 (`REAL_READINGS_MEASURED`). `../MODEL-METRICS.md` has the rest.
 
 ## A model over 50 MB: commit `crowd_model.onnx.gz` instead

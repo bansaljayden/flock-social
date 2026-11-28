@@ -39,8 +39,8 @@
 // provider generated from its own weekly forecast after 2026-10-23, so it
 // describes agreement with the provider, not real crowds. An artifact named in
 // mlPredictor's REAL_READINGS_MEASURED publishes the figure measured on real
-// readings instead (2.8.0-starling: 38.3% on 9,912 Miami readings, a city it
-// never trained on); every other artifact publishes exactly what it did
+// readings instead (2.8.0-starling: 37.4% on 9,893 Miami readings, a city it
+// never trained on, served with no reading input); every other artifact publishes exactly what it did
 // before; and every number whose only figure was measured on generated
 // readings (a zero-curve hour, the month average, the category table)
 // publishes 'unmeasured'. Those figures ARE constants, measured once on the
@@ -621,16 +621,19 @@ function datesIn(s) {
 const LAST_REAL_DAY = '2026-10-12';
 const FIRST_GENERATED_DAY = '2026-10-23';
 
-test('REAL_READINGS_MEASURED names 2.8.0-starling: 38.3 within 15 on 9,912 real Miami readings it never trained on', () => {
+test('REAL_READINGS_MEASURED names 2.8.0-starling: 37.4 within 15 on 9,893 real Miami readings it never trained on, served with no reading input', () => {
   assert.deepEqual(Object.keys(REAL_READINGS_MEASURED), [REAL_VERSION]);
   const m = REAL_READINGS_MEASURED[REAL_VERSION];
   assert.ok(Object.isFrozen(REAL_READINGS_MEASURED) && Object.isFrozen(m));
-  assert.equal(m.within15, 38.3);
-  assert.equal(m.rows, 9912);
+  assert.equal(m.within15, 37.4);
+  assert.equal(m.rows, 9893);
   assert.match(m.population, /2026-09-05\.\.10-12/);
   assert.match(m.population, /Miami/);
   assert.match(m.population, /never trained on/);
-  assert.match(m.population, /none with a reading from the hour before/);
+  // The state the app serves in since the label quarantine: no generated
+  // reading reaches the offset or the nowcast, and no reading has come since.
+  assert.match(m.population, /with no reading input/);
+  assert.match(m.population, /label quarantine/);
   const dates = datesIn(m.population);
   assert.ok(dates.length >= 2);
   for (const d of dates) assert.ok(d <= LAST_REAL_DAY, `${d}: every reading under it was a measurement`);
@@ -638,7 +641,7 @@ test('REAL_READINGS_MEASURED names 2.8.0-starling: 38.3 within 15 on 9,912 real 
   assert.notEqual(m.within15, META.training_metrics_by_population.realtime_served.within_15);
 });
 
-test('2.8.0-starling publishes 38, or 23 without a live temperature reading, with the real readings\' population and row count', async () => {
+test('2.8.0-starling publishes 37, or 22 without a live temperature reading, with the real readings\' population and row count', async () => {
   const m = REAL_READINGS_MEASURED[REAL_VERSION];
   await withLoadedModel(async (fresh) => {
     const venue = venueWithBaseline();
@@ -647,15 +650,15 @@ test('2.8.0-starling publishes 38, or 23 without a live temperature reading, wit
     assert.equal(withWx.predictionMethod, 'ml');
     assert.equal(noWx.predictionMethod, 'ml');
     assert.equal(withWx.modelVersion, REAL_VERSION);
-    assert.equal(withWx.confidence, 38);
-    assert.equal(noWx.confidence, 23, '38 less the 15 the rule engine adds for a live reading');
+    assert.equal(withWx.confidence, 37);
+    assert.equal(noWx.confidence, 22, '37 less the 15 the rule engine adds for a live reading');
     const block = (penalty) => ({
       status: 'measured',
       means: 'measured_accuracy',
       metric: 'within_15_real_readings',
       population: m.population,
-      populationRows: 9912,
-      measuredPercent: 38.3,
+      populationRows: 9893,
+      measuredPercent: 37.4,
       weatherPenalty: penalty,
     });
     assert.deepEqual(withWx.confidenceMeasurement, block(0));
@@ -687,8 +690,8 @@ test('the version a figure is published for moves the claim and nothing else: sc
   // The strip's hours carry no confidence of their own; the whole entry is
   // the same under both versions.
   assert.deepEqual(real.strip, unlisted.strip);
-  // Only the claim differs: 38 against the 93 the artifact's own figure gave.
-  assert.equal(real.now.confidence, 38);
+  // Only the claim differs: 37 against the 93 the artifact's own figure gave.
+  assert.equal(real.now.confidence, 37);
   assert.equal(unlisted.now.confidence, Math.round(META.training_metrics_by_population.realtime_served.within_15));
 });
 

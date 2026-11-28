@@ -82,11 +82,19 @@ describe('the price-change line is a condition, not a sender', () => {
     // blocked accounts, and 7 says Roost lists its sources, with their dates,
     // at the end of an answer. November 26: 7 says the crowd model makes the
     // number and busyness collection ended on November 25, and 14 says Flock
-    // is free to use instead of "free today". A later change to the words
-    // moves it again.
-    expect(TERMS).toContain("const EFFECTIVE_DATE = 'November 26, 2026';");
+    // is free to use instead of "free today". November 28: 7 no longer says a
+    // collected reading can adjust an estimate for four weeks, since the label
+    // quarantine keeps the provider's generated readings of 23 October to 25
+    // November out of every estimate. A later change to the words moves it
+    // again.
+    expect(TERMS).toContain("const EFFECTIVE_DATE = 'November 28, 2026';");
     const terms = MIRROR.slice(MIRROR.indexOf('  terms: ['));
-    expect(terms).toContain('["p", "Effective November 26, 2026"],');
+    expect(terms).toContain('["p", "Effective November 28, 2026"],');
+    const flat = (s) => s.replace(/\s+/g, ' ');
+    for (const copy of [flat(TERMS), terms]) {
+      expect(copy).toContain("since November 28, 2026 no reading we collected adjusts a venue's estimate.");
+      expect(copy).not.toMatch(/can still adjust a venue's estimate for up to four weeks/);
+    }
   });
 });
 
