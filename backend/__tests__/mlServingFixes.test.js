@@ -218,11 +218,13 @@ test('zeroCurveServes: only the measured artifact, in the measured configuration
   assert.equal(I.zeroCurveServes(meta, ok), true);
   assert.equal(I.zeroCurveServes({ ...meta, model_version: '2.7.0-test' }, ok), false);
   // The November 2026 retrain was replayed on these hours before it shipped,
-  // and no artifact after it has been. What serves is its own list
-  // (ZERO_CURVE_ALSO_SERVES); the replay's figures (ZERO_CURVE_ALSO_MEASURED)
-  // are a record of generated readings and decide nothing.
-  assert.deepEqual([...I.ZERO_CURVE_ALSO_SERVES], ['2.8.0-starling']);
-  assert.deepEqual(Object.keys(I.ZERO_CURVE_ALSO_MEASURED), ['2.8.0-starling']);
+  // and 3.0.0-starling was measured there on real readings (2026-11-28). What
+  // serves is its own list (ZERO_CURVE_ALSO_SERVES); the figures
+  // (ZERO_CURVE_ALSO_MEASURED) are a record and decide nothing.
+  assert.deepEqual([...I.ZERO_CURVE_ALSO_SERVES], ['2.8.0-starling', '3.0.0-starling']);
+  assert.deepEqual(Object.keys(I.ZERO_CURVE_ALSO_MEASURED), ['2.8.0-starling', '3.0.0-starling']);
+  assert.equal(I.ZERO_CURVE_ALSO_MEASURED['3.0.0-starling'].readings, 'real');
+  assert.equal(I.zeroCurveServes({ ...meta, model_version: '3.0.0-starling' }, ok), true);
   assert.equal(I.zeroCurveServes({ ...meta, model_version: '2.8.0-starling' }, ok), true);
   assert.equal(I.zeroCurveServes({ ...meta, model_version: '2.8.0-starling' }, { ...ok, nowcast: false }), false);
   assert.equal(I.zeroCurveServes({ ...meta, model_version: '2.8.1-starling' }, ok), false);
