@@ -1383,8 +1383,15 @@ function onnxSource() {
 function logServedAccuracy(version, served) {
   const published = artifactFigure(served, version);
   if (published.status === 'measured') {
+    // Why the artifact's own slice is not published depends on the artifact:
+    // 2.8.0-starling's rows are mostly readings the provider generated;
+    // 3.0.0-starling's are real but are its own training readings, each city
+    // held out in turn, not the out-of-sample Miami readings the table names.
+    const whyNot = version === '3.0.0-starling'
+      ? 'those are its own training readings scored with each city held out in turn, and what is published is its figure on real readings in a city it never trained on'
+      : 'most of those rows are readings the data provider generated from its own weekly forecast, not measurements';
     const own = published !== served && served.status === 'measured'
-      ? ` The artifact's own ${served.metric} on ${served.population} (${served.percent}%) is NOT published: most of those rows are readings the data provider generated from its own weekly forecast, not measurements (REAL_READINGS_MEASURED).`
+      ? ` The artifact's own ${served.metric} on ${served.population} (${served.percent}%) is NOT published: ${whyNot} (REAL_READINGS_MEASURED).`
       : '';
     console.log(`[MLPredictor] confidence published = ${published.percent}% (${published.metric} on ${published.population}${published.rows ? `, ${published.rows} rows` : ''}).${own} The blended training_metrics figure ${metadata.training_metrics?.within_15}% is NOT published: most of those rows are weekly anchors whose label equals the baseline by construction.`);
   } else {
