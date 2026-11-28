@@ -186,9 +186,15 @@ export default function ResearchPage() {
               computer the size of a credit card count the people in a room from
               their heat alone?
             </p>
-            {/* The November note (the 96%, on hold until the provider answers)
-                came off the page on 2026-11-28, his call ("Get rid of this").
-                The forecast paper and llms.txt still report it, on hold. */}
+            {/* The November note, one sentence since 2026-11-28 (his calls: "Get
+                rid of this", then "Just use the 96"). The figure and its on-hold
+                clause stay in the same sentence (marketingSiteAccessibility's
+                WITHDRAWN rule); the forecast paper says what happened. */}
+            <p className="rs-hero-note">
+              In November, Starling, our crowd model, landed within 10 points of
+              our data provider's readings 96% of the time, a result on hold
+              until the provider confirms those readings were real.
+            </p>
 
             <div className="rs-paper">
               <a className="rs-thumb" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer" aria-hidden="true" tabIndex={-1}>
