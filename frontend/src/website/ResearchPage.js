@@ -186,14 +186,9 @@ export default function ResearchPage() {
               computer the size of a credit card count the people in a room from
               their heat alone?
             </p>
-            <p className="rs-hero-note">
-              In November we retrained Starling, our crowd model, and it landed
-              within 10 points of our data provider's readings 96% of the time,
-              a result on hold because from October 23 those readings repeat the
-              week before far more than real crowds do; we've asked the provider
-              whether they were real. The forecast paper says exactly what
-              happened.
-            </p>
+            {/* The November note (the 96%, on hold until the provider answers)
+                came off the page on 2026-11-28, his call ("Get rid of this").
+                The forecast paper and llms.txt still report it, on hold. */}
 
             <div className="rs-paper">
               <a className="rs-thumb" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer" aria-hidden="true" tabIndex={-1}>

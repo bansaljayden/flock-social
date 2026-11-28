@@ -1096,9 +1096,9 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(page).toContain(`note="Share of the same ${s.rows.toLocaleString('en-US')} live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026, each scored one hour ahead. Flock here is the forecast served from 26 September to mid-October, which moved each venue's weekly pattern with its own latest live readings. We replayed it on every reading, and its settings were fixed before the first one. Higher is better."`);
     expect(page).not.toContain('None of them was used to set the forecast. ');
 
-    // (a) The withdrawal, said once, with its reason in the same sentence.
-    // Since 2026-11-28 the figure is back, on hold until the provider answers, in the same sentence as its reason.
-    expect(text).toContain("In November we retrained Starling, our crowd model, and it landed within 10 points of our data provider's readings 96% of the time, a result on hold because from October 23 those readings repeat the week before far more than real crowds do; we've asked the provider whether they were real. The forecast paper says exactly what happened.");
+    // (a) The November note (the 96%, on hold) came off /research on
+    // 2026-11-28, his call; the forecast paper and llms.txt still carry it.
+    expect(text).not.toMatch(/96% of the time|In November we retrained Starling/);
     // The November chart, its rows and its note are gone from what renders
     // and from the code that drew them.
     expect(page).not.toMatch(/const RETRAIN|rows=\{RETRAIN\}|The retrained Starling against the rule/);
@@ -1176,9 +1176,9 @@ describe('copy rules (DESIGN-STANDARD)', () => {
       for (const x of saysLiveToday(text)) hits.push(`${name} (live today): ${x}`);
     }
     expect(hits).toEqual([]);
-    // The withdrawal is said where the result was published: /research and
-    // llms.txt (aiCrawlerSurface.test.js pins llms.txt's words).
-    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).toMatch(/a result on hold/);
+    // The on-hold note is said in llms.txt (aiCrawlerSurface.test.js pins its
+    // words); /research dropped it on 2026-11-28.
+    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).not.toMatch(/a result on hold/);
     expect(surfaces.find(([n]) => n === 'public/llms.txt')[1].replace(/\s+/g, ' ')).toMatch(/The November test of version 2\.8\.0, published on November 26, 2026/);
   });
 });
