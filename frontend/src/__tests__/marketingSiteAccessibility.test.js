@@ -1104,9 +1104,10 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(page).not.toMatch(/const RETRAIN|rows=\{RETRAIN\}|The retrained Starling against the rule/);
     expect(text).not.toMatch(/712,165|5,515 venues|passed all eight|61\.5%|88\.2%|96\.2%|83\.9%|99\.9%/);
     expect(text).not.toMatch(/9[0-9](\.\d)?% accurate/);
-    // The closing line promises what is true: working papers that are updated (two since 2026-11-28, the
-    // forecast and Owl, each its own thesis).
-    expect(text).toContain('Both are working papers, updated as the work goes on.');
+    // The closing line says what is true: two papers since 2026-11-28 (the forecast and Owl, each its own
+    // thesis), complete since the model work ended that day (his call), no longer working papers.
+    expect(text).toContain('Both are complete as of November 2026.');
+    expect(text).not.toMatch(/working papers?/i);
     expect(text).not.toMatch(/keeps getting better/);
   });
 

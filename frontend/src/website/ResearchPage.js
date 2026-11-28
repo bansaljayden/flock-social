@@ -338,7 +338,7 @@ export default function ResearchPage() {
             <h2>Read the whole thing.</h2>
             <p className="lp-lead">
               Start with the {SUMMARY_PAGES}-page summary. Each study has its own paper:
-              the forecast and Owl. Both are working papers, updated as the work goes on.
+              the forecast and Owl. Both are complete as of November 2026.
             </p>
             <div className="rs-paper-actions">
               <a className="lp-btn lp-btn-cream" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer">
