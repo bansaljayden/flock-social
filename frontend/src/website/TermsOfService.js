@@ -9,8 +9,12 @@ import SiteFooter from './SiteFooter';
 // replaces the estimate rather than adjusting it, and the dashboard is built
 // from Flock's crowd numbers, not "our model". November 26 covers 7 saying the
 // crowd model makes the number and busyness collection ended on November 25,
-// and 14 dropping "Flock is free today" now that Flock Pro is sold.
-const EFFECTIVE_DATE = 'November 26, 2026';
+// and 14 dropping "Flock is free today" now that Flock Pro is sold. November 28
+// covers 7 no longer saying a collected reading can adjust an estimate for four
+// weeks: the readings the provider sent from October 23 on were generated from
+// its own forecast, and since the label quarantine of that day
+// (backend/services/labelQuarantine.json) none of them reaches an estimate.
+const EFFECTIVE_DATE = 'November 28, 2026';
 const SUPPORT_EMAIL = 'social@flockcorp.com';
 
 // THE COUNTERPARTY IS FLOCK SOCIAL LLC, a Pennsylvania limited liability
@@ -259,8 +263,8 @@ export default function TermsOfService() {
           estimate.</strong> It is worked out by our crowd model from the venue's usual
           pattern at that hour and the conditions around it, such as the weather and nearby
           events. We stopped collecting busyness readings from our data provider on November
-          25, 2026, and a reading we collected can still adjust a venue's estimate for up to
-          four weeks after it was taken. A venue with no pattern yet gets an estimate from what is typical for its kind of
+          25, 2026, and since November 28, 2026 no reading we collected adjusts a venue's
+          estimate. A venue with no pattern yet gets an estimate from what is typical for its kind of
           place at that time, which can include the weather. For some venues, recent reports
           from people who were there adjust it. While a venue's own live reading stands, it
           is shown in place of our estimate and labelled as the venue's, unless enough users
