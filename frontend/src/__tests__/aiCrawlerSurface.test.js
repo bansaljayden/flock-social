@@ -498,6 +498,29 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).not.toMatch(/next version of Starling|is not trained|not trained yet/);
   });
 
+  // The no-reading figure is the one the server publishes as the confidence of
+  // a 2.8.0 number (backend/services/mlPredictor.js REAL_READINGS_MEASURED):
+  // since the label quarantine of 2026-11-28 the app serves with no reading
+  // input, and the paragraph that says "how the app runs today" quotes that
+  // state, not the older as-served figure with offsets (38.3).
+  test('the paragraph on how the app runs today quotes the figure the server publishes', () => {
+    const src = read(path.join(FRONTEND, '..', 'backend', 'services', 'mlPredictor.js'));
+    const table = src.slice(src.indexOf('const REAL_READINGS_MEASURED'));
+    const within15 = Number(/within15:\s*([\d.]+)/.exec(table)[1]);
+    const rows = Number(/rows:\s*(\d+)/.exec(table)[1]);
+    expect(within15).toBe(37.4);
+    const flat = llms.replace(/\s+/g, ' ');
+    const today = flat.slice(flat.indexOf('With no live reading at all, which is how the app runs today:'));
+    expect(today.length).toBeGreaterThan(0);
+    const para = today.slice(0, today.indexOf('The readings are a busyness provider'));
+    expect(para).toContain(`the ${rows.toLocaleString('en-US')} of them at hours with a stored weekly pattern`);
+    expect(para).toContain(`within 15 points ${within15}% of the time`);
+    expect(para).toContain('Served with no reading input');
+    // The as-served figure may appear only as the older state, after it.
+    expect(para.indexOf('38.3%')).toBeGreaterThan(para.indexOf(`${within15}%`));
+    expect(flat).not.toMatch(/With no reading from the hour before, which is how the app runs today/);
+  });
+
   // The served-number figures have their own section, after Starling's, and
   // they are pinned to the file that records what the serving configuration
   // measured, the same way the corpus figures are pinned to the model's
@@ -560,12 +583,13 @@ describe('llms.txt stays true to the shipped model', () => {
   // (backend/services/mlPredictor.js DEVIATION_WEIGHT, trailingOffsetBefore),
   // to Starling's forecast. 2.8.0-starling lists that offset among its inputs
   // (recent_offset), so nothing is added after the model
-  // (artifactLearnsOffset). No reading has arrived since 2026-11-25 15:59 UTC
-  // (the provider's subscription was cancelled at 11:08 EST, 16:08 UTC, that
-  // day), so the offset empties by about 2026-12-23. Every reading in that
-  // window came after 23 October, when the provider's readings stopped being
-  // measurements, so the sentence calls them the provider's readings, never
-  // live ones. The pattern-plus-live-readings sentence is the forecast the
+  // (artifactLearnsOffset). The input is empty today: since the label
+  // quarantine of 2026-11-28 (backend/services/labelQuarantine.json) the
+  // readings of 23 October to 25 November, which the provider generated from
+  // its own weekly forecast, reach no offset, and no reading has arrived since
+  // 2026-11-25 15:59 UTC (the provider's subscription was cancelled at 11:08
+  // EST, 16:08 UTC, that day). So the sentence says the input is empty and
+  // calls those the provider's readings, never live ones. The pattern-plus-live-readings sentence is the forecast the
   // September to October figures measured, in the past tense, and it ends the
   // real live readings on 12 October.
   test('the crowd sentences limit live readings to the venues and the weeks Flock had them', () => {
@@ -573,7 +597,8 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(flat).not.toMatch(/Each venue's number/);
     // The sentence is true of an artifact that reads the offset as an input.
     expect(meta.feature_names).toContain('recent_offset');
-    expect(flat).toContain("Where Flock knows a venue's usual pattern, the number starts from Starling's forecast: that pattern plus Starling's prediction of how far each hour will move from it. For a venue Flock has readings for, one of Starling's inputs is how far its readings from Flock's data provider over the last four weeks ran above or below that pattern. The last of those readings came in on November 25, 2026, so that input runs out by late December 2026. A place Flock has no pattern for yet gets an estimate from what is typical for its kind.");
+    expect(flat).toContain("Where Flock knows a venue's usual pattern, the number starts from Starling's forecast: that pattern plus Starling's prediction of how far each hour will move from it. One of Starling's inputs is how far a venue's readings from Flock's data provider over the last four weeks ran above or below that pattern, and that input is empty today: the readings the provider sent from October 23, 2026 on were made from its own weekly forecast, so Flock set them aside, and none has come in since November 25, 2026. A place Flock has no pattern for yet gets an estimate from what is typical for its kind.");
+    expect(flat).not.toMatch(/runs? out by late December/);
     expect(flat).not.toMatch(/live readings from the last four weeks|For a venue Flock read live/);
     expect(flat).toContain("Flock's live readings ran from September 1 to October 12, 2026, hourly from September 3 in Philadelphia and the Lehigh Valley and at 11:00 and 19:00 in Miami. They are the last real live readings Flock has.");
     expect(flat).not.toMatch(/collection of those readings ran from September 3 to November 25/);

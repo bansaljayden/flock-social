@@ -1160,12 +1160,19 @@ function readServedAccuracy(meta) {
 // publish the same figure, and so does the load log (logServedAccuracy).
 //
 // 2.8.0-starling: the only real readings it never trained on are Miami's,
-// 9,912 readings at 591 venues on 38 dates (2026-09-05..10-12), read at 11:00
-// and 19:00, none with a reading from the hour before, which is the state the
-// app has served in since collection ended on 2026-11-25. Each number as
-// served: within 15 points 38.3% (95% interval 37.1 to 39.5), within 10
-// points 27.0%, mean absolute error 25.2. The stored weekly curve on the same
-// readings is within 15 points 38.5%, with a mean error of 28.4.
+// read at 11:00 and 19:00 at 591 venues on 38 dates (2026-09-05..10-12).
+// What it publishes is measured in the state the app serves in now. Since the
+// label quarantine (services/labelQuarantine.json, 2026-11-28) no generated
+// reading reaches the offset or the nowcast, and none has been collected since
+// 2026-11-25, so every number the model makes has no reading input. Served
+// that way, on Miami's 9,893 real readings at hours with a curve: within 15
+// points 37.4% (95% date-block interval 36.1 to 38.6), within 10 points
+// 26.3%, mean absolute error 25.8; the stored weekly curve on the same
+// readings is within 15 points 38.5%, with a mean error of 28.4. (As served
+// with the offsets of Miami's older real readings, on 9,912 of them, it was
+// 38.3, the figure published from 2026-11-27 to 11-28. Until the quarantine
+// the offsets actually served were built from generated readings, a state no
+// real reading measures.)
 //
 // AN ARTIFACT NOT IN THIS TABLE publishes exactly what it did before: its own
 // figure (readServedAccuracy), or the quantile map's. v2.6.0-starling's 33.3
@@ -1177,9 +1184,9 @@ function readServedAccuracy(meta) {
 // ---------------------------------------------------------------------------
 const REAL_READINGS_MEASURED = Object.freeze({
   '2.8.0-starling': Object.freeze({
-    within15: 38.3,
-    rows: 9912,
-    population: 'live readings 2026-09-05..10-12 in Miami, a city this model never trained on (591 venues, 38 dates, read at 11:00 and 19:00, none with a reading from the hour before), each number as served',
+    within15: 37.4,
+    rows: 9893,
+    population: 'live readings 2026-09-05..10-12 in Miami, a city this model never trained on (591 venues, 38 dates, read at 11:00 and 19:00, at hours with a curve), each number as served with no reading input, the state since the label quarantine',
   }),
 });
 
@@ -1695,7 +1702,7 @@ function reconstructTwoHeadScore(profile, deviation, clamp) {
 // 96.8%) that mixes in weekly rows whose label equals the baseline by
 // construction (see readServedAccuracy below). For 2.8.0-starling it is not
 // the served slice's 92.6% either, which rests mostly on readings the data
-// provider generated from its own weekly forecast, but the 38.3% measured on
+// provider generated from its own weekly forecast, but the 37.4% measured on
 // real readings (REAL_READINGS_MEASURED, beside readServedAccuracy).
 // A verified axis makes the measurement describable; it does not make a
 // different, larger number true.

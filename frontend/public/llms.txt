@@ -59,11 +59,12 @@ Updated: November 27, 2026.
 - Crowd levels: Flock estimates how busy a venue will be tonight, so a group can see
   how packed somewhere will be before leaving. Where Flock knows a venue's usual
   pattern, the number starts from Starling's forecast: that pattern plus
-  Starling's prediction of how far each hour will move from it. For a venue
-  Flock has readings for, one of Starling's inputs is how far its readings
-  from Flock's data provider over the last four weeks ran above or below that
-  pattern. The last of those readings came in on November 25, 2026, so that
-  input runs out by late December 2026. A place Flock has no pattern for yet
+  Starling's prediction of how far each hour will move from it. One of
+  Starling's inputs is how far a venue's readings from Flock's data provider
+  over the last four weeks ran above or below that pattern, and that input is
+  empty today: the readings the provider sent from October 23, 2026 on were
+  made from its own weekly forecast, so Flock set them aside, and none has
+  come in since November 25, 2026. A place Flock has no pattern for yet
   gets an estimate from what is typical for its kind. It gives an
   hour-by-hour forecast and a best time to arrive.
 - Birdie: an in-app assistant that answers plain-language questions like "where's
@@ -124,9 +125,9 @@ as of the November 26, 2026 training run (version 2.8.0 "Starling"):
 
 Flock has had no live readings since November 25, 2026, when its subscription
 to the data provider ended, and no real ones since October 12, 2026. Version
-2.8.0 keeps serving, because the next version Flock trained scored no better
-on real readings. Its inputs from the provider's readings of the last four weeks
-run out by late December 2026.
+2.8.0 keeps serving, because no version Flock trained after it, including one
+trained on real readings alone, scored better on real readings. Since November
+28, 2026 it takes none of the provider's readings as inputs.
 
 ### Accuracy on real readings
 
@@ -135,17 +136,21 @@ sets of them are measured.
 
 - With live readings, the forecast Flock served in September and October: see
   the next section.
-- With no reading from the hour before, which is how the app runs today:
-  Miami's 9,912 real live readings at 591 venues, on 38 dates from September 5
-  to October 12, 2026, read at 11:00 and 19:00. Version 2.8.0 never trained on
-  any of them. Its number was within 10 points of the reading 27.0% of the
-  time and within 15 points 38.3% of the time, against 28.4% and 38.5% for the
-  venue's stored weekly pattern. It named the exact crowd level, one of five,
-  28.5% of the time against 26.4%, and its average miss was 25.2 points
-  against 28.4. So without live readings Starling is level with the weekly
-  pattern on hit rate, and its average miss is about 3 points smaller. The
-  readings and the stored pattern sit on a 5-point grid and Starling's numbers
-  do not; rounded to that grid, Starling is within 10 points 31.8% of the time.
+- With no live reading at all, which is how the app runs today: Miami's real
+  live readings at 591 venues, on 38 dates from September 5 to October 12,
+  2026, read at 11:00 and 19:00, the 9,893 of them at hours with a stored
+  weekly pattern. Version 2.8.0 never trained on any of them. Served with no
+  reading input, its number was within 10 points of the reading 26.3% of the
+  time and within 15 points 37.4% of the time, against 28.4% and 38.5% for
+  the venue's stored weekly pattern. It named the exact crowd level, one of
+  five, 28.5% of the time against 26.4%, and its average miss was 25.8 points
+  against 28.4. So without live readings Starling is about level with the
+  weekly pattern on hit rate, and its average miss is about 3 points smaller.
+  The readings and the stored pattern sit on a 5-point grid and Starling's
+  numbers do not; rounded to that grid, Starling is within 10 points 31.0% of
+  the time. Given the venues' older real readings as inputs, it was within 10
+  points 27.0% of the time and within 15 points 38.3%, with an average miss of
+  25.2.
 
 The readings are a busyness provider's relative estimates, 0 to 100 within
 each venue. They are not head counts.

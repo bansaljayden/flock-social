@@ -84,12 +84,13 @@ const I = freshPredictor()._internals;
 // v2.6.0-starling and is applied to no other version (QMAP_FITTED_ON), so
 // with it on or off these are the same numbers; both are still served and
 // compared. Confidence is the figure measured on real readings for this
-// artifact, 38.3 rounded (mlPredictor REAL_READINGS_MEASURED; re-recorded
-// 2026-11-27, when it replaced the artifact's own 92.6, with every score
-// unchanged), less 15 where the reading carried no weather; 68 is the rule
-// engine's on its rows.
+// artifact, 37.4 rounded (mlPredictor REAL_READINGS_MEASURED; re-recorded
+// 2026-11-27, when 38.3 replaced the artifact's own 92.6, and 2026-11-28, when
+// the no-reading figure replaced 38.3, with every score unchanged both times),
+// less 15 where the reading carried no weather; 68 is the rule engine's on its
+// rows.
 const GOLDEN_SCORES = '64,45,37,71,72,13,21,21,51,89,45,53,50,80,21,12,44,40,69,59,43,74,73,44,33,30,56,35,41,50,77,81,27,26,54,45,0,51,49,80,63,40,40,37,64,59,50,58,57,93,30,43,47,42,20,46,87,76,68,38,33,36,60,14,55,62,63,51,38,51,53,49,35,55,83,98,29,36,43,78,68,12,55,71,97,55,29,56,60,88,20,56,84,79,34,33,47,73,67,20,65,70,93,42,37,55,61,86,26,75,85,70,41,43,58,78,74,37,63,53,52,33,40,62,71,91,35,76,95,61,31,52,60,82,77';
-const GOLDEN_CONFIDENCE = '38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23';
+const GOLDEN_CONFIDENCE = '37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,68,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,68,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,68,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22';
 const GOLDEN = {
   version: '2.8.0-starling',
   ruleRows: [27, 72, 117],
@@ -983,13 +984,20 @@ test('migration 093 adds the offset readings column additively, in ASCII, and de
 // (mlPredictor REAL_READINGS_MEASURED). Their statements, every score, label
 // and version, and both curve_offset records are the ones recorded on
 // 2026-11-26.
+// Re-recorded 2026-11-28 for the same four, when the published figure became
+// the one measured with no reading input (37.4 on 9,893 readings, in place of
+// 38.3 on 9,912). Before recording, each new response set was mapped back
+// (confidence 37 to 38 and 22 to 23 where the metric is
+// within_15_real_readings, and the population, row count and percent to the
+// old ones) and reproduced the 2026-11-27 hash exactly, in all six
+// configurations: nothing else in any response changed.
 const RECORDED = {
-  off: ['9f357271ab76db38571736a86fcd7285cbcbf81d8d8f3083553394284f26eecc', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  off_qmapoff: ['9f357271ab76db38571736a86fcd7285cbcbf81d8d8f3083553394284f26eecc', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  off: ['bb93b23b639c42eb049e137a49c23e1ba8c322a73a1dd6735a4ed817c729aa91', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  off_qmapoff: ['bb93b23b639c42eb049e137a49c23e1ba8c322a73a1dd6735a4ed817c729aa91', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
   co: ['b49b32c55a8135f3b4221b9327f424c13df915d4f63cc87cdafa6811ec48bab8', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
   conow: ['052962d4b4c068867ba9ad59347b25c36b6106b3113a6038e33ed19a0ed57603', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
-  now: ['567ca2855ac59d8f21860371519c1d2696014221714d517976bcbb041c3676d6', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  now_qmapoff: ['567ca2855ac59d8f21860371519c1d2696014221714d517976bcbb041c3676d6', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  now: ['93bb03e573b4bdceae1e9456a6a2b4d6d2d80b23e6ef789966a8cb8c56426192', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  now_qmapoff: ['93bb03e573b4bdceae1e9456a6a2b4d6d2d80b23e6ef789966a8cb8c56426192', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
 };
 const RECORDED_ENV = {
   off: {},
