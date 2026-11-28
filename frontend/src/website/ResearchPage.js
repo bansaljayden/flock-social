@@ -187,11 +187,12 @@ export default function ResearchPage() {
               their heat alone?
             </p>
             <p className="rs-hero-note">
-              In November we retrained Starling, our crowd model. It scored 96% on
-              a new test, and we threw that result out once a review of our own
-              paper caught the reason: from October 23, the readings our data
-              provider sent as live had been made from its own weekly forecast.
-              The forecast paper says exactly what happened.
+              In November we retrained Starling, our crowd model, and it landed
+              within 10 points of our data provider's readings 96% of the time,
+              a result on hold because from October 23 those readings repeat the
+              week before far more than real crowds do; we've asked the provider
+              whether they were real. The forecast paper says exactly what
+              happened.
             </p>
 
             <div className="rs-paper">

@@ -1097,7 +1097,8 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(page).not.toContain('None of them was used to set the forecast. ');
 
     // (a) The withdrawal, said once, with its reason in the same sentence.
-    expect(text).toContain("In November we retrained Starling, our crowd model. It scored 96% on a new test, and we threw that result out once a review of our own paper caught the reason: from October 23, the readings our data provider sent as live had been made from its own weekly forecast. The forecast paper says exactly what happened.");
+    // Since 2026-11-28 the figure is back, on hold until the provider answers, in the same sentence as its reason.
+    expect(text).toContain("In November we retrained Starling, our crowd model, and it landed within 10 points of our data provider's readings 96% of the time, a result on hold because from October 23 those readings repeat the week before far more than real crowds do; we've asked the provider whether they were real. The forecast paper says exactly what happened.");
     // The November chart, its rows and its note are gone from what renders
     // and from the code that drew them.
     expect(page).not.toMatch(/const RETRAIN|rows=\{RETRAIN\}|The retrained Starling against the rule/);
@@ -1119,7 +1120,7 @@ describe('copy rules (DESIGN-STANDARD)', () => {
   // 88.6% is September's (within one level, with a reading from the hour
   // before), so the November replay's 88.2% is named exactly.
   const NOVEMBER = /\b(?:96(?:\.[02])?|94\.3|92\.6|90\.0|88\.2|87\.1|84\.5)\s?%|\beight (?:registered )?tests\b|\bpassed all eight\b|\bevery threshold\b/i;
-  const WITHDRAWN = /\bwithdr(?:aw|ew|awn)\b|\bthrew (?:that|the) result out\b/i;
+  const WITHDRAWN = /\bwithdr(?:aw|ew|awn)\b|\bthrew (?:that|the) result out\b|\bon hold\b/i;
   const LIVE_TODAY = [
     /\breads?\b[^.]{0,40}\blive\b(?! location)/i,
     /\blive readings?\b[^.]{0,30}\b(?:from|over|in) the last (?:four|4) weeks\b/i,
@@ -1177,7 +1178,7 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(hits).toEqual([]);
     // The withdrawal is said where the result was published: /research and
     // llms.txt (aiCrawlerSurface.test.js pins llms.txt's words).
-    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).toMatch(/we threw that result out/);
-    expect(surfaces.find(([n]) => n === 'public/llms.txt')[1].replace(/\s+/g, ' ')).toMatch(/Flock withdrew the November test of version 2\.8\.0/);
+    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).toMatch(/a result on hold/);
+    expect(surfaces.find(([n]) => n === 'public/llms.txt')[1].replace(/\s+/g, ' ')).toMatch(/The November test of version 2\.8\.0, published on November 26, 2026/);
   });
 });

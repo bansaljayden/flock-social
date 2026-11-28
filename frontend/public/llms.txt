@@ -155,27 +155,29 @@ sets of them are measured.
 The readings are a busyness provider's relative estimates, 0 to 100 within
 each venue. They are not head counts.
 
-### The November result, withdrawn
+### The November result, on hold
 
-On November 27, 2026, Flock withdrew the November test of version 2.8.0 that
-it had published the day before (a pass of all eight tests of a gate fixed in
-advance, and 96.2% within 10 points on 712,165 readings from November 12 to
-25, 2026 in six cities), because a peer review of Flock's own paper found that
-those readings were not measurements. The other November figures Flock
-published from the same readings (94.3% within 10 points across 31 cities, and
-88.2%, 87.1% and 84.5% in replays without a fresh reading) are withdrawn for
-the same reason.
+The November test of version 2.8.0, published on November 26, 2026 (a pass of
+all eight tests of a gate fixed in advance, and 96.2% within 10 points on
+712,165 readings from November 12 to 25, 2026 in six cities, scored against the
+provider's readings), is on hold, because a peer review of Flock's own paper
+found that those readings may not be measurements, and Flock has asked the
+provider whether they were real. The other November figures Flock published
+from the same readings (94.3% within 10 points across 31 cities, and 88.2%,
+87.1% and 84.5% in replays without a fresh reading) are on hold for the same
+reason.
 
 From its first answer after an outage, on October 23, 2026, until Flock's
 subscription ended on November 25, 2026, every reading the provider sent as
-live was generated from its own weekly forecast: one value per venue, weekday
+live appears to have been generated from its own weekly forecast: one value per venue, weekday
 and hour, which changed when the provider re-issued a venue's forecast and
 shifted together across a city on public holidays, in rain and near large
 events. A venue's
 reading was the same number as seven days earlier in 89% to 99% of pairs,
 against 13% to 18% for the real readings of September and early October. A
 model scored on such readings measures how closely it can reproduce the
-provider's forecast, so none of those figures is quoted as accuracy.
+provider's forecast, so until the provider answers none of those figures is
+quoted as accuracy.
 
 Flock's collector did not change from September 28 to October 27, 2026, and
 it stored what it was sent: three exports taken on October 8, November 5 and
