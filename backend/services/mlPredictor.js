@@ -1181,7 +1181,10 @@ function readServedAccuracy(meta) {
 // 37.0 to 39.2), within 10 points 27.6%, mean absolute error 25.7; against
 // 2.8.0 on the same rows, within 10 +1.29 points (0.79 to 1.77) and mean
 // error -0.05 (-0.14 to 0.04). Its gate record (model_metadata.json
-// ship_gate.real_readings) carries the whole comparison.
+// ship_gate.real_readings) carries the whole comparison. Its own figures are
+// not what it publishes: the served slice, 53.5% within 15 over its training
+// readings with each city held out in turn, and the blended 98.1% over all
+// rows, most of them weekly snapshots whose label is the curve itself.
 //
 // AN ARTIFACT NOT IN THIS TABLE publishes exactly what it did before: its own
 // figure (readServedAccuracy), or the quantile map's. v2.6.0-starling's 33.3

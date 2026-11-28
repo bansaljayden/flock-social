@@ -131,6 +131,9 @@ function hedgeLabel(label) {
 //     exported 2026-11-26 from the same venue-local corpus with the live
 //     readings up to 2026-11-11 added. Its weights sit on the same clock and
 //     the same test holds on it, so the flag stays true.
+//   3.0.0-starling replaced it (2026-11-28): 2.8.0's recipe trained on real
+//     readings only, through 2026-09-28, with the objective reg:absoluteerror.
+//     Same clock, same test, so the flag stays true.
 //
 // WHAT FLIPPING THIS DOES. It does not change a single score. It stops the
 // payload hedging: `describePredictionSupport` can return basis
@@ -146,6 +149,9 @@ function hedgeLabel(label) {
 // provider generated from its own weekly forecast, but 37.4%, measured on real
 // readings in a city it never trained on, served with no reading input, as it
 // serves since the label quarantine (mlPredictor REAL_READINGS_MEASURED).
+// On 3.0.0-starling it is neither the blended 98.1% nor the served slice's
+// 53.5% (its training readings, each city held out in turn), but 38.1%,
+// measured the same way on the same real readings.
 // Do not "improve" this by pointing it at either larger number.
 //
 // TURN THIS BACK TO false if the served artifact is ever rolled back to a
@@ -215,10 +221,12 @@ function describePredictionSupport(predictionMethod, verifiedReports) {
   // category at this hour, for a venue with no curve of its own. A category
   // prior like the rule engine's, so it is hedged the same way ("Usually
   // busy") and claims nothing about this building. Until 2026-11-27 the
-  // integer beside it was the table's own within-15; the only figure for the
-  // table served now (2.8.0-starling's) was measured on readings the data
-  // provider generated from its own weekly forecast, so mlPredictor publishes
-  // the input-completeness ladder for it, and that is what it means.
+  // integer beside it was the table's own within-15; 2.8.0-starling's table
+  // was measured on readings the data provider generated from its own weekly
+  // forecast, so mlPredictor publishes the input-completeness ladder for it,
+  // and that is what it means. The table served since 3.0.0-starling was
+  // measured on real readings (mlPredictor NO_CURVE_FALLBACK_MEASURED), and
+  // the ladder is still what is published beside it.
   return { basis: 'category_pattern', supported: false, confidenceMeans: 'input_completeness' };
 }
 
@@ -329,9 +337,10 @@ function describePublishedArithmetic(result, { reportsBlended = false, ownerRead
 // model path now reports 'measured_accuracy' and the number means what its name
 // implies, but only for the metric mlPredictor actually publishes:
 // training_metrics_by_population.realtime_served.within_15 on v2.6.0-starling
-// (33.3%), and on 2.8.0-starling the 37.4% measured on real readings, not that
+// (33.3%), on 2.8.0-starling the 37.4% measured on real readings, not that
 // artifact's served slice (92.6%, mostly readings the data provider generated
-// from its own weekly forecast). The blended figure over all training rows
+// from its own weekly forecast), and on 3.0.0-starling the 38.1% measured the
+// same way, not its served slice (53.5%) or its blended figure (98.1%). The blended figure over all training rows
 // (87.3%, then 96.8%) is still not this number and still must not become it:
 // that population is mostly weekly rows whose label equals the baseline by
 // construction, so its hit rate measures the corpus rather than the model.
