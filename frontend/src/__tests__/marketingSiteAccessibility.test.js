@@ -1094,14 +1094,15 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(page).not.toContain('None of them was used to set the forecast. ');
 
     // (a) The withdrawal, said once, with its reason in the same sentence.
-    expect(text).toContain("In November we retrained Starling, our crowd model. It scored 96% on a new test, and we threw that result out once a review of our own paper caught the reason: from October 23, the readings our data provider sent as live had been made from its own weekly forecast. The paper says exactly what happened.");
+    expect(text).toContain("In November we retrained Starling, our crowd model. It scored 96% on a new test, and we threw that result out once a review of our own paper caught the reason: from October 23, the readings our data provider sent as live had been made from its own weekly forecast. The forecast paper says exactly what happened.");
     // The November chart, its rows and its note are gone from what renders
     // and from the code that drew them.
     expect(page).not.toMatch(/const RETRAIN|rows=\{RETRAIN\}|The retrained Starling against the rule/);
     expect(text).not.toMatch(/712,165|5,515 venues|passed all eight|61\.5%|88\.2%|96\.2%|83\.9%|99\.9%/);
     expect(text).not.toMatch(/9[0-9](\.\d)?% accurate/);
-    // The closing line promises what is true: a working paper that is updated.
-    expect(text).toContain('It is a working paper, updated as the work goes on.');
+    // The closing line promises what is true: working papers that are updated (two since 2026-11-28, the
+    // forecast and Owl, each its own thesis).
+    expect(text).toContain('Both are working papers, updated as the work goes on.');
     expect(text).not.toMatch(/keeps getting better/);
   });
 

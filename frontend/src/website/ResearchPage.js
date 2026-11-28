@@ -16,20 +16,27 @@ import { citePaper } from './scholarCitation';
 // public/research/: a folder named like the page makes a static server answer
 // /research with the folder instead of the app. The paper keeps the URL the
 // single paper always had, and the full paper's old URL redirects to it
-// (vercel.json, cloudflare/_redirects), so old links still land.
+// (vercel.json, cloudflare/_redirects), so old links still land. Since
+// 2026-11-28 the research is two papers, the forecast and Owl, as each is its
+// own thesis: the forecast paper keeps that URL, so an old link lands on the
+// main study, and Owl's paper has its own.
 const SUMMARY_URL = '/papers/flock-research-summary.pdf';
 const SUMMARY_THUMB = '/papers/flock-research-summary-p1.png';
 const SUMMARY_PAGES = 3;
 const PAPER_URL = '/papers/flock-research-paper.pdf';
-const PAPER_PAGES = 30;
+const PAPER_PAGES = 21;
+const OWL_URL = '/papers/flock-owl-paper.pdf';
+const OWL_PAGES = 16;
+export const FORECAST_TITLE = 'Beyond Popular Times: Predicting How Busy a Venue Is Right Now from Its Own Recent Readings';
+export const OWL_TITLE = 'Owl: Counting People on a 160 × 120 Thermal Camera, on the Device';
 
-// The full paper as Google Scholar indexes it (scholarCitation.js), in the
-// words of its first page: the title, the one author, the affiliation and
+// The forecast paper as Google Scholar indexes it (scholarCitation.js), in the
+// words of its first page (one citation per page, so the main study's): the title, the one author, the affiliation and
 // "November 2026". Scholar takes a full date as year/month/day or a year alone,
 // and the paper names no day, so the date is the year. Change these when the
 // paper's first page changes.
 export const PAPER_CITATION = {
-  title: 'Flock: Forecasting How Busy a Venue Will Be, and Counting How Many People Are There',
+  title: FORECAST_TITLE,
   authors: ['Jayden Bansal'],
   date: '2026',
   institution: 'Flock Social LLC',
@@ -70,7 +77,7 @@ export const PAPER_CITATION = {
 // pairs and follows the provider's own weekly forecast, so those readings
 // are not measurements and the result was withdrawn (research paper 7.2).
 // The lead says so once, with the reason in the same sentence as the figure.
-const DESCRIPTION = 'Why Flock studies how busy places get, what the research found, and the full paper.';
+const DESCRIPTION = 'Why Flock studies how busy places get, what the research found, and the two papers.';
 
 // Share of readings or frames, in percent. `us` is Flock's number, `them` the
 // thing it is measured against on the same data.
@@ -178,7 +185,7 @@ export default function ResearchPage() {
               a new test, and we threw that result out once a review of our own
               paper caught the reason: from October 23, the readings our data
               provider sent as live had been made from its own weekly forecast.
-              The paper says exactly what happened. The second study is Flux, a
+              The forecast paper says exactly what happened. The second study is Flux, a
               sensor that counts the people in a room. We tested it on research
               footage, including six public benchmark sets. Testing in real
               venues comes next.
@@ -205,7 +212,8 @@ export default function ResearchPage() {
                 <p className="rs-paper-by">Jayden Bansal, Flock Social LLC</p>
                 <div className="rs-paper-actions">
                   <a className="lp-btn lp-btn-cream" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer">Read the summary (PDF)</a>
-                  <a className="lp-btn lp-btn-ghost" href={PAPER_URL} target="_blank" rel="noopener noreferrer">Full paper (PDF, {PAPER_PAGES} pages)</a>
+                  <a className="lp-btn lp-btn-ghost" href={PAPER_URL} title={FORECAST_TITLE} target="_blank" rel="noopener noreferrer">Forecast paper (PDF, {PAPER_PAGES} pages)</a>
+                  <a className="lp-btn lp-btn-ghost" href={OWL_URL} title={OWL_TITLE} target="_blank" rel="noopener noreferrer">Owl paper (PDF, {OWL_PAGES} pages)</a>
                 </div>
               </div>
             </div>
@@ -257,7 +265,7 @@ export default function ResearchPage() {
               usLabel="Owl"
               themLabel="Rule"
               rows={COUNTER}
-              note="Frames counted exactly by owl-4.9, the Owl that Flux ran until 3 November, on six benchmark sets that no model trained on. The paper has the rest, including owl-5.1, which Flux runs now."
+              note="Frames counted exactly by owl-4.9, the Owl that Flux ran until 3 November, on six benchmark sets that no model trained on. The Owl paper has the rest, including owl-5.1, which Flux runs now."
             />
           </div>
         </section>
@@ -325,16 +333,18 @@ export default function ResearchPage() {
           <div className="lp-wrap">
             <h2>Read the whole thing.</h2>
             <p className="lp-lead">
-              Start with the {SUMMARY_PAGES}-page summary. The full paper covers both
-              studies in detail.
-              It is a working paper, updated as the work goes on.
+              Start with the {SUMMARY_PAGES}-page summary. Each study has its own paper:
+              the forecast and Owl. Both are working papers, updated as the work goes on.
             </p>
             <div className="rs-paper-actions">
               <a className="lp-btn lp-btn-cream" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer">
                 Read the summary (PDF, {SUMMARY_PAGES} pages)
               </a>
-              <a className="lp-btn lp-btn-ghost" href={PAPER_URL} target="_blank" rel="noopener noreferrer">
-                Full paper (PDF, {PAPER_PAGES} pages)
+              <a className="lp-btn lp-btn-ghost" href={PAPER_URL} title={FORECAST_TITLE} target="_blank" rel="noopener noreferrer">
+                Forecast paper (PDF, {PAPER_PAGES} pages)
+              </a>
+              <a className="lp-btn lp-btn-ghost" href={OWL_URL} title={OWL_TITLE} target="_blank" rel="noopener noreferrer">
+                Owl paper (PDF, {OWL_PAGES} pages)
               </a>
             </div>
           </div>

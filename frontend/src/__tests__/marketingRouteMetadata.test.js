@@ -427,20 +427,28 @@ describe('/research names its paper for Google Scholar', () => {
     unmount();
   });
 
-  test('the PDF named is the full paper the page links, and it is in the build', () => {
+  // Since 2026-11-28 the research is two papers, the forecast and Owl; Scholar takes one citation per page, so
+  // the page cites the forecast paper, the main study, which keeps the single paper's URL.
+  test('the PDF named is the forecast paper the page links, and it and the Owl paper are in the build', () => {
     const { container, unmount } = mount('ResearchPage.js');
-    const full = [...container.querySelectorAll('a')].find((a) => /^Full paper/.test(a.textContent));
-    expect(full).toBeTruthy();
-    expect(PAPER_CITATION.pdfUrl).toBe(`https://www.flockcorp.com${full.getAttribute('href')}`);
-    const file = path.join(FRONTEND, 'public', ...new URL(PAPER_CITATION.pdfUrl).pathname.split('/').filter(Boolean));
-    expect(fs.existsSync(file)).toBe(true);
+    const links = [...container.querySelectorAll('a')];
+    const forecast = links.find((a) => /^Forecast paper/.test(collapse(a.textContent)));
+    const owl = links.find((a) => /^Owl paper/.test(collapse(a.textContent)));
+    expect(forecast).toBeTruthy();
+    expect(owl).toBeTruthy();
+    expect(PAPER_CITATION.pdfUrl).toBe(`https://www.flockcorp.com${forecast.getAttribute('href')}`);
+    for (const href of [forecast.getAttribute('href'), owl.getAttribute('href')]) {
+      expect(fs.existsSync(path.join(FRONTEND, 'public', ...href.split('/').filter(Boolean)))).toBe(true);
+    }
+    expect(links.some((a) => /^Full paper/.test(collapse(a.textContent)))).toBe(false);
     unmount();
   });
 
-  test('the title and the authors are the ones the page prints', () => {
+  test('the title is the one the forecast link carries, and the authors are the ones the page prints', () => {
     const { container, unmount } = mount('ResearchPage.js');
-    const shown = collapse(container.querySelector('.rs-paper-title').textContent);
-    expect(PAPER_CITATION.title.endsWith(shown)).toBe(true);
+    const forecast = [...container.querySelectorAll('a')].find((a) => /^Forecast paper/.test(collapse(a.textContent)));
+    expect(forecast.getAttribute('title')).toBe(PAPER_CITATION.title);
+    expect(PAPER_CITATION.title).toBe('Beyond Popular Times: Predicting How Busy a Venue Is Right Now from Its Own Recent Readings');
     const byline = container.querySelector('.rs-paper-by').textContent;
     for (const author of PAPER_CITATION.authors) expect(byline).toContain(author);
     expect(byline).toContain(PAPER_CITATION.institution);
