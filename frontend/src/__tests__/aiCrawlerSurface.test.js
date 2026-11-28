@@ -477,12 +477,14 @@ describe('llms.txt stays true to the shipped model', () => {
     expect(Object.keys(gate.criteria)).toHaveLength(8);
     expect(gate.window_from).toBe('2026-11-12');
     expect(Object.keys(gate.criteria.no_city_regression.per_city)).toHaveLength(6);
-    expect(flat).toContain(`On November 27, 2026, Flock withdrew the November test of version 2.8.0 that it had published the day before (a pass of all eight tests of a gate fixed in advance, and ${gate.candidate.within_10}% within 10 points on ${gate.candidate.n.toLocaleString('en-US')} readings from November 12 to 25, 2026 in six cities), because a peer review of Flock's own paper found that those readings were not measurements.`);
-    expect(flat).toContain('The other November figures Flock published from the same readings (94.3% within 10 points across 31 cities, and 88.2%, 87.1% and 84.5% in replays without a fresh reading) are withdrawn for the same reason.');
+    // Since 2026-11-28 (his call: bring back the 96%, "assuming that data is correct") the result is on hold
+    // until the provider answers whether its readings were real, said in the same sentence as the figure.
+    expect(flat).toContain(`The November test of version 2.8.0, published on November 26, 2026 (a pass of all eight tests of a gate fixed in advance, and ${gate.candidate.within_10}% within 10 points on ${gate.candidate.n.toLocaleString('en-US')} readings from November 12 to 25, 2026 in six cities, scored against the provider's readings), is on hold, because a peer review of Flock's own paper found that those readings may not be measurements, and Flock has asked the provider whether they were real.`);
+    expect(flat).toContain('The other November figures Flock published from the same readings (94.3% within 10 points across 31 cities, and 88.2%, 87.1% and 84.5% in replays without a fresh reading) are on hold for the same reason.');
     // The reason, and what is and is not known about it.
-    expect(flat).toContain('every reading the provider sent as live was generated from its own weekly forecast');
+    expect(flat).toContain('every reading the provider sent as live appears to have been generated from its own weekly forecast');
     expect(flat).toContain("A venue's reading was the same number as seven days earlier in 89% to 99% of pairs, against 13% to 18% for the real readings of September and early October.");
-    expect(flat).toContain('so none of those figures is quoted as accuracy.');
+    expect(flat).toContain('so until the provider answers none of those figures is quoted as accuracy.');
     expect(flat).toContain('Why the provider did this is not known.');
     // The passages that presented the gate as accuracy stay out.
     expect(flat).not.toMatch(/On those readings Starling's number was within 10 points/);

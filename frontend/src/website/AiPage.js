@@ -219,9 +219,9 @@ export default function AiPage() {
                 from Miami, and misses by about 3 points less on average.
               </p>
               <p>
-                The provider’s readings from October 23 on turned out to be made
-                from its own weekly forecast, so Flock set them aside and threw
-                out the November test that used them.
+                The provider’s readings from October 23 on look made from its
+                own weekly forecast, so Flock set them aside and put the November
+                test that used them on hold until the provider answers.
                 The <a href="/research">research page</a> has the story.
               </p>
             </div>
