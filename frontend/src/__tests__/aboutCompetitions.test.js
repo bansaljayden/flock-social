@@ -330,20 +330,22 @@ describe('Honors appear only when there is one', () => {
     unmount();
   });
 
-  test('today the Honors section holds the LionCage and DECA results, newest first, and the timeline marks both with their logos', () => {
+  test('today the Honors section holds the AwardX, LionCage and DECA results, newest first, and the timeline marks each with its logos', () => {
     const { container, unmount } = render(React.createElement(AboutPage));
     const section = container.querySelector('section[aria-labelledby="ab-h-honors"]');
     expect(section).not.toBeNull();
     expect(bandOf(section)).toBe('lp-sec-sand');
     const items = Array.from(section.querySelectorAll('.ab-honors li'));
     expect(items.map((li) => flat(li.textContent))).toEqual([
+      'November 25, 2026 One of 10 finalists in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.',
       'November 6, 2026 2nd place in the Technology category and the Rising Entrepreneur Award at the LionCage Pitch Competition, Penn State Great Valley.',
       '2026 1st place in Innovation Plan at Pennsylvania DECA States.',
     ]);
     // A dated honor carries its date; a year alone gets no machine-readable date.
-    expect(items[0].querySelector('time').getAttribute('datetime')).toBe('2026-11-06');
-    expect(items[1].querySelector('time')).toBeNull();
-    expect(flat(items[1].querySelector('.ab-when').textContent)).toBe('2026');
+    expect(items[0].querySelector('time').getAttribute('datetime')).toBe('2026-11-25');
+    expect(items[1].querySelector('time').getAttribute('datetime')).toBe('2026-11-06');
+    expect(items[2].querySelector('time')).toBeNull();
+    expect(flat(items[2].querySelector('.ab-when').textContent)).toBe('2026');
 
     // The timeline (2026-11-11) has a dot for each, as a stage of the
     // company's story, and each carries its competition's logo, the same
@@ -354,6 +356,9 @@ describe('Honors appear only when there is one', () => {
     const lion = dots.find((li) => /LionCage/.test(li.textContent));
     expect(deca.querySelector('.ab-tl-logo img').getAttribute('src')).toBe('/logos/competitions/deca.png');
     expect(lion.querySelector('.ab-tl-logo img').getAttribute('src')).toBe('/logos/competitions/launchbox.png');
+    const awardx = dots.find((li) => /AwardX/.test(li.textContent));
+    expect(Array.from(awardx.querySelectorAll('.ab-tl-logo img')).map((img) => img.getAttribute('src')))
+      .toEqual(['/logos/competitions/awardx.png', '/logos/competitions/launchx.png']);
     expect(container.textContent.match(/DECA States/g)).toHaveLength(1);
 
     const bands = sectionsOf(container).map(bandOf);

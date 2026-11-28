@@ -44,8 +44,12 @@
 // page): DECA's District 7 round is 2026-12-15 (the maintainer and Asad); the Diamond
 // Challenge is due 2027-01-14 (the maintainer and Asad); Blue Ocean is due 2027-02-21
 // (the maintainer). AwardX International was submitted 2026-11-13 (its portal,
-// apply.awardx.com, shows "You submitted your application" and "Under
-// review"); Jacobson was submitted 2026-11-11 (the form's confirmation
+// apply.awardx.com, shows "You submitted your application"); AwardX's email
+// of 2026-11-25 named Flock one of its 10 finalists, and its own page
+// (awardx.com/competitions/26-international) listed the finalists on
+// 2026-11-28, the day it set for the news to go public (HONORS); the row's
+// status stays the entry, since a status never names a result. Jacobson was
+// submitted 2026-11-11 (the form's confirmation
 // page); LionCage was pitched at its finale on 2026-11-06; MIT Solve's
 // dashboard shows the entry submitted 2026-11-05; SXSW EDU 2026-10-24;
 // Stevens 2026-10-18 (the upload page's confirmation); the Congressional App
@@ -192,6 +196,7 @@ export const COMPETITIONS = [
 // company's competition records. Its month is left out until the results page
 // or the certificate confirms it.
 export const HONORS = [
+  { when: 'November 25, 2026', date: '2026-11-25', what: 'One of 10 finalists in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.' },
   { when: 'November 6, 2026', date: '2026-11-06', what: '2nd place in the Technology category and the Rising Entrepreneur Award at the LionCage Pitch Competition, Penn State Great Valley.' },
   { when: '2026', what: '1st place in Innovation Plan at Pennsylvania DECA States.' },
 ];

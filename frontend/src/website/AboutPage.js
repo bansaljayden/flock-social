@@ -120,9 +120,14 @@ const HOLDS = [
 //   October 2026     the research paper, published here October 13
 //   November 2026    Apple released Flock 1.0, November 4
 //   November 2026    LionCage, November 6 (HONORS in competitions.js)
-// The two competition dots carry the competition's logo, the same file the
+//   November 2026    AwardX International named Flock one of its 10 finalists,
+//                    November 25, public from AwardX's own list on November 28
+//                    (HONORS in competitions.js; his ask, 2026-11-26: "add a
+//                    part of the timeline")
+// The three competition dots carry the competition's logo, the same file the
 // Competitions ledger shows (his call: a competition and its logo go
-// together). The App Store dot is the one set apart (.is-milestone), and its
+// together); AwardX's carries both of its row's logos, AwardX's and
+// LaunchX's. The App Store dot is the one set apart (.is-milestone), and its
 // words "on the App Store" link to the picture of the listing on the home
 // page (AppStoreListing.js); Apple's badge is in "Where things stand" below.
 const TIMELINE = [
@@ -136,6 +141,7 @@ const TIMELINE = [
   { stage: 'Published', when: 'October 2026', date: '2026-10', what: 'Flock published its research paper on forecasting crowds and counting people.' },
   { stage: 'Launched', when: 'November 2026', date: '2026-11', what: 'Flock is on the App Store.', milestone: true, link: { words: 'on the App Store', href: `/#${LISTING_ID}` } },
   { stage: 'Recognized', when: 'November 2026', date: '2026-11', what: '2nd place in the Technology category and the Rising Entrepreneur Award at LionCage, Penn State Great Valley.', logo: { src: '/logos/competitions/launchbox.png', width: 640, height: 166 } },
+  { stage: 'Named a finalist', when: 'November 2026', date: '2026-11', what: 'Flock was named one of 10 finalists in AwardX International, an entrepreneurship competition run by LaunchX.', logos: [{ src: '/logos/competitions/awardx.png', width: 640, height: 114 }, { src: '/logos/competitions/launchx.png', width: 192, height: 192 }] },
 ];
 
 // The competitions ledger's lead: the ones Flock is entering next and the
@@ -283,9 +289,13 @@ export default function AboutPage() {
                     </span>{' '}
                     <span className="ab-what">{t.link ? withLink(t.what, t.link) : t.what}</span>
                   </span>
-                  {t.logo && (
-                    <span className="ab-tl-logo">
-                      <img src={t.logo.src} width={t.logo.width} height={t.logo.height} alt="" loading="lazy" decoding="async" />
+                  {(t.logos || t.logo) && (
+                    <span className="ab-tl-logos">
+                      {(t.logos || [t.logo]).map((l) => (
+                        <span key={l.src} className="ab-tl-logo">
+                          <img src={l.src} width={l.width} height={l.height} alt="" loading="lazy" decoding="async" />
+                        </span>
+                      ))}
                     </span>
                   )}
                 </li>
