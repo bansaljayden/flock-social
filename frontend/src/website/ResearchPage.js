@@ -175,32 +175,17 @@ export default function ResearchPage() {
                 known. Flock has had no live readings since 25 November and no
                 real ones since 12 October, so nothing here says it reads a
                 venue live today. */}
+            {/* The three big-number tiles that stood here on 2026-11-28 came
+                off the same day, his call ("I don't like those 3 blocks"); the
+                figures live in the lead and the charts below. */}
             <p className="lp-lead rs-hero-lead">
-              That's our main question. The second one: can a computer the size
-              of a credit card count the people in a room from their heat alone?
+              With live readings coming in, Flock named the right crowd level
+              54.9% of the time, against 30.2% for the popular-times chart, on
+              119,939 real readings. With a reading from the hour before, it was
+              within 10 points 80.5% of the time. Our second question: can a
+              computer the size of a credit card count the people in a room from
+              their heat alone?
             </p>
-            {/* The three big numbers (his ask, 2026-11-28: "amazing graphics",
-                concise). The first two are the September study above, held to
-                servedAccuracy.json by marketingSiteAccessibility.test.js; the
-                third is the COUNTER chart below (Owl ahead of the rule as
-                deployed on all six benchmark sets). */}
-            <ul className="rs-hero-stats" aria-label="Headline results">
-              <li>
-                <span className="rs-stat-num">54.9%</span>
-                <span className="rs-stat-what">right crowd level one hour ahead, against 30.2% for the popular-times chart</span>
-                <span className="rs-stat-src">119,939 real readings</span>
-              </li>
-              <li>
-                <span className="rs-stat-num">80.5%</span>
-                <span className="rs-stat-what">within 10 points when Flock had a reading from the hour before</span>
-                <span className="rs-stat-src">Same study</span>
-              </li>
-              <li>
-                <span className="rs-stat-num">6 of 6</span>
-                <span className="rs-stat-what">benchmark sets where Owl counted more frames exactly than the heat rule it replaced</span>
-                <span className="rs-stat-src">Research footage; venues next</span>
-              </li>
-            </ul>
             <p className="rs-hero-note">
               In November we retrained Starling, our crowd model. It scored 96% on
               a new test, and we threw that result out once a review of our own

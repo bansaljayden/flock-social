@@ -1083,11 +1083,10 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     // The lead's figures are the same study's, and the chart's own row.
     const chartExact = forecastRow('Exact crowd level').them;
     const hour = s.reading_one_hour_earlier;
-    // Since 2026-11-28 these are the hero's big-number tiles (his ask:
-    // "amazing graphics", concise), each figure with what it measures.
-    expect(text).toContain(`${pw.band_exact}% right crowd level one hour ahead, against ${chartExact}% for the popular-times chart ${s.rows.toLocaleString('en-US')} real readings`);
-    expect(text).toContain(`${hour.within_10}% within 10 points when Flock had a reading from the hour before`);
+    // The hero asks the research question, then the lead gives the answer in
+    // plain words (2026-11-28).
     expect(text).toContain('Can AI tell how busy a place is right now?');
+    expect(text).toContain(`With live readings coming in, Flock named the right crowd level ${pw.band_exact}% of the time, against ${chartExact}% for the popular-times chart, on ${s.rows.toLocaleString('en-US')} real readings. With a reading from the hour before, it was within 10 points ${hour.within_10}% of the time.`);
     // The readings of 9 to 25 September came before the charted forecast
     // went live, so they were replayed, not served. Its weights were fitted
     // on 1 to 5 September, so "fixed before the first one" is true of

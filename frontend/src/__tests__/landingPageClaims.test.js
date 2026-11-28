@@ -495,12 +495,9 @@ describe('structural fingerprint', () => {
     }
     expect(CSS).toMatch(/\.lp-sec-sand \{ background: var\(--paper-2\); \}/);
     // The "What we found" band of six numbers was cut from /research
-    // (2026-10-03) and stays cut. Since 2026-11-28 (his ask: "amazing
-    // graphics", concise) the navy hero carries three big-number tiles of its
-    // own, inside the hero section, not a band between sections.
-    expect(research).not.toMatch(/What we found|class(Name)?="rs-stats"|const STATS/);
-    const hero = research.slice(research.indexOf('rs-hero"'), research.indexOf('</section>', research.indexOf('rs-hero"')));
-    expect((hero.match(/className="rs-stat-num"/g) || []).length).toBe(3);
+    // (2026-10-03), and the three big-number tiles tried in the hero came off
+    // on 2026-11-28, his call ("I don't like those 3 blocks").
+    expect(research).not.toMatch(/What we found|rs-stats|rs-hero-stats|rs-stat-num|const STATS/);
   });
 
   test('a solid bar and printed plates: no frosted header, no floating shadows', () => {
