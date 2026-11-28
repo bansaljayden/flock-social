@@ -2,8 +2,9 @@
 
 This directory is where the model graph and `model_metadata.json` live at
 runtime. The graph is `crowd_model.onnx`, or `crowd_model.onnx.gz` for a model
-too big to commit plain (next section). The shipped model is 2.8.0-starling,
-tracked as `crowd_model.onnx.gz` since 2026-11-26. Both files are tracked in
+too big to commit plain (next section). The shipped model is 3.0.0-starling,
+tracked as `crowd_model.onnx.gz` since 2026-11-28 (2.8.0-starling, from
+2026-11-26, before it). Both files are tracked in
 the deployment source, because that is the one Railway builds from and there
 is no other route by which a deploy could receive them. Neither is distributed
 with the source distribution.
@@ -16,7 +17,20 @@ data collection in `../` (`runCollection.js`, `collectWeekly.js`,
 
 ## What the shipped model's own figures mean
 
-`model_metadata.json` reports how 2.8.0-starling scored on its training and
+3.0.0-starling is 2.8.0's recipe trained on real readings only (72,949 live
+readings of Philadelphia and the Lehigh Valley from 2026-09-01 to 09-28, none
+generated) with the objective `reg:absoluteerror`. Its metadata's own figures
+are on its training readings, each city held out in turn (`realtime_served`
+53.5% within 15), and over all rows (98.1%, mostly weekly snapshots whose
+label is the curve itself); neither is published. On Miami's 9,893 real
+readings at hours with a curve, which it never trained on, served with no
+reading input as the app serves now, it is within 15 points 38.1% of the time
+(27.6% within 10, MAE 25.7); that 38.1 is the confidence `services/mlPredictor.js`
+publishes for its numbers (`REAL_READINGS_MEASURED`). Its gate record
+(`ship_gate`) rests on that comparison, and says why the band gate was set
+aside. What follows is 2.8.0-starling's account, kept as the record.
+
+`model_metadata.json` reported how 2.8.0-starling scored on its training and
 gate readings, and most of those readings are not measurements. From
 2026-10-23 to 2026-11-25 the data provider's live endpoint answered with
 numbers generated from its own weekly forecast: 89.3% of the 1,481,472 rows
@@ -44,12 +58,14 @@ depth-10 model was about 120-135 MB as a plain `.onnx`. So `export_model.py`
 writes `crowd_model.onnx.gz` beside it on every export: the same graph,
 gzipped at level 9 with mtime 0 and no file name in the header, so the same
 graph always gives the same bytes (it decompresses in tens of milliseconds).
-2.8.0-starling, the shipped model, came out at 71.0 MB plain (70,995,619
-bytes) and 11.3 MB gzipped (11,261,627 bytes), about 16% of the plain size.
+3.0.0-starling, the shipped model, came out at 48.1 MB plain (48,059,618
+bytes) and 7.6 MB gzipped (7,561,076 bytes); 2.8.0-starling was 71.0 MB plain
+(70,995,619 bytes) and 11.3 MB gzipped (11,261,627 bytes).
 `model_metadata.json` records both files' fingerprints as `onnx_sha256`,
-`onnx_bytes`, `onnx_gz_sha256` and `onnx_gz_bytes`. 2.8.0-starling's metadata
-does not carry these four keys, because it was exported from the commit before
-that code landed.
+`onnx_bytes`, `onnx_gz_sha256` and `onnx_gz_bytes`. Neither 2.8.0-starling's
+nor 3.0.0-starling's metadata carries these four keys, because both were
+exported from the training folder copied before that code landed; 3.0.0's
+`.gz` was written the same way by hand (level 9, mtime 0, no file name).
 
 The rule every reader follows (`services/mlPredictor.js`, `../train/bandEval.js`,
 and the Python readers through `../train/model_files.py`): **read

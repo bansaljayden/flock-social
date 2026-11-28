@@ -29,7 +29,7 @@ product invariant (see below, including what it does not cover).
 |---|---|
 | Planning | Flocks, invites, RSVP, venue voting, group chat with venue cards, plans calendar |
 | Money | Anonymous budget matching (aggregate ceiling only), bill splitting with Venmo and Cash App deep links, Zelle by instructions (it has no shared URL scheme to open) |
-| Crowd intelligence | Starling, Flock's own trained model (XGBoost v2.8.0, run in-process as ONNX), has made the number since 1 November 2026: each venue's weekly curve plus Starling's predicted departure from it (see below). A venue with no curve gets its category's typical week (200 or more Google reviews) or the rule engine, and the response says which one answered |
+| Crowd intelligence | Starling, Flock's own trained model (XGBoost v3.0.0, run in-process as ONNX), has made the number since 1 November 2026: each venue's weekly curve plus Starling's predicted departure from it (see below). A venue with no curve gets its category's typical week (200 or more Google reviews) or the rule engine, and the response says which one answered |
 | Birdie | AI assistant for venue ideas ("somewhere quiet and cheap nearby") |
 | Venue sensor | Flux: a Raspberry Pi with a thermal camera, a doorway counter and a sound sensor (the case is built around a decibel meter, bought and not yet plugged in; until it is, the working unit uses a microphone for a rough louder-or-quieter level). Counts people on the device with Owl, Flock's own trained vision model (see below), and sends counts only. A unit set up for tables also sends, per table, the head count and whether it is free, seated, waiting for a server or waiting to be cleared, which the venue sees on the Tables tab of its dashboard |
 | Safety | Live location inside a flock (off by default, never background), two-tap SOS to trusted contacts, report + block, account deletion in-app (with re-authentication) |
@@ -68,9 +68,11 @@ the venues Flock tracked in Philadelphia, the Lehigh Valley and Miami and kept
 about 169,000 live readings. After an outage the data provider's feed answered
 again from 23 October to 25 November, but its readings from then, about 2.59
 million, were generated from its own weekly forecast, not measured ("The trained
-model", below). Starling v2.8.0, the version serving, learned from 1,481,472
-stored readings taken through 11 November, 89.3% of them of the generated
-kind.
+model", below). Starling v3.0.0, the version serving since 28 November,
+learned from real readings only: 72,949 live readings of Philadelphia and the
+Lehigh Valley from 1 to 28 September, trained on absolute error. v2.8.0, which
+served from 26 to 28 November, learned from 1,481,472 stored readings taken
+through 11 November, 89.3% of them of the generated kind.
 
 **Over a month of live readings, the forecast Flock served from 26 September
 named the exact crowd level 54.9% of the time. The popular-times chart, scored
