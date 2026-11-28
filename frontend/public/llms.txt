@@ -180,7 +180,7 @@ provider's forecast, so none of those figures is quoted as accuracy.
 Flock's collector did not change from September 28 to October 27, 2026, and
 it stored what it was sent: three exports taken on October 8, November 5 and
 November 25, 2026 hold identical values for the readings they share. Why the
-provider did this is not known. The research paper
+provider did this is not known. The forecast paper
 on https://www.flockcorp.com/research says exactly what happened.
 
 ### The previous version

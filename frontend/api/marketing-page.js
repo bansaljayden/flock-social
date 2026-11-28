@@ -220,7 +220,7 @@ const PAGE_BLOCKS = {
     ["h3", "Jayden Bansal"],
     ["p", "Solo Technical Founder & CEO"],
     ["p", "An 11th grader in Pennsylvania who started Flock and builds all of it, from the app to the Flux sensor."],
-    ["p", "That covers the iPhone app and the website, Birdie, Starling, and Owl, the model inside Flux that counts people from heat. He also published Flock’s research paper on forecasting crowds and counting people."],
+    ["p", "That covers the iPhone app and the website, Birdie, Starling, and Owl, the model inside Flux that counts people from heat. He also published Flock’s research on forecasting crowds and counting people, in two papers."],
     ["h3", "Asad Ali"],
     ["p", "Growth & Competitions Lead"],
     ["p", "On Flock since late August 2026."],
