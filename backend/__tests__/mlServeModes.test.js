@@ -89,10 +89,10 @@ const I = freshPredictor()._internals;
 // the no-reading figure replaced 38.3, with every score unchanged both times),
 // less 15 where the reading carried no weather; 68 is the rule engine's on its
 // rows.
-const GOLDEN_SCORES = '64,45,37,71,72,13,21,21,51,89,45,53,50,80,21,12,44,40,69,59,43,74,73,44,33,30,56,35,41,50,77,81,27,26,54,45,0,51,49,80,63,40,40,37,64,59,50,58,57,93,30,43,47,42,20,46,87,76,68,38,33,36,60,14,55,62,63,51,38,51,53,49,35,55,83,98,29,36,43,78,68,12,55,71,97,55,29,56,60,88,20,56,84,79,34,33,47,73,67,20,65,70,93,42,37,55,61,86,26,75,85,70,41,43,58,78,74,37,63,53,52,33,40,62,71,91,35,76,95,61,31,52,60,82,77';
-const GOLDEN_CONFIDENCE = '37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,68,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,68,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22,37,37,68,37,22,37,37,37,37,22,37,37,37,37,22,37,37,37,37,22';
+const GOLDEN_SCORES = '70,42,31,69,65,22,19,10,55,91,44,55,40,90,26,2,45,32,71,55,32,74,76,33,22,14,58,35,40,58,75,89,35,23,51,36,0,46,39,81,65,43,27,21,64,67,52,56,40,91,29,41,49,31,37,40,91,78,70,33,30,19,63,21,64,63,49,58,46,50,51,37,35,52,83,95,43,36,39,79,70,17,61,71,100,48,36,54,57,97,19,57,89,80,40,34,38,71,62,22,59,64,99,43,32,53,53,95,29,82,95,81,40,44,47,79,68,37,68,62,50,31,38,57,55,99,36,80,96,77,30,51,48,85,70';
+const GOLDEN_CONFIDENCE = '38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23,38,38,68,38,23,38,38,38,38,23,38,38,38,38,23,38,38,38,38,23';
 const GOLDEN = {
-  version: '2.8.0-starling',
+  version: '3.0.0-starling',
   ruleRows: [27, 72, 117],
   qmapDefault: { scores: GOLDEN_SCORES, confidence: GOLDEN_CONFIDENCE },
   qmapOff: { scores: GOLDEN_SCORES, confidence: GOLDEN_CONFIDENCE },
@@ -533,13 +533,13 @@ test('with both switches off no stored median is added after an artifact that ta
   // that lists the live features is handed no offset after the model
   // (artifactLearnsOffset): what it knows of the venue's readings is what
   // liveFeatureValues builds from those strictly before the hour, here the
-  // 17:00 reading of 0, two hours old. On the flat curve of 20 that is 17.
+  // 17:00 reading of 0, two hours old. On the flat curve of 20 that is 9.
   assert.equal(I.artifactLearnsOffset(JSON.parse(fs.readFileSync(path.join(MODELS_DIR, 'model_metadata.json'), 'utf8'))), true);
   const off = await serveFlatCurveCase({});
   assert.equal(off.predictionMethod, 'ml');
   assert.equal(off.recentDeviation, null);
   assert.equal(off.liveFeaturesUsedReadings, true, 'the 17:00 reading is among the graph\'s inputs');
-  assert.equal(off.score, 17);
+  assert.equal(off.score, 9);
   assert.ok(!('serveMode' in off) && !('nowcast' in off));
   // The stored median the pool offers includes 19:00's own reading. None of
   // it reaches the number: a 19:00 reading of 0, or none at all, serves the same.
@@ -560,7 +560,7 @@ test('with the switches on, the rule-engine exits answer exactly as they do off,
   }
   const ml = on.out.filter((r) => r.predictionMethod === 'ml');
   assert.ok(ml.every((r) => r.serveMode === 'curve_offset'));
-  assert.ok(ml.every((r) => /^2\.8\.0-starling\+curve_offset(\+nowcast)?$/.test(r.modelVersion)));
+  assert.ok(ml.every((r) => /^3\.0\.0-starling\+curve_offset(\+nowcast)?$/.test(r.modelVersion)));
   assert.ok(ml.every((r) => !r.dataSourcesUsed.includes('ml_model') && !r.dataSourcesUsed.includes('weather')),
     'curve_offset does not claim the model or the weather fed it');
   assert.ok(ml.every((r) => r.scoreCalibration === null));
@@ -659,7 +659,7 @@ test('through predictBusyness, a model the nowcast tables were not fitted on is 
   assert.equal(two.nowcast, null);
   assert.equal(two.serveMode, 'model');
   assert.equal(two.modelVersion, GOLDEN.version);
-  assert.equal(two.score, 17, 'the model\'s number, not the reading of 0');
+  assert.equal(two.score, 9, 'the model\'s number, not the reading of 0');
   assert.equal(two.score, (await serveFlatCurveCase({})).score);
   assert.equal(crowdEngine.describeServedArithmetic(two), null);
   assert.equal(two.usedLiveReadings, true, 'and it says a live reading is in it');
@@ -667,7 +667,7 @@ test('through predictBusyness, a model the nowcast tables were not fitted on is 
   const hourOld = [['2026-09-06', 18, 55], ['2026-09-06', 19, 100]];
   const one = await serveFlatCurveCase({ CROWD_NOWCAST_ENABLED: 'true' }, { live: hourOld });
   assert.equal(one.nowcast, null);
-  assert.equal(one.score, 51);
+  assert.equal(one.score, 53);
   assert.equal(one.score, (await serveFlatCurveCase({}, { live: hourOld })).score);
   assert.equal(crowdEngine.describeServedArithmetic(one), null);
   assert.equal(one.usedLiveReadings, true);
@@ -689,7 +689,7 @@ test('for an artifact that takes the offset as an input no switch changes an off
   const on = await serveFlatCurveCase({ CROWD_NOWCAST_ENABLED: 'true' }, { live });
   assert.equal(on.nowcast, null, 'no reading the nowcast may use');
   assert.equal(on.recentDeviation, null);
-  assert.equal(on.score, 17);
+  assert.equal(on.score, 16);
   assert.equal(on.score, off.score, 'the switch changed nothing');
   assert.equal(on.offsetChangedBySwitch, false);
   assert.equal(crowdEngine.describeServedArithmetic(on), null);
@@ -705,7 +705,7 @@ test('for an artifact that takes the offset as an input no switch changes an off
   assert.equal(onLone.nowcast, null);
   assert.equal(onLone.recentDeviation, null);
   assert.equal(onLone.offsetChangedBySwitch, false);
-  assert.equal(onLone.score, 18);
+  assert.equal(onLone.score, 16);
   assert.equal(onLone.score, offLone.score);
   assert.equal(crowdEngine.describeServedArithmetic(onLone), null);
 
@@ -738,7 +738,7 @@ test('each forecast hour says yes or no to live readings, including an hour no s
   assert.ok(on.every((h) => !('numberSource' in h)));
   assert.deepEqual(on.map((h) => h.liveReadings), [true, true, true],
     'a missing source is not a missing live reading');
-  assert.deepEqual(on.map((h) => h.score), [15, 17, 8], '20:00 follows the hour-old reading of 0');
+  assert.deepEqual(on.map((h) => h.score), [15, 16, 0], '20:00 follows the hour-old reading of 0');
   // Switched off, no hour carries the yes or no.
   const off = await serveFlatCurveCase({}, { live: same, hourly: [18, 3] });
   for (const h of off) assert.ok(!('liveReadings' in h) && !('numberSource' in h), h.hour);
@@ -795,11 +795,11 @@ test('each forecast hour carries its own yes or no, a source only where a switch
   // Under v2.6.0-starling those four hours WERE the carried reading (0, 0,
   // 100, 100) and named it; this artifact's numbers carry no nowcast, so no
   // source is named and each number is the model's own, moved by the reading:
-  // down to 12 an hour after the 0, up to 71 an hour after the 100 (the flat
+  // down to 1 an hour after the 0, up to 71 an hour after the 100 (the flat
   // curve of 20 plus the serve clamp of 50, and the one-point push).
   const on = await serveFlatCurveCase({ CROWD_NOWCAST_ENABLED: 'true' }, { hourly: [17, 5] });
   assert.deepEqual(on.map((h) => h.numberSource || null), [null, null, null, null, null]);
-  assert.deepEqual(on.map((h) => h.score), [15, 12, 17, 71, 60]);
+  assert.deepEqual(on.map((h) => h.score), [14, 1, 9, 71, 64]);
   assert.deepEqual(on.map((h) => h.score), off.map((h) => h.score), 'the switched-off numbers');
   // Every switched hour says yes or no to live readings; a source only where
   // one is named, which here is nowhere.
@@ -992,12 +992,12 @@ test('migration 093 adds the offset readings column additively, in ASCII, and de
 // old ones) and reproduced the 2026-11-27 hash exactly, in all six
 // configurations: nothing else in any response changed.
 const RECORDED = {
-  off: ['bb93b23b639c42eb049e137a49c23e1ba8c322a73a1dd6735a4ed817c729aa91', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  off_qmapoff: ['bb93b23b639c42eb049e137a49c23e1ba8c322a73a1dd6735a4ed817c729aa91', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  co: ['b49b32c55a8135f3b4221b9327f424c13df915d4f63cc87cdafa6811ec48bab8', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
-  conow: ['052962d4b4c068867ba9ad59347b25c36b6106b3113a6038e33ed19a0ed57603', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
-  now: ['93bb03e573b4bdceae1e9456a6a2b4d6d2d80b23e6ef789966a8cb8c56426192', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  now_qmapoff: ['93bb03e573b4bdceae1e9456a6a2b4d6d2d80b23e6ef789966a8cb8c56426192', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  off: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  off_qmapoff: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  co: ['5564d0b2d46b702bd99265a9a556d5f38b8e28c54d4cda7a0fd3fdc6ea8311cd', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
+  conow: ['02bd2b6d78d6e1fb42b27275004b13cf1e9f99d7b810b164a9bc314652d03f51', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
+  now: ['64ec2747edf55d6b7b372655692cb739e70766db1a0b6c21f93c1e117c68e653', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  now_qmapoff: ['64ec2747edf55d6b7b372655692cb739e70766db1a0b6c21f93c1e117c68e653', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
 };
 const RECORDED_ENV = {
   off: {},

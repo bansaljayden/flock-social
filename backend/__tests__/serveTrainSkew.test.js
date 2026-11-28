@@ -352,7 +352,9 @@ test('skew (d): out-of-vocab category fills with the global mean, refined falls 
 // and June to August and December to February still have no cell.
 // ---------------------------------------------------------------------------
 
-const CORPUS_MONTHS = [3, 4, 5, 9, 10, 11];
+// 3.0.0-starling trained on real readings only, through 2026-09-28, so October and
+// November carry no cell (2.8.0-starling's corpus ran to 11 November: 3, 4, 5, 9, 10, 11).
+const CORPUS_MONTHS = [3, 4, 5, 9];
 
 test('skew (e): the shipped artifact carries climatology for its corpus months only', async () => {
   assert.equal(await mlPredictor.init(), true);

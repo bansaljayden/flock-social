@@ -602,7 +602,9 @@ test('no invented confidence constant survives anywhere in the serving path', ()
 // ---------------------------------------------------------------------------
 
 const { REAL_READINGS_MEASURED, artifactFigure, servedConfidence, noCurveFallbackResponse, NOWCAST_WEIGHTS } = mlPredictor._internals;
-const REAL_VERSION = '2.8.0-starling';
+// The served artifact since 3.0.0-starling (2026-11-28); 2.8.0-starling's figure stays in the table.
+const REAL_VERSION = '3.0.0-starling';
+const PREVIOUS_VERSION = '2.8.0-starling';
 // The artifact on disk, under the version the table names.
 const asRealVersion = (m) => ({ ...m, model_version: REAL_VERSION, ship_gate: { ...m.ship_gate, overall_pass: true, verdict: 'ship' } });
 
@@ -621,11 +623,13 @@ function datesIn(s) {
 const LAST_REAL_DAY = '2026-10-12';
 const FIRST_GENERATED_DAY = '2026-10-23';
 
-test('REAL_READINGS_MEASURED names 2.8.0-starling: 37.4 within 15 on 9,893 real Miami readings it never trained on, served with no reading input', () => {
-  assert.deepEqual(Object.keys(REAL_READINGS_MEASURED), [REAL_VERSION]);
+test('REAL_READINGS_MEASURED names 3.0.0-starling: 38.1 within 15 on 9,893 real Miami readings it never trained on, served with no reading input (2.8.0-starling: 37.4)', () => {
+  assert.deepEqual(Object.keys(REAL_READINGS_MEASURED), [PREVIOUS_VERSION, REAL_VERSION]);
+  assert.equal(REAL_READINGS_MEASURED[PREVIOUS_VERSION].within15, 37.4);
+  assert.equal(REAL_READINGS_MEASURED[PREVIOUS_VERSION].rows, 9893);
   const m = REAL_READINGS_MEASURED[REAL_VERSION];
   assert.ok(Object.isFrozen(REAL_READINGS_MEASURED) && Object.isFrozen(m));
-  assert.equal(m.within15, 37.4);
+  assert.equal(m.within15, 38.1);
   assert.equal(m.rows, 9893);
   assert.match(m.population, /2026-09-05\.\.10-12/);
   assert.match(m.population, /Miami/);
@@ -641,7 +645,7 @@ test('REAL_READINGS_MEASURED names 2.8.0-starling: 37.4 within 15 on 9,893 real 
   assert.notEqual(m.within15, META.training_metrics_by_population.realtime_served.within_15);
 });
 
-test('2.8.0-starling publishes 37, or 22 without a live temperature reading, with the real readings\' population and row count', async () => {
+test('3.0.0-starling publishes 38, or 23 without a live temperature reading, with the real readings\' population and row count', async () => {
   const m = REAL_READINGS_MEASURED[REAL_VERSION];
   await withLoadedModel(async (fresh) => {
     const venue = venueWithBaseline();
@@ -650,15 +654,15 @@ test('2.8.0-starling publishes 37, or 22 without a live temperature reading, wit
     assert.equal(withWx.predictionMethod, 'ml');
     assert.equal(noWx.predictionMethod, 'ml');
     assert.equal(withWx.modelVersion, REAL_VERSION);
-    assert.equal(withWx.confidence, 37);
-    assert.equal(noWx.confidence, 22, '37 less the 15 the rule engine adds for a live reading');
+    assert.equal(withWx.confidence, 38);
+    assert.equal(noWx.confidence, 23, '38 less the 15 the rule engine adds for a live reading');
     const block = (penalty) => ({
       status: 'measured',
       means: 'measured_accuracy',
       metric: 'within_15_real_readings',
       population: m.population,
       populationRows: 9893,
-      measuredPercent: 37.4,
+      measuredPercent: 38.1,
       weatherPenalty: penalty,
     });
     assert.deepEqual(withWx.confidenceMeasurement, block(0));
@@ -690,8 +694,8 @@ test('the version a figure is published for moves the claim and nothing else: sc
   // The strip's hours carry no confidence of their own; the whole entry is
   // the same under both versions.
   assert.deepEqual(real.strip, unlisted.strip);
-  // Only the claim differs: 37 against the 93 the artifact's own figure gave.
-  assert.equal(real.now.confidence, 37);
+  // Only the claim differs: 38 against the artifact's own figure.
+  assert.equal(real.now.confidence, 38);
   assert.equal(unlisted.now.confidence, Math.round(META.training_metrics_by_population.realtime_served.within_15));
 });
 
@@ -833,7 +837,15 @@ test('every number whose only figure describes generated readings publishes unme
   // And the records of what was measured on generated readings say so in
   // their own words, so none can be republished as a live figure.
   const I = mlPredictor._internals;
-  for (const record of [I.MONTH_SUPPORT_POPULATION, I.ZERO_CURVE_ALSO_MEASURED[REAL_VERSION].population, I.NO_CURVE_FALLBACK_POPULATION]) {
+  // 3.0.0-starling's zero-curve and fallback-table records were measured on
+  // real readings (2026-11-28): dated before the readings were generated, and
+  // still never published as accuracy.
+  for (const record of [I.ZERO_CURVE_ALSO_MEASURED[REAL_VERSION].population, I.NO_CURVE_FALLBACK_POPULATION]) {
+    for (const d of datesIn(record)) assert.ok(d <= LAST_REAL_DAY, `${d}: ${record}`);
+    assert.doesNotMatch(record, /generated/, record);
+    assert.ok(!published.has(record), `published: ${record}`);
+  }
+  for (const record of [I.MONTH_SUPPORT_POPULATION, I.ZERO_CURVE_ALSO_MEASURED[PREVIOUS_VERSION].population]) {
     assert.doesNotMatch(record, /\blive readings\b/, record);
     assert.match(record, /generated by the data provider from its own weekly forecast/, record);
     assert.ok(datesIn(record).some((d) => d >= FIRST_GENERATED_DAY), record);
