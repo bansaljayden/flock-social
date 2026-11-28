@@ -81,19 +81,24 @@ test('oldest first', () => {
   }
 });
 
-test('no competition entry or pitch; the two results carry their competition\'s logo', () => {
+test('no competition entry or pitch; the three results carry their competition\'s logos', () => {
   const list = dots();
   const text = list.map((li) => flat(li.textContent)).join(' | ');
   expect(text).not.toMatch(/pitch|submitted|entered|applied/i);
   const withLogo = list.filter((li) => li.querySelector('.ab-tl-logo img'));
-  expect(withLogo.map((li) => li.querySelector('.ab-tl-stage').textContent)).toEqual(['First win', 'Recognized']);
+  expect(withLogo.map((li) => li.querySelector('.ab-tl-stage').textContent)).toEqual(['First win', 'Recognized', 'Named a finalist']);
   for (const li of withLogo) {
-    const img = li.querySelector('.ab-tl-logo img');
-    expect(img.getAttribute('src')).toMatch(/^\/logos\/competitions\/[a-z0-9-]+\.png$/);
-    expect(img.getAttribute('alt')).toBe('');
-    expect(Number(img.getAttribute('width'))).toBeGreaterThan(0);
-    expect(Number(img.getAttribute('height'))).toBeGreaterThan(0);
+    for (const img of li.querySelectorAll('.ab-tl-logo img')) {
+      expect(img.getAttribute('src')).toMatch(/^\/logos\/competitions\/[a-z0-9-]+\.png$/);
+      expect(img.getAttribute('alt')).toBe('');
+      expect(Number(img.getAttribute('width'))).toBeGreaterThan(0);
+      expect(Number(img.getAttribute('height'))).toBeGreaterThan(0);
+    }
   }
+  // AwardX's dot carries both of its ledger row's logos, AwardX's and LaunchX's.
+  const awardx = withLogo[2];
+  expect(Array.from(awardx.querySelectorAll('.ab-tl-logo img')).map((img) => img.getAttribute('src')))
+    .toEqual(['/logos/competitions/awardx.png', '/logos/competitions/launchx.png']);
 });
 
 test('the minor ones stay out, and there are no figures or user counts', () => {

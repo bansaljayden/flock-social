@@ -197,11 +197,14 @@
   justify-content: center;
 }
 .ab-tl-logo img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
-/* On a phone the tile goes under the words: beside them it squeezed the
-   sentence into a column a few words wide. */
+/* A dot with two logos (AwardX and LaunchX) stacks a tile for each, as the
+   Competitions ledger does. */
+.ab-tl-logos { display: flex; flex-direction: column; gap: 6px; }
+/* On a phone the tiles go under the words, side by side: beside them they
+   squeezed the sentence into a column a few words wide. */
 @media (max-width: 559px) {
   .ab-timeline li { grid-template-columns: minmax(0, 1fr); }
-  .ab-tl-logo { margin-top: 10px; }
+  .ab-tl-logos { flex-direction: row; margin-top: 10px; }
 }
 
 /* "on the App Store" in that entry links to the picture of the listing on the
