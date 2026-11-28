@@ -357,11 +357,9 @@ export function intentFromUrl(rawUrl) {
   // the code and shows who it belongs to with a button; nothing is sent until
   // that button is pressed. A link whose code cannot be read opens nothing.
   //
-  // NOT CLAIMED YET. The association file (frontend/api/
-  // apple-app-site-association.js) claims /checkin/* and /i/* only, so on an
-  // iPhone this link opens the website's page (website/FriendLink.js) until
-  // /add/* is claimed, which waits for the app build that routes it to be on
-  // the App Store: claimed earlier, an older build would open to nothing.
+  // CLAIMED in the association file (frontend/api/apple-app-site-association.js)
+  // since 1.0.4, the first build that routes it, went on sale. A phone without
+  // Flock still opens the website's page (website/FriendLink.js).
   const addMatch = url.pathname.match(/^\/add\/([^/?#]+)\/?$/i);
   if (addMatch) {
     let raw = addMatch[1];
