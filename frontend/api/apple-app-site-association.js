@@ -116,6 +116,13 @@ function handler(req, res) {
             // and App.js remembers the token and reloads, which redeems it and opens
             // the plan. A friend who already has the app lands in the app.
             { '/': '/i/*', comment: 'invite link; routed by intentFromUrl and redeemed by inviteHandoff' },
+            // The friend link a share sheet carries, and the QR once the server's
+            // FRIEND_QR_LINK is on (backend routes/friends.js). Claimed the day
+            // 1.0.4, the first build whose intentFromUrl routes /add/<code>, went
+            // on sale, together with FRIEND_QR_LINK: claimed earlier, 1.0.3 would
+            // open to nothing. On a phone without Flock the link still opens
+            // the website's page (website/FriendLink.js).
+            { '/': '/add/*', comment: 'friend link; routed by intentFromUrl as addFriend' },
           ],
         },
       ],

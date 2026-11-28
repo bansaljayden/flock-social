@@ -109,6 +109,13 @@ test('the invite helper\'s live card says when, where and how many', () => {
   expect(app).toMatch(/onFlockInviteReceived\(\(data\) => \{[\s\S]{0,500}if \(data\.finished\) return;/);
 });
 
+test('the friend link is claimed, and routed by the build that claimed it', () => {
+  expect(aasa).toMatch(/\{ '\/': '\/add\/\*', comment: 'friend link; routed by intentFromUrl as addFriend' \}/);
+  expect(aasa).not.toMatch(/'\/add\/\*', exclude: true/);
+  const nav = read('services/pushNavigation.js');
+  expect(nav).toMatch(/return code \? \{ screen: 'addFriend', code, type: 'link' \} : null;/);
+});
+
 test('the invite link is claimed and routed', () => {
   expect(aasa).toMatch(/\{ '\/': '\/i\/\*', comment: 'invite link; routed by intentFromUrl and redeemed by inviteHandoff' \}/);
   expect(aasa).not.toMatch(/'\/i\/\*', exclude: true/);
