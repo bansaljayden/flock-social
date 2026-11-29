@@ -61,7 +61,9 @@ test('the privacy policy describes the export delivery and the push bookkeeping 
 test('the about page keeps to one contrast pivot', () => {
   const s = read('website/AboutPage.js');
   expect(s).not.toMatch(/not trying to be a feed/);
-  expect(s).toMatch(/There is nothing to scroll and nobody to follow\./);
+  // "What Flock holds to", which carried "There is nothing to scroll and nobody
+  // to follow.", came off on 2026-11-28 (his call: "Not needed").
+  expect(s).not.toMatch(/What Flock holds to/);
 });
 
 test('the report sheet does not invent a team', () => {
@@ -148,9 +150,9 @@ test('every public surface counts SOS as two taps, which is what the alert contr
     const body = read(rel).replace(/\s+/g, ' ');
     expect([rel, (body.match(/\b(one|single)[- ]tap SOS\b/i) || [])[0]]).toEqual([rel, undefined]);
   }
-  for (const rel of ['website/AboutPage.js', '../api/marketing-page.js', '../public/llms.txt']) {
-    expect(read(rel).replace(/\s+/g, ' ')).toMatch(/two-tap SOS/);
-  }
+  // /about and its crawler copy carried "two-tap SOS" in "What Flock holds to",
+  // which came off on 2026-11-28; llms.txt still says it, and no surface may say one tap.
+  expect(read('../public/llms.txt').replace(/\s+/g, ' ')).toMatch(/two-tap SOS/);
 });
 
 // FLOCK PRO IS A PAID PLAN, AND IT IS NOT ON SALE TO THE PUBLIC. /about said

@@ -115,6 +115,16 @@ function Arrow({ from, to }) {
   return <line className="sg-flow" x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} markerEnd="url(#sg-head)" />;
 }
 
+// The deck's title sits clear of its highest point: a panel's top edge slants
+// up to the left, so the back panel's top-left corner is the top of the deck
+// (2026-11-28: the note had touched it). TITLE_GAP is the space between that
+// corner and the note's baseline.
+const DECK_PEAK = Math.min(...Array.from({ length: CARDS }, (_, i) => onCard(i, 0, 1.03)[1]));
+const DECK_MID_X = onCard(CARDS - 1, 0.5, 1)[0];
+const TITLE_GAP = 16;
+const NOTE_Y = DECK_PEAK - TITLE_GAP;
+const TITLE_Y = NOTE_Y - 26;
+
 // The frame: the floor's corners, room for the input names on the left and
 // the deck's title above.
 const FLOOR_AT = [[FLOOR.x0, FLOOR.y0, 0], [FLOOR.x1, FLOOR.y0, 0], [FLOOR.x1, FLOOR.y1, 0], [FLOOR.x0, FLOOR.y1, 0]];
@@ -123,7 +133,7 @@ const VIEW = (() => {
   const xs = c.map((p) => p[0]);
   const ys = c.map((p) => p[1]);
   const left = Math.min(...xs) - 64;
-  const top = Math.min(onCard(CARDS - 1, 0.5, 1)[1] - 60, ...ys) - 8;
+  const top = Math.min(TITLE_Y - 30, ...ys) - 8;
   const right = Math.max(...xs) + 8;
   const bottom = Math.max(...ys) + 8;
   return [left, top, right - left, bottom - top].map((v) => Math.round(v)).join(' ');
@@ -137,7 +147,6 @@ const GRID = (() => {
 })();
 
 export default function StarlingGraphic() {
-  const deckTop = onCard(CARDS - 1, 0.5, 1);
   const [sx, sy] = iso(SIGMA.x, SIGMA.y, SIGMA.h / 2);
   const sigmaR = SIGMA.r * K * 1.22;
   const frontBar = iso(BAR.x, BAR.y + BAR.d * 0.5, 1.4);
@@ -181,8 +190,8 @@ export default function StarlingGraphic() {
         })}
 
         {Array.from({ length: CARDS }, (_, n) => CARDS - 1 - n).map((i) => <Panel key={i} i={i} />)}
-        <text className="sg-title" x={deckTop[0]} y={deckTop[1] - 34} textAnchor="middle">2,000 trees</text>
-        <text className="sg-note" x={deckTop[0]} y={deckTop[1] - 12} textAnchor="middle">each one fixes what the trees before it got wrong</text>
+        <text className="sg-title" x={DECK_MID_X} y={TITLE_Y} textAnchor="middle">2,000 trees</text>
+        <text className="sg-note" x={DECK_MID_X} y={NOTE_Y} textAnchor="middle">each one fixes what the trees before it got wrong</text>
 
         <Arrow from={onCard(0, 1, 0.42)} to={[sx - sigmaR, sy]} />
         <Sigma />
