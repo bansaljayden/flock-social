@@ -1,24 +1,35 @@
 /* /ai, on the landing page's stylesheet (.lp tokens, Fraunces display,
    Hanken body); the bar and the menu come from SiteNav.js. This file sets the
-   pitch figures as plates and the text beside them. Same rules as the rest of
-   the site: no gradients, no floating shadows, nothing moves on scroll, and
-   no colour outside the .lp tokens. */
+   figures as plates and the text beside them. Same rules as the rest of the
+   site: no gradients, no floating shadows, nothing moves on scroll, and no
+   colour outside the .lp tokens.
 
-.ai { background: var(--paper); color: var(--ink-2); min-height: 100vh; }
+   One spacing scale for the whole page (2026-11-28, his ask: the spacing
+   looked inconsistent): a heading is followed by its text at --ai-near, and
+   every block after that (a figure, a pair of figures) sits --ai-far below
+   the one before it. */
+
+.ai {
+  --ai-near: clamp(16px, 2.4vw, 24px);
+  --ai-far: clamp(28px, 4vw, 44px);
+  background: var(--paper);
+  color: var(--ink-2);
+  min-height: 100vh;
+}
 .ai main:focus { outline: none; }
 #ai-main { scroll-margin-top: 76px; }
+.ai section[id] { scroll-margin-top: 76px; }
 
 .ai-hero { padding-top: clamp(44px, 6vw, 80px); }
 .ai-hero h1 { max-width: 12em; }
-.ai-lead { margin: 18px 0 clamp(28px, 4vw, 40px); max-width: 52ch; }
+.ai-lead { margin: 18px 0 var(--ai-far); max-width: 52ch; }
 
-.ai-text { max-width: 62ch; margin-top: clamp(16px, 2.4vw, 24px); }
+.ai-text { max-width: 62ch; margin-top: var(--ai-near); }
 .ai-text p { font-size: clamp(16px, 1.5vw, 18px); line-height: 1.65; color: var(--ink-2); }
 .ai-text p + p { margin-top: 1em; }
 .ai-text a { color: var(--steel); text-decoration: underline; text-underline-offset: 2px; }
 .lp-on-navy .ai-text p { color: var(--cream-2); }
 .lp-on-navy .ai-text a { color: var(--steel-lift); }
-.lp-on-navy .lp-fig-cap { color: var(--cream-3); }
 
 /* The figures are drawn on the pitch deck's own paper. On paper they get a
    hairline edge; on navy they read as cards laid on the band. */
@@ -26,7 +37,8 @@
 .ai-plate { border-radius: 16px; overflow: hidden; border: 1px solid var(--rule); }
 .lp-on-navy .ai-plate { border-color: transparent; }
 .ai-plate img { width: 100%; height: auto; }
-.ai-hero .ai-figure { max-width: 1080px; }
+.ai-wide { margin-top: var(--ai-far); }
+
 /* The four-models figure: each model's box is a link down to its section,
    laid exactly over the box drawn in the picture (MODEL_LINKS in AiPage.js).
    Nothing shows until a pointer or the keyboard reaches one, then the box
@@ -39,47 +51,67 @@
   outline-offset: 2px;
   background: rgba(22, 40, 61, 0.05);
 }
-.ai-hero .lp-fig-cap { margin-top: 10px; }
-.ai-wide { margin-top: clamp(28px, 4vw, 44px); }
-.ai-wide + .ai-wide { margin-top: 20px; }
 
+/* Two figures side by side from 760px. */
 .ai-pair {
   display: grid;
-  gap: 24px clamp(24px, 3vw, 40px);
+  gap: var(--ai-far) clamp(24px, 3vw, 40px);
   align-items: start;
-  margin-top: 24px;
+  margin-top: var(--ai-far);
   max-width: 1080px;
 }
 @media (min-width: 760px) { .ai-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* Text beside the estimate chart. */
-.ai-split { display: grid; gap: 28px clamp(40px, 6vw, 80px); align-items: center; }
+/* A model's words beside its drawing: the text keeps its reading width and
+   the drawing takes the rest of the row; on a phone the drawing follows. */
+.ai-model {
+  display: grid;
+  gap: var(--ai-far) clamp(40px, 5vw, 64px);
+  align-items: center;
+  max-width: 1080px;
+  margin-top: var(--ai-near);
+}
+.ai-model .ai-text { margin-top: 0; }
 @media (min-width: 960px) {
-  .ai-split { grid-template-columns: minmax(0, 1fr) minmax(0, 600px); }
+  .ai-model { grid-template-columns: minmax(0, 1fr) minmax(0, 560px); }
 }
 
-/* Roost's words and Birdie's, side by side from 960px; Birdie under Roost on
-   a phone. */
-.ai-roost-top {
-  display: grid;
-  gap: 24px clamp(40px, 6vw, 80px);
-  align-items: start;
-  max-width: 1080px;
-  margin-top: clamp(16px, 2.4vw, 24px);
+/* StarlingGraphic.js: an isometric drawing in the page's tokens. Every size
+   below is in the drawing's own units, so it scales with the drawing. */
+.sg { margin: 0; }
+.sg-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sg-floor { fill: var(--paper); opacity: 0.6; }
+.sg-grid { stroke: var(--rule); stroke-width: 1; }
+.sg-box polygon { stroke: var(--ink); stroke-opacity: 0.5; stroke-width: 0.8; stroke-linejoin: round; }
+.sg-input .sg-f-top { fill: var(--plate); }
+.sg-input .sg-f-left { fill: var(--cream-2); }
+.sg-input .sg-f-right { fill: var(--cream-3); }
+.sg-usual .sg-f-top { fill: var(--steel-lift); }
+.sg-usual .sg-f-left { fill: var(--steel); }
+.sg-usual .sg-f-right { fill: var(--ink); }
+.sg-lift polygon { fill: var(--crowd-mid); }
+.sg-lift .sg-f-top { fill-opacity: 0.65; }
+.sg-lift .sg-f-right { fill-opacity: 0.85; }
+.sg-p-face { fill: var(--plate); stroke: var(--ink-3); stroke-width: 1; }
+.sg-p-edge { fill: var(--cream-2); stroke: var(--ink-3); stroke-width: 0.8; }
+.sg-branch { stroke: var(--ink-3); stroke-width: 1.4; }
+.sg-branch.is-path { stroke: var(--crowd-mid); stroke-width: 2.6; }
+.sg-node { fill: var(--navy); }
+.sg-leaf { fill: var(--steel-lift); }
+.sg-leaf.is-path { fill: var(--crowd-mid); }
+.sg-s-side { fill: var(--navy); }
+.sg-s-top { fill: var(--steel); stroke: var(--navy); stroke-width: 1; }
+.sg-s-mark { fill: var(--cream); font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.sg-flow { stroke: var(--ink-3); stroke-width: 1.3; stroke-dasharray: 4 4; }
+.sg-head { fill: var(--ink-3); }
+.sg-title { fill: var(--ink); font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+.sg-label { fill: var(--ink); font-size: 15px; font-weight: 600; }
+.sg-note { fill: var(--ink-3); font-size: 13px; }
+@media (max-width: 600px) {
+  .sg-title { font-size: 30px; }
+  .sg-label { font-size: 19px; }
+  .sg-note { font-size: 16px; }
 }
-.ai-roost-top .ai-text { margin-top: 0; }
-@media (min-width: 960px) {
-  .ai-roost-top { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-}
-.ai-birdie { max-width: 62ch; scroll-margin-top: 96px; }
-.ai-birdie h3 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(21px, 1rem + 1vw, 26px);
-  letter-spacing: -0.005em;
-  margin: 0 0 8px;
-}
-.ai-birdie p { font-size: clamp(16px, 1.5vw, 18px); line-height: 1.65; color: var(--ink-2); }
 
 .ai-more-lead { margin: 16px 0 26px; }
 .ai-textlink {
