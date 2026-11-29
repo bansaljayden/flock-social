@@ -4,8 +4,7 @@
  * One segmented control, Down / Maybe / Not: the most tapped control in the
  * app, so it keeps its 44px segments, its spoken names ("Tonight: Down"), its
  * pressed state, the optimistic write with a rollback (handleSetPulse in
- * App.js) and a 160 ms change. The audience is said right under it, in the
- * same words as before.
+ * App.js) and a 160 ms change.
  *
  * The track is a white group like every other group on the Nest, with a
  * hairline between two segments neither of which is chosen, and the labels
@@ -158,11 +157,6 @@ export default function NestPulse({ active, saving, onSet, friends, onPlanWith, 
           </div>
         </div>
       )}
-      {/* The audience, stated. The first screen's one social disclosure:
-          without it a stranger either guessed it was a mood widget or
-          hesitated to tap. 4 AM is the server's own default expiry
-          (routes/availability.js). */}
-      <p style={{ margin: '10px 0 0', fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-tertiary)' }}>Friends see your answer until it clears at 4 AM.</p>
     </div>
   );
 }

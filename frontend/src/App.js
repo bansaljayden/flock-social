@@ -197,7 +197,7 @@ import { BAND_GAP } from './components/nest/nestBand';
 import NestDock, { NEST_DOCK_EXTRA, contentBelow } from './components/nest/NestDock';
 import { birdieChips, fullChatChips, BUSY_NOW, SPOT_TONIGHT, HEAD_OUT, BILL } from './lib/birdieChips';
 import { pickHero, whenLine, shortWhen, alsoLine, comingGroups, stillOpen, showComingLabels, cardTime } from './lib/nestTime';
-import { heroAction, heroFaces, heroNames, heroNote, heroStatus, placeLine, planChip } from './lib/nestHero';
+import { heroAction, heroFaces, heroNames, heroStatus, placeLine, planChip } from './lib/nestHero';
 // The create screen, the one the Nest points a brand new account at, left
 // App.js on 2026-09-01 as the ninth screen of the sweep. Static for the
 // same reason as the three above it: it opens on a deliberate tap in the
@@ -4813,20 +4813,7 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
   );
 });
 
-// Who sees a venue event, said at the top of the form that writes one, in the
-// words of the rules GET /api/venue-dashboard/public-events applies: signed-in
-// Flock users who open the venue, once the venue is verified, from the save
-// until the morning after the event (the server keeps it until noon UTC the
-// next day). `verified` is null when the form cannot tell, and the null
-// sentence is true either way.
-export const eventAudienceLine = (verified, venueName) => {
-  const place = venueName ? `${venueName}'s page` : 'your venue page';
-  if (verified === true) return `Anyone signed in to Flock sees this on ${place}, from when you save it until the morning after the event.`;
-  if (verified === false) return `This shows on ${place} in Flock once your venue is verified. Until then only you can see it.`;
-  return `Once your venue is verified, anyone signed in to Flock sees this on ${place} until the morning after the event.`;
-};
-
-export const EventModal = React.memo(function EventModal({ editing, onSave, onCancel, colors, verified = null, venueName = '' }) {
+export const EventModal = React.memo(function EventModal({ editing, onSave, onCancel, colors }) {
   // A DATE ON THE CALENDAR, NOT A SENTENCE. The box used to take any text
   // ("Jan 24", "this Friday"), which no screen can put in order or retire once
   // it has passed, so no such event is ever shown on the venue card. An older
@@ -4869,10 +4856,7 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
       <DialogBehavior onClose={onCancel} label={editing ? 'Edit event' : 'New event'} />
       <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', maxHeight: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
-        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 8px', textAlign: 'center' }}>{editing ? 'Edit Event' : 'New Event'}</h2>
-        {/* Who will see it, before a word is typed: the first thing an owner
-            wants to know about a form that publishes something. */}
-        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.45, textAlign: 'center' }}>{eventAudienceLine(verified, venueName)}</p>
+        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>{editing ? 'Edit Event' : 'New Event'}</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div><label style={label} htmlFor="event-title">Event Title</label>
             <input id="event-title" aria-label="Event title" type="text" value={form.title} onChange={(e) => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g., Live Jazz Night" style={input} autoFocus /></div>
@@ -17648,7 +17632,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           focus on every render. */}
       <DialogBehavior onClose={() => setCropImageSrc(null)} label="Crop photo" />
       <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: '0 0 16px', textAlign: 'center' }}>Crop Photo</h2>
-      <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.5)', margin: '0 0 12px' }}>Drag to reposition, pinch/scroll to zoom</p>
 
       {/* Crop area — circular preview */}
       <div
@@ -19409,20 +19392,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               <div style={{ width: '44px', height: '44px', borderRadius: 'var(--r-md)', overflow: 'hidden', flexShrink: 0 }}>
                 <img src="/flock-logo.png" alt="Flock" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               </div>
-              <div style={{ flex: 1 }}>
-                <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: '0 0 2px', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>I'm Going Out</h3>
-                <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', margin: 0, textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}>Coordinate with friends, find venues</p>
-              </div>
+              <h3 style={{ flex: 1, fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0, textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>I'm Going Out</h3>
               <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('rgba(255,255,255,0.6)', 18)}</span>
             </button>
 
             {/* Venue Owner Mode */}
             {(authUser?.role === 'venue_owner' || authUser?.role === 'admin') && (
               <button className="hit44 glass-btn glass-secondary" onClick={() => selectMode('venue')} style={modeBtn}>
-                <div style={{ flex: 1 }}>
-                  <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: '0 0 2px', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>Venue Dashboard</h3>
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', margin: 0, textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}>Your listing, your live number, your forecast</p>
-                </div>
+                <h3 style={{ flex: 1, fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0, textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>Venue Dashboard</h3>
                 <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('rgba(255,255,255,0.6)', 18)}</span>
               </button>
             )}
@@ -19430,20 +19407,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             {/* Admin Mode */}
             {authUser?.role === 'admin' && (
               <button className="hit44 glass-btn glass-secondary" onClick={() => selectMode('admin')} style={modeBtn}>
-                <div style={{ flex: 1 }}>
-                  <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: '0 0 2px', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>Admin Dashboard</h3>
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', margin: 0, textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}>Analytics, revenue and moderation</p>
-                </div>
+                <h3 style={{ flex: 1, fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0, textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>Admin Dashboard</h3>
                 <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('rgba(255,255,255,0.6)', 18)}</span>
               </button>
             )}
           </div>
         </div>
-
-        {/* An admin's door back is its own row under You (openAdminDashboard). */}
-        {authUser?.role === 'admin'
-          ? <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.3)', textAlign: 'center', margin: '0 0 16px', position: 'relative', zIndex: 1 }}>Change this later under You, then Admin dashboard</p>
-          : <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(148,163,184,0.3)', textAlign: 'center', margin: '0 0 16px', position: 'relative', zIndex: 1 }}>Change this later under You, then Venue dashboard</p>}
       </div>
     );
   };
@@ -19762,7 +19731,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             faces={heroFaces(Array.isArray(heroFlock.memberPreviews) && heroFlock.memberPreviews.length ? heroFlock.memberPreviews : (heroFlock.members || []), authUser?.id)}
             total={heroFlock.memberCount || 1}
             names={heroNames(heroFlock.memberPreviews, heroFlock.memberCount, authUser?.id)}
-            note={heroNote(heroFlock, authUser?.id, { voted: iHaveVoted(heroFlock) })}
             action={heroAsk}
             onOpen={() => openPlan(heroFlock.id)}
             onAction={() => heroAsk && openNestAsk(heroFlock.id, heroAsk.kind)}
@@ -19791,13 +19759,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         <NestRows rows={nestOpenRows} />
 
         {/* OUT TONIGHT? Only for an account with somebody to see the answer.
-            The caption under the control says friends see it, and with no
-            friends that sentence is false and the control is the first
-            interactive thing a new account meets, asking a question nobody
-            will read. Null is not zero: while friendCount is still being
-            read the control stays. An answer already set keeps it too, so it
-            can still be changed or cleared. The caption lives inside
-            NestPulse, so it is never drawn without the control. */}
+            With no friends the control is the first interactive thing a new
+            account meets, asking a question nobody will read. Null is not
+            zero: while friendCount is still being read the control stays. An
+            answer already set keeps it too, so it can still be changed or
+            cleared. */}
         {(friendCount !== 0 || myPulse) && (
           <NestPulse
             active={livePulse(myPulse)?.status || null}
@@ -19819,10 +19785,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         {nestNoFriendsRow && (
           <button type="button" onClick={openAddFriendsFromNest} style={{ width: '100%', minHeight: '60px', marginBottom: BAND_GAP, padding: '11px 14px 11px 16px', border: 'none', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', display: 'flex', alignItems: 'center', gap: '12px', textAlign: 'left', cursor: 'pointer' }}>
             <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.userPlus('var(--text-secondary)', 18)}</span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)' }}>Add friends</span>
-              <span style={{ display: 'block', marginTop: '2px', fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-secondary)' }}>See who's out tonight</span>
-            </span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)' }}>Add friends</span>
             <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 14)}</span>
           </button>
         )}
@@ -21566,12 +21529,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     );
   };
 
-  const renderVenueField = ({ label, hint, dark = true, children }) => {
+  const renderVenueField = ({ label, dark = true, children }) => {
     const t = venueIntakeTone(dark);
     return (
       <div style={{ marginBottom: '18px' }}>
-        <div style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: t.label, marginBottom: hint ? '2px' : '8px' }}>{label}</div>
-        {hint && <div style={{ fontSize: 'var(--t-meta)', color: t.hint, marginBottom: '8px', lineHeight: 1.45 }}>{hint}</div>}
+        <div style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: t.label, marginBottom: '8px' }}>{label}</div>
         {children}
       </div>
     );

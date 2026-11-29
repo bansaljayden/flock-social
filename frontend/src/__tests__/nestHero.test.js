@@ -11,7 +11,7 @@
  *   cd frontend && CI=true npx react-scripts test nestHero --watchAll=false
  */
 import { pickHero, whenLine, alsoLine } from '../lib/nestTime';
-import { heroNames, heroAction, heroNote, heroStatus, placeLine, planChip, heroFaces } from '../lib/nestHero';
+import { heroNames, heroAction, heroStatus, placeLine, planChip, heroFaces } from '../lib/nestHero';
 import { nestAsks } from '../lib/nestAsks';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -228,31 +228,9 @@ describe('the one button', () => {
   });
 });
 
-describe('the note, the status and the place', () => {
-  const voted = plan(1, at(6, 20, 0), { iVoted: true, host: 'Sam Rivera', creatorId: 7 });
-
-  test('a voter who does not host is told who locks it in', () => {
-    expect(heroNote(voted, 3)).toBe('You voted. Sam locks it in.');
-  });
-
-  test('the note follows the vote the moment it is cast: the tally first, as the chip does', () => {
-    // Read from the list alone, the note waited for the next list read after
-    // a vote the button had already let go of.
-    const f = { status: 'voting', host: 'Sam Rivera', creatorId: 2, iVoted: false };
-    expect(heroNote(f, 1)).toBeNull();
-    expect(heroNote(f, 1, { voted: true })).toBe('You voted. Sam locks it in.');
-    expect(heroNote({ ...f, iVoted: true }, 1, { voted: false })).toBeNull();
-    const APP = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
-    expect(APP).toContain('note={heroNote(heroFlock, authUser?.id, { voted: iHaveVoted(heroFlock) })}');
-  });
-
-  test('no note when the host is Unknown, when the reader hosts, or before a vote is known', () => {
-    expect(heroNote({ ...voted, host: 'Unknown' }, 3)).toBeNull();
-    expect(heroNote(voted, 7)).toBeNull();
-    expect(heroNote({ ...voted, iVoted: undefined }, 3)).toBeNull();
-    expect(heroNote({ ...voted, status: 'confirmed' }, 3)).toBeNull();
-  });
-
+// The hero's quiet note ("You voted. Sam locks it in.") went with the app's
+// fine print on 2026-11-28, and lib/nestHero.js heroNote with it.
+describe('the status and the place', () => {
   test('two words of status, and a place that is not chosen says so', () => {
     expect(heroStatus({ status: 'confirmed' })).toEqual({ key: 'locked', label: 'Locked in' });
     expect(heroStatus({ status: 'voting' })).toEqual({ key: 'voting', label: 'Still voting' });
@@ -299,7 +277,6 @@ describe('the card', () => {
     faces: [{ key: 1, name: 'Maya' }, { key: 2, name: 'Jordan' }],
     total: 3,
     names: 'You, Jordan and 1 more',
-    note: null,
     action: { kind: 'budget', label: 'Add your budget' },
     onOpen: jest.fn(),
     onAction: jest.fn(),
@@ -323,14 +300,14 @@ describe('the card', () => {
   });
 
   test("the button says what it shows: no aria-label over the card, the rest is its description in the card's order", () => {
-    const p = props({ note: 'You voted. Sam locks it in.' });
+    const p = props();
     const { container } = render(<NestHero {...p} />);
     const open = screen.getByRole('button', { name: 'Trivia Night' });
     // WCAG 2.5.3: the spoken name is the visible one. The label used to start
     // with the name while the card starts with the time, and it hid the
-    // names line and the note from VoiceOver.
+    // names line from VoiceOver.
     expect(open).not.toHaveAttribute('aria-label');
-    expect(open).toHaveAccessibleDescription('Tonight at 8:33 PM Locked in The Copper Finch You, Jordan and 1 more You voted. Sam locks it in.');
+    expect(open).toHaveAccessibleDescription('Tonight at 8:33 PM Locked in The Copper Finch You, Jordan and 1 more');
     expect(container.querySelector('[aria-label]')).toBeNull();
   });
 
