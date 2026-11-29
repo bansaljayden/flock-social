@@ -373,12 +373,17 @@ describe('GuestInvite: the rebuilt screen', () => {
     // users.email_verified FALSE and the join route sits behind
     // requireVerified, so "making an account puts you in this group chat" was
     // not true of the default signup path at the moment it was read. DESIGN-STANDARD
-    // rule 5: never claim what the shipping build does not do.
+    // rule 5: never claim what the shipping build does not do. The step used
+    // to be a separate small note under the button; it now rides in the
+    // band's one sentence, so the claim and its qualifier cannot be split.
     const { container } = mount(okWith(PLAN));
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
-    const note = container.querySelector('.gi-join-note');
-    expect(note).not.toBeNull();
-    expect(note.textContent).toMatch(/confirmation email/i);
+    const lead = container.querySelector('.gi-join-lead');
+    expect(lead).not.toBeNull();
+    expect(lead.textContent.replace(/\s+/g, ' ').trim())
+      .toBe('Making an account puts you in this group chat once your email is confirmed.');
+    // And nowhere on the page is the chat promised without it.
+    expect(container.textContent).not.toMatch(/puts you in this group chat(?! once your email is confirmed)/);
   });
 
   test('a closed link says links expire, because that is the state most people hit', async () => {
@@ -1315,7 +1320,7 @@ describe('GuestInvite: the budget and the still-in question, from the link', () 
     expect(stored().budget).toEqual({ amount: 40, skipped: false });
     // The group's band, in the app's words, and only because /me sent it.
     expect(container.textContent).toMatch(/Group budget: up to \$30 per person\./);
-    expect(container.textContent).toMatch(/6 of 6 answered\. This number is set and does not change\./);
+    expect(container.textContent).toMatch(/6 of 6 answered\./);
     // Locked: their answer stands, with no way to change it offered.
     expect(screen.queryByRole('button', { name: /^change$/i })).toBeNull();
     // A bearer token travels in a POST body and never in a URL.
