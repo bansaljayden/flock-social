@@ -470,7 +470,9 @@ describe('the console opens on the hub', () => {
     render(React.createElement(RevenueScreen, screenProps({ adminTab: 'projections' })));
     expect(screen.getByText('What-if simulator')).toBeInTheDocument();
     expect(screen.getByLabelText('Number of Venues')).toBeInTheDocument();
-    expect(screen.getByText(/Arithmetic on the numbers you typed, not measurements\./)).toBeInTheDocument();
+    // The outputs sit under a heading that says they come from the typed
+    // numbers, so none of them reads as a measurement.
+    expect(screen.getByText('From the numbers you typed')).toBeInTheDocument();
     expect(api.getAdminMoneyHub).not.toHaveBeenCalled();
   });
 });
@@ -891,7 +893,8 @@ describe('crowd data: what BestTime says, beside the plan the code records', () 
       expect(within(card).queryByText(label)).toBeNull();
     }
     expect(card.textContent).not.toMatch(/100 a month|starts again on/);
-    expect(card.textContent).toMatch(/the paid feed behind Flock's crowd numbers until its subscription was cancelled\./);
+    // Nothing on the card calls a cancelled feed the one behind the numbers.
+    expect(card.textContent).not.toMatch(/feed behind Flock's crowd numbers/);
     // BestTime's own read of the key and the collector's rows still show.
     expect(within(hubRow('BestTime key')).getByText('Working')).toBeInTheDocument();
     expect(within(hubRow('Crowd readings, last 24 hours')).getByText('3,412')).toBeInTheDocument();
@@ -918,7 +921,6 @@ describe('the model: what makes the numbers, and the served ones against the goa
   test('what makes the numbers, the loaded version, the exact level beside within one with the window and n, the goal and the gap', async () => {
     await renderHub(CONNECTED);
     const card = modelCard();
-    expect(card.textContent).toMatch(/What makes Flock's crowd numbers now, and how the served ones held up against what the collector measured in the same hour\./);
     const madeBy = hubRow('Made by');
     expect(within(madeBy).getByText("Venue's own curve")).toBeInTheDocument();
     expect(madeBy.textContent).toMatch(/Serve mode is curve_offset: each venue's own weekly curve plus its live offset, with no model run\. The nowcast is on: a venue read live in an earlier hour has that reading blended into its number\./);
@@ -1361,7 +1363,7 @@ describe('only you can do these: the operator\'s own steps', () => {
     const card = stepsCard();
     // Straight after the people behind the figures, with Health under it:
     // the first stack of the detail cards (the order test pins the page).
-    expect(card.previousSibling).toBe(cardOf('People'));
+    expect(card.previousSibling).toBe(cardOf('People accounts'));
     expect(card.nextSibling).toBe(cardOf('Health'));
     // The chip answers the card before it is read.
     expect(within(card).getByText('2 to do')).toBeInTheDocument();
@@ -1488,7 +1490,9 @@ describe('only you can do these: the operator\'s own steps', () => {
 // a week with nothing in it says so in words.
 // ---------------------------------------------------------------------------
 describe('people: signups, first weeks, the active and their plans', () => {
-  const peopleCard = () => cardOf('People');
+  // The heading carries what the card counts: people accounts, not venue
+  // owners, admins or banned accounts.
+  const peopleCard = () => cardOf('People accounts');
   const withPeople = (people) => ({ ...CONNECTED, people });
   const percentsIn = (el) => el.textContent.match(/\d+(\.\d+)?%/g);
 
@@ -1497,7 +1501,7 @@ describe('people: signups, first weeks, the active and their plans', () => {
     const card = peopleCard();
     expect(card.previousSibling).toBeNull();
     expect(card.parentElement.parentElement.previousSibling).toBe(cardOf('Costs').parentElement);
-    expect(card.textContent).toMatch(/People accounts only: not venue owners, admins or banned accounts\./);
+    expect(card.querySelector('h3').textContent).toBe('People accounts');
 
     // Fourteen bars, the busiest one full height, a day with nobody new a
     // flat stub, today lighter; the label reads out every day's count.
@@ -2430,8 +2434,9 @@ describe('the monthly bills the renewals cannot date', () => {
   test('they are named beside the renewals, with what they come to', async () => {
     await renderHub({ ...CONNECTED, costs: { ...COSTS, undatedMonthly: UNDATED } });
     const coming = document.getElementById('hub-coming-up');
-    expect(await within(coming).findByText('Monthly bills with no date')).toBeInTheDocument();
-    expect(within(coming).getByText('Charged every month on a day nothing here records, so they are in none of the renewals above: $143.47 a month in all.')).toBeInTheDocument();
+    // The heading says they are left out of the renewal totals, and what they
+    // come to, so "next 30 days" is not read as everything going out.
+    expect(await within(coming).findByText('Monthly bills with no date, not in the renewals above: $143.47 a month')).toBeInTheDocument();
     const railway = hubRow('Railway (backend and Postgres)');
     expect(within(railway).getByText('$24.47 a month')).toBeInTheDocument();
     expect(railway.textContent).toMatch(/Billed by use, at its latest figure\./);
@@ -2445,7 +2450,7 @@ describe('the monthly bills the renewals cannot date', () => {
       expenses: { ...EXPENSES, truncated: true, limit: 500 },
     });
     await screen.findByText(/Totals withheld until the expense list fits/);
-    expect(screen.queryByText('Monthly bills with no date')).toBeNull();
+    expect(screen.queryByText(/^Monthly bills with no date/)).toBeNull();
   });
 });
 
@@ -2577,7 +2582,7 @@ describe('the Overview reads top to bottom: the month, what needs you, the bills
       'Do subscribers cover the bills?',
       'Coming up',
       'Costs',
-      'People',
+      'People accounts',
       'Only you can do these',
       'Health',
       'Access keys',
@@ -2635,7 +2640,8 @@ describe('do subscribers cover the bills', () => {
     const card = cardOf('Do subscribers cover the bills?');
     expect(within(card).getByText('Not yet')).toBeInTheDocument();
     expect(within(figIn(card, 'Monthly bills')).getByText('$208.44 a month')).toBeInTheDocument();
-    expect(within(figIn(card, 'Subscribers pay')).getByText('$6.34 a month')).toBeInTheDocument();
+    // After Stripe's fees and Apple's cut, which the label carries.
+    expect(within(figIn(card, 'Subscribers pay, after fees')).getByText('$6.34 a month')).toBeInTheDocument();
     expect(within(figIn(card, 'Still to cover each month')).getByText('$202.10')).toBeInTheDocument();
     expect(figIn(card, 'Still to cover each month').textContent).toMatch(/The burn less what subscribers pay each month, after Stripe fees and Apple’s cut\./);
     const pro = figIn(card, 'Flock Pro subscribers needed');

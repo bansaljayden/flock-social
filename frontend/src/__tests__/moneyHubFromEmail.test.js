@@ -140,7 +140,6 @@ test('From your email sits right above the expense list, one row per receipt wit
   });
   expect(order.indexOf('From your email')).toBe(order.indexOf('Expense list') - 1);
   const card = cardOf('From your email');
-  expect(within(card).getByText('Receipts your Gmail forwards, and the bill each one updated.')).toBeInTheDocument();
   expect(within(card).getByText('4 this month')).toBeInTheDocument();
   const railway = within(card).getAllByText('Railway, Pro plan', { selector: '.hub-row-label' })[0].closest('[data-hub-fig]');
   expect(within(railway).getByText('$35.10')).toBeInTheDocument();

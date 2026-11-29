@@ -810,8 +810,7 @@ export default function ModerationDashboard() {
             <a href="/" style={{ color: '#6cb8ff', fontSize: 14, textDecoration: 'none' }}>&larr; Back to Flock</a>
           </p>
         ) : null}
-        <p style={S.sub}>
-          Report queue. Act promptly. Hide content and/or ban the user. Every action is logged.
+        <div style={S.toolbar}>
           {/* hit44: a 44px finger box over text that measured 66 by 21. */}
           <button
             className="hit44"
@@ -821,7 +820,7 @@ export default function ModerationDashboard() {
           >
             {Icons.repeat('currentColor', 14)} {refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
-        </p>
+        </div>
 
         {/* One banner per failed read, each naming its own list, and the admin
             hint attached to whichever message actually carries a 403 — so a
@@ -1022,7 +1021,7 @@ export default function ModerationDashboard() {
             {queue.hasMore ? (
               <div style={S.moreBlock}>
                 <p style={{ ...S.dimSmall, margin: 0 }}>
-                  {`Showing ${queue.reports.length} reports, oldest unhandled first, so the longest wait is already at the top. The counts above are of the whole table.`}
+                  {`Showing ${queue.reports.length} reports, oldest unhandled first. The counts above are of the whole table.`}
                 </p>
                 {more.error ? <div style={S.imgErr} role="alert">{more.error}</div> : null}
                 {queue.reports.length >= WINDOW_MAX ? (
@@ -1038,11 +1037,6 @@ export default function ModerationDashboard() {
             ) : null}
 
             <h2 style={S.h2}>Venue verification</h2>
-            <p style={{ ...S.dimSmall, margin: '0 0 10px' }}>
-              A venue owner asks to be verified from their dashboard. Check that the account really runs
-              the listing before you decide. Verifying turns on the public badge, promotions and review
-              replies for that business, and every decision is recorded in the audit log below.
-            </p>
             {venueNote ? <div style={S.note} role="status">{venueNote}</div> : null}
             {venues.list.length === 0 ? (
               // Same rule as "Queue is clear.": an empty list and an unread
@@ -1077,10 +1071,6 @@ export default function ModerationDashboard() {
                     </button>
                     {showUnrequested ? (
                       <>
-                        <p style={{ ...S.dimSmall, margin: 0 }}>
-                          These accounts claimed a venue and never pressed the verify button. Verifying one
-                          nobody asked about is a decision you are making on your own, not an answer to a request.
-                        </p>
                         {venuesUnrequested.map((v) => (
                           <VenueClaim
                             key={v.id}
@@ -1114,11 +1104,6 @@ export default function ModerationDashboard() {
                 {showEvidence ? 'Hide evidence access' : 'Show evidence access'}
               </button>
             </h2>
-            {showEvidence ? (
-              <p style={{ ...S.dimSmall, margin: '0 0 8px' }}>
-                Access rows record which reports a moderator opened. They are records of reading, not decisions.
-              </p>
-            ) : null}
             {log.actions.length === 0 ? (
               <p style={S.dim}>{log.error ? 'The audit log could not be loaded.' : 'No actions yet.'}</p>
             ) : (
@@ -1484,8 +1469,7 @@ function VenueClaim({ venue: v, busy, error, reason, onReason, onDecide }) {
         </>
       ) : (
         <div style={{ ...S.dimSmall, marginTop: 8 }}>
-          This claim names no Google listing, so there is nothing to check ownership against.
-          The owner has to link one before verification means anything. Onboarding always links one, so a profile without it was made another way; link it by hand.
+          This claim names no Google listing, so there is nothing to check ownership against. Link one by hand first.
         </div>
       )}
     </div>
@@ -1510,8 +1494,8 @@ const S = {
   wrap: { maxWidth: 880, margin: '0 auto', padding: '32px 20px 80px', boxSizing: 'border-box' },
   h1: { fontSize: 28, margin: '0 0 4px' },
   h2: { fontSize: 18, margin: '28px 0 12px', color: '#c7c7cd' },
-  sub: { color: '#9a9aa3', margin: '0 0 20px', fontSize: 14 },
-  refresh: { marginLeft: 12, background: 'transparent', color: '#6cb8ff', border: 'none', cursor: 'pointer', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 5, verticalAlign: -3, padding: 0, fontFamily: 'inherit' },
+  toolbar: { margin: '0 0 20px' },
+  refresh: { background: 'transparent', color: '#6cb8ff', border: 'none', cursor: 'pointer', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 5, padding: 0, fontFamily: 'inherit' },
   err: { background: '#3a1416', border: '1px solid #e5484d', color: '#ffb3b6', padding: '10px 14px', borderRadius: 10, marginBottom: 16, fontSize: 14 },
   // MEASURED at a 320px viewport, which is the narrowest phone DESIGN-STANDARD rule 6
   // holds this app to. Content-box (no reset — see `wrap`), so each badge was
