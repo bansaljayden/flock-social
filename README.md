@@ -6,7 +6,13 @@
   <a href="https://apps.apple.com/app/id6781442127"><img alt="Download on the App Store" src="https://img.shields.io/badge/Download_on_the-App_Store-F4C6CF?style=for-the-badge&logo=apple&logoColor=white&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com"><img alt="Website: flockcorp.com" src="https://img.shields.io/badge/Website-flockcorp.com-F4C6CF?style=for-the-badge&logo=safari&logoColor=white&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/research"><img alt="Research: read the papers" src="https://img.shields.io/badge/Research-Read_the_papers-F4C6CF?style=for-the-badge&logo=googlescholar&logoColor=white&labelColor=1e293b"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-F4C6CF?style=for-the-badge&labelColor=1e293b"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.flockcorp.com/about"><img alt="Made by Flock Social LLC, Pennsylvania" src="https://img.shields.io/badge/Flock_Social_LLC-Pennsylvania-1e293b?style=flat-square"></a>
+  <a href="LICENSE"><img alt="Code: MIT License" src="https://img.shields.io/badge/code-MIT_License-1e293b?style=flat-square"></a>
+  <a href="flock-sensor/models/NOTICE.md"><img alt="Owl's training data: 28 credited datasets, under their licences" src="https://img.shields.io/badge/Owl's_training_data-28_credited_datasets-1e293b?style=flat-square"></a>
+  <a href="SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy-1e293b?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -14,6 +20,17 @@
   <a href="https://www.flockcorp.com/about"><img alt="LionCage Pitch Competition: 2nd place, Technology" src="https://img.shields.io/badge/LionCage-2nd_place%2C_Technology-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="LionCage Pitch Competition: Rising Entrepreneur Award" src="https://img.shields.io/badge/LionCage-Rising_Entrepreneur_Award-F4C6CF?style=flat-square&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/about"><img alt="Pennsylvania DECA States: 1st place, Innovation Plan" src="https://img.shields.io/badge/PA_DECA_States-1st_place%2C_Innovation_Plan-F4C6CF?style=flat-square&labelColor=1e293b"></a>
+</p>
+
+<p align="center">
+  <b>
+  <a href="#whats-inside">What's inside</a> &nbsp;·&nbsp;
+  <a href="#the-research">The research</a> &nbsp;·&nbsp;
+  <a href="#promises-the-code-keeps">Promises</a> &nbsp;·&nbsp;
+  <a href="#built-with">Built with</a> &nbsp;·&nbsp;
+  <a href="#run-it">Run it</a> &nbsp;·&nbsp;
+  <a href="HOW-IT-WORKS.md">How it works</a>
+  </b>
 </p>
 
 <br>
@@ -50,6 +67,10 @@ Flock trains its own models, and both are written up in
 venue's usual week and predicts how far tonight will move from it: 2,000
 decision trees (XGBoost), running inside the server as ONNX.
 
+<p align="center">
+  <img src=".github/readme/starling-3d.png" alt="Starling: the hour, the weather, events nearby and the kind of place go into 2,000 decision trees, each fixing what the trees before it got wrong; their sum corrects the venue's usual week." width="88%">
+</p>
+
 Live readings are what make a forecast sharp. Replayed on 119,939 of them from
 1,754 venues, the forecast Flock served this fall named the right crowd level,
 out of five, 54.9% of the time. The popular-times chart got 30.2%.
@@ -60,6 +81,10 @@ hand at the lens or a hot mug. On ceiling-camera footage it never trained on,
 Owl counted the room exactly right in 89.9% of frames. The heat-threshold rule
 it replaced managed 9.2%. Every frame is read and forgotten, and only counts
 leave the sensor.
+
+<p align="center">
+  <img src=".github/readme/owl-3d.png" alt="Owl: one 160 by 120 thermal frame goes through the network's shrinking layers on the sensor, which puts a point on each of three people and names a hot mug without counting it." width="78%">
+</p>
 
 The trained weights stay private. Everything that made them is here: collection
 and training in `backend/scripts/ml/` (start with
