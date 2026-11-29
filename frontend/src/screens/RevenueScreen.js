@@ -310,7 +310,6 @@ const HUB_CSS = `
 .hub-card { background-color: var(--bg-card-solid); border: 1px solid var(--border-default); border-radius: 14px; padding: 14px; box-shadow: var(--card-shadow-sm); min-width: 0; scroll-margin-top: 12px; }
 .hub-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 0 0 6px; }
 .hub-card-title { font-size: var(--t-title); font-weight: 700; color: var(--text-primary); margin: 0; line-height: 1.25; }
-.hub-card-sub { font-size: var(--t-meta); color: var(--text-secondary); margin: 3px 0 0; line-height: 1.45; }
 .hub-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex-shrink: 0; max-width: 60%; }
 .hub-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: var(--t-meta); font-weight: 600; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
@@ -412,17 +411,16 @@ function HubChip({ tone = 'muted', children, icon = null }) {
 // tells assistive tech whether it is open.
 const hubChevron = () => <span className="hub-chev">{Icons.chevronRight('currentColor', 14)}</span>;
 
-// A card: a heading, an optional line under it, and a chip or two on the
-// right that answer the card's question before anything inside it is read.
-// data-hub-card marks the card for the jumps and the tests alike.
-function HubCard({ id, title, sub, chips = null, children, style, className = '' }) {
+// A card: a heading, and a chip or two on the right that answer the card's
+// question before anything inside it is read. data-hub-card marks the card
+// for the jumps and the tests alike.
+function HubCard({ id, title, chips = null, children, style, className = '' }) {
   return (
     <section id={id} data-hub-card="" className={`hub-card ${className}`.trim()} style={style}>
       {(title || chips) && (
         <div className="hub-card-head">
           <div style={{ minWidth: 0 }}>
             {title && <h3 className="hub-card-title">{title}</h3>}
-            {sub && <p className="hub-card-sub">{sub}</p>}
           </div>
           {chips && <div className="hub-chips">{chips}</div>}
         </div>
@@ -656,11 +654,10 @@ function HubCover({ h, colors }) {
           },
           {
             key: 'subscribers',
-            label: 'Subscribers pay',
+            label: 'Subscribers pay, after fees',
             value: recurring,
             valueText: Number.isFinite(recurring) ? `${hubMoney(recurring)} a month` : hubNeeds(recurringMissing),
             color: colors.steel,
-            note: "After Stripe's fees and Apple's cut.",
           },
         ]}
       />
@@ -850,7 +847,6 @@ function HubOwnerActions({ h, colors }) {
     <HubCard
       id={HUB_CARD.steps.id}
       title="Only you can do these"
-      sub="Steps the code cannot take for itself. Tap one for how it is done."
       chips={todo > 0 ? <HubChip tone="warn">{`${hubCount(todo)} to do`}</HubChip> : null}
     >
       {checked.length > 0 && (
@@ -909,7 +905,7 @@ function HubRevenue({ h, colors }) {
   const flag = (on, name) => <HubChip key={name} tone={on ? 'good' : 'muted'}>{`${name} ${on ? 'on' : 'off'}`}</HubChip>;
 
   return (
-    <HubCard id={HUB_CARD.revenue.id} title="Revenue" sub="flockcorp.com sells through Stripe; the iOS app sells through the App Store, which RevenueCat reads.">
+    <HubCard id={HUB_CARD.revenue.id} title="Revenue">
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '2px 0 4px' }}>
         {flag(flags.paywallEnabled, 'Paywall')}
         {flag(flags.proWebCheckoutEnabled, 'Web checkout')}
@@ -1010,7 +1006,6 @@ function HubRevenue({ h, colors }) {
       {!stripeReady && <HubNotice status={s.status} reason={s.reason} />}
       {stripeReady && subs && subs.status === 'ok' && (
         <>
-          {!flags.venueBillingEnabled && <p style={{ ...hubStyle.note, margin: '0 0 4px' }}>Venue billing is off (VENUE_BILLING_ENABLED), so no venue can buy Roost yet and a zero here is the expected reading.</p>}
           {hubPlanRows(subs.roost, 'Roost', navy)}
           {subs.roost.freeViaCode > 0 && <HubRow navy={navy} label="On a free code" value={hubCount(subs.roost.freeViaCode)} />}
           {subs.roost.pastDue > 0 && <HubRow navy={navy} tone="warn" label="Past due" value={hubCount(subs.roost.pastDue)} />}
@@ -1080,7 +1075,6 @@ function HubRevenue({ h, colors }) {
             );
           })
       )}
-      {stripeReady && <p style={hubStyle.foot}>Stripe read at {hubTime(s.asOf)}{s.mode === 'live' ? ', live mode' : ''}.</p>}
     </HubCard>
   );
 }
@@ -1146,7 +1140,6 @@ function HubCosts({ h, colors }) {
     <HubCard
       id={HUB_CARD.costs.id}
       title="Costs"
-      sub="Where the money goes each month, every bill counted once."
       chips={whole ? <HubChip tone="muted">{`${hubMoney(totals.perMonthCents)} a month`}</HubChip> : null}
     >
       {c.status === 'error' && <HubNotice status="error" reason={c.reason} />}
@@ -1242,7 +1235,7 @@ function HubCosts({ h, colors }) {
           ))}
           <p style={hubStyle.foot}>{c.status === 'ok'
             ? `With every plan licensed for commercial use, the monthly burn would be ${hubMoney(c.licence.licensedPerMonthCents)}.`
-            : `Licensing them adds ${hubMoney(c.licence.toComplyPerMonthCents)} a month.`} Recording the paid plan on the expense list clears its line here.</p>
+            : `Licensing them adds ${hubMoney(c.licence.toComplyPerMonthCents)} a month.`}</p>
         </>
       )}
 
@@ -1252,7 +1245,7 @@ function HubCosts({ h, colors }) {
           {mtu.status === 'read' && allowanceBar('mt-sessions', 'MapTiler map sessions', mtu.sessions, mtu.included && mtu.included.sessions)}
           {mtu.status === 'read' && allowanceBar('mt-requests', 'MapTiler requests', mtu.requests, mtu.included && mtu.included.requests)}
           <p style={hubStyle.foot}>
-            MapTiler this billing period: {hubMaptilerLine(mtu)} The Flex fee is the MapTiler row on the expense list; this is the use on top of it.
+            MapTiler this billing period: {hubMaptilerLine(mtu)}
           </p>
         </div>
       )}
@@ -1367,7 +1360,6 @@ function HubComingUp({ h, colors }) {
     <HubCard
       id="hub-coming-up"
       title="Coming up"
-      sub="Renewals and bills ending, from the dated bills on the expense list."
       chips={showTotals && month ? <HubChip tone="muted">{`${hubMoney(month.cents)} in ${HUB_TIMELINE_DAYS} days`}</HubChip> : null}
     >
       {showTotals && (
@@ -1392,7 +1384,7 @@ function HubComingUp({ h, colors }) {
 
       <p style={hubStyle.kicker}>Renewals in the next {c.upcomingWindowDays || 90} days</p>
       {upcoming.length === 0 ? (
-        <p style={hubStyle.note}>None dated. A bill on the expense list shows here once it has a renewal or last-charge date; the code's lines carry no dates.</p>
+        <p style={hubStyle.note}>None dated. A bill on the expense list shows here once it has a renewal or last-charge date.</p>
       ) : upcoming.map((u) => (
         <HubRow
           key={`renew-${u.expenseId}-${u.on}`}
@@ -1425,12 +1417,11 @@ function HubComingUp({ h, colors }) {
       {/* The monthly bills the renewals cannot date (moneyHub.js, MONTHLY
           BILLS THE RENEWAL TOTALS CANNOT DATE). The totals above count dated
           bills only, and read as everything going out while the code's own
-          monthly bills were in none of them. Withheld with the totals when
-          the list is cut short. */}
+          monthly bills were in none of them, so the heading says they are
+          left out. Withheld with the totals when the list is cut short. */}
       {undated && undated.lines.length > 0 && !truncated && (
         <>
-          <p style={hubStyle.kicker}>Monthly bills with no date</p>
-          <p style={hubStyle.note}>Charged every month on a day nothing here records, so they are in none of the renewals above: {hubMoney(undated.perMonthCents)} a month in all.</p>
+          <p style={hubStyle.kicker}>{`Monthly bills with no date, not in the renewals above: ${hubMoney(undated.perMonthCents)} a month`}</p>
           {undated.lines.map((l) => (
             <HubRow
               key={`undated-${l.id}`}
@@ -1824,7 +1815,6 @@ function HubExpenses({ h, colors, onChanged }) {
     <HubCard
       id={HUB_CARD.expenses.id}
       title="Expense list"
-      sub="Bills the code does not carry, from your own invoices."
       chips={(
         <>
           {e.status === 'ok' && rows.length > 0 && !e.truncated && (
@@ -2020,7 +2010,6 @@ function HubFromEmail({ h, colors, onChanged }) {
     <HubCard
       id={HUB_CARD.fromEmail.id}
       title="From your email"
-      sub="Receipts your Gmail forwards, and the bill each one updated."
       chips={chip}
     >
       {e.status === 'error' && <HubNotice status="error" reason={e.reason} />}
@@ -2072,7 +2061,6 @@ function HubPriceSheet({ h, colors }) {
     <HubCard
       id={HUB_CARD.priceSheet.id}
       title="Price sheet"
-      sub="Every bill and rate card Flock pays, with the day each was last checked against its source. Never checked and oldest first."
       chips={<HubChip tone={ps.stale > 0 ? 'warn' : 'good'}>{ps.stale > 0 ? `${hubPlural(ps.stale, 'price', 'prices')} due for a check` : 'Every price is within its check'}</HubChip>}
     >
       {ps.rows.map((r) => (
@@ -2108,7 +2096,6 @@ function HubPrices({ h, colors }) {
     <HubCard
       id={HUB_CARD.prices.id}
       title="Prices"
-      sub="What Stripe and the App Store charge, next to every price written down in the code and the decision documents."
       chips={(
         <HubChip tone={count > 0 ? 'bad' : s.status === 'ok' ? 'good' : 'muted'}>
           {count > 0 ? `${hubPlural(count, 'disagreement', 'disagreements')} to fix` : s.status === 'ok' ? 'No disagreements found' : 'Not checked against Stripe'}
@@ -2196,7 +2183,7 @@ function HubHealth({ h, colors }) {
   const st = STATE[c.state] || { text: 'Not read', tone: 'muted' };
   const ago = hubAgo;
   return (
-    <HubCard id={HUB_CARD.health.id} title="Health" sub="The paid data feed, read from the rows it writes rather than from the job.">
+    <HubCard id={HUB_CARD.health.id} title="Health">
       {c.status === 'error' ? (
         <HubNotice status="error" reason={c.reason} />
       ) : (
@@ -2366,7 +2353,6 @@ function HubAccessKeys({ colors }) {
     <HubCard
       id="hub-keys"
       title="Access keys"
-      sub="Keys a tool on your computer uses to call these admin routes as you."
       chips={chip}
     >
       {read.status === 'loading' && <p style={hubStyle.note}>Reading the keys.</p>}
@@ -2419,7 +2405,7 @@ function HubCrowdData({ h, colors }) {
   const holdMinutes = Math.round(((h.cache && h.cache.ttlSeconds) || 300) / 60);
   const counterValue = (n) => (Number.isFinite(n) ? hubCount(n) : 'Not reported');
   return (
-    <HubCard id={HUB_CARD.crowd.id} title="Crowd data" sub={`BestTime, the paid feed behind Flock's crowd numbers${ended ? ' until its subscription was cancelled' : ''}. Only its key endpoint is asked, which admits no venue and spends nothing.`}>
+    <HubCard id={HUB_CARD.crowd.id} title="Crowd data">
       {!ready && <HubNotice status={b.status} reason={b.reason} />}
       <div className="hub-halves">
       <div>
@@ -2700,7 +2686,7 @@ function HubModel({ h, colors }) {
     gapNote = gap > 0 ? 'The goal less the within-one share, in percentage points.' : 'The within-one share is at or above the goal.';
   }
   return (
-    <HubCard id={HUB_CARD.model.id} title="Model" sub="What makes Flock's crowd numbers now, and how the served ones held up against what the collector measured in the same hour.">
+    <HubCard id={HUB_CARD.model.id} title="Model">
       <div className="hub-halves">
         <div style={{ minWidth: 0 }}>
           {serving && (
@@ -2955,11 +2941,7 @@ function HubPeople({ h, colors }) {
     );
   }
   return (
-    <HubCard
-      id={HUB_CARD.people.id}
-      title="People"
-      sub={`People accounts only: not venue owners, admins or banned accounts. Counts from the database${p.status === 'ok' ? `, read at ${hubTime(p.asOf)}` : ''}.`}
-    >
+    <HubCard id={HUB_CARD.people.id} title="People accounts">
       {body}
     </HubCard>
   );
@@ -3046,11 +3028,7 @@ function HubAttention({ h }) {
     );
   }
   return (
-    <HubCard
-      id="hub-needs"
-      title={hubPlural(problems.length, 'thing needs you', 'things need you')}
-      sub={[checked, 'Tap one for the detail and where to fix it.'].filter(Boolean).join(' ')}
-    >
+    <HubCard id="hub-needs" title={hubPlural(problems.length, 'thing needs you', 'things need you')}>
       {problems.map((r) => {
         const icon = Icons[hubNeedIcon(r.key)] || Icons.alertCircle;
         return (
@@ -3334,13 +3312,6 @@ export default function RevenueScreen({
       display: 'block',
     };
 
-    const helperStyle = {
-      fontSize: 'var(--t-meta)',
-      color: 'var(--text-tertiary)',
-      margin: '3px 0 0',
-      lineHeight: 1.4,
-    };
-
     return (
       <div key="revenue-screen-container" className="hub-root" style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
         <style>{HUB_CSS}</style>
@@ -3356,10 +3327,7 @@ export default function RevenueScreen({
                 own light against the navy. Eager because the header is the
                 first paint of this screen — a lazy image here pops in. */}
             <BirdieStill size={44} eager style={{ flexShrink: 0 }} />
-            <div>
-              <h1 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0 }}>Admin Dashboard</h1>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', margin: 0 }}>Analytics, revenue and moderation</p>
-            </div>
+            <h1 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'white', margin: 0 }}>Admin Dashboard</h1>
           </div>
           {/* Where the reports queue actually lives. /admin/moderation is a
               PAGES route index.js matches BEFORE the native-shell fallback,
@@ -3381,7 +3349,6 @@ export default function RevenueScreen({
                 <button type="button" className="hit44" onClick={() => window.location.assign('/admin/moderation')} style={{ ...boxStyle, width: '100%', border: 'none', cursor: 'pointer', textAlign: 'left', font: 'inherit' }}>
                   {Icons.shield('white', 16)}
                   <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'white' }}>Moderation console</span>
-                  <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', marginLeft: 'auto' }}>Reports and takedowns</span>
                 </button>
               );
             }
@@ -3389,7 +3356,6 @@ export default function RevenueScreen({
               <a href="/admin/moderation" target="_blank" rel="noopener noreferrer" className="hit44" style={{ ...boxStyle, textDecoration: 'none', cursor: 'pointer' }}>
                 {Icons.shield('white', 16)}
                 <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'white' }}>Moderation console</span>
-                <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.7)', marginLeft: 'auto' }}>Reports and takedowns</span>
               </a>
             );
           })()}
@@ -3421,7 +3387,6 @@ export default function RevenueScreen({
           <div className="hub-month-head">
             <div style={{ minWidth: 0 }}>
               <h2 className="hub-month-title">What-if simulator</h2>
-              <p className="hub-month-sub">Type a venue count and a price and read what they would add up to. Real subscribers and revenue are on the Overview tab.</p>
             </div>
           </div>
           <div className="hub-sim">
@@ -3439,7 +3404,6 @@ export default function RevenueScreen({
                     style={inputStyle}
                     min="0"
                   />
-                  <p style={helperStyle}>Venues subscribed to Flock</p>
                 </div>
 
                 {/* Subscription Price */}
@@ -3455,7 +3419,6 @@ export default function RevenueScreen({
                       min="0"
                     />
                   </div>
-                  <p style={helperStyle}>Monthly fee per venue</p>
                 </div>
 
                 {/* Events Per Venue */}
@@ -3468,7 +3431,6 @@ export default function RevenueScreen({
                     style={inputStyle}
                     min="0"
                   />
-                  <p style={helperStyle}>Avg bookings per venue</p>
                 </div>
 
                 {/* Average Spend */}
@@ -3484,7 +3446,6 @@ export default function RevenueScreen({
                       min="0"
                     />
                   </div>
-                  <p style={helperStyle}>Per event transaction</p>
                 </div>
 
                 {/* Take Rate */}
@@ -3501,7 +3462,6 @@ export default function RevenueScreen({
                     />
                     <span style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', fontWeight: '600' }}>%</span>
                   </div>
-                  <p style={helperStyle}>% of each transaction. Flock takes none today; this is a what-if.</p>
                 </div>
 
                 {/* Operating Costs */}
@@ -3517,19 +3477,18 @@ export default function RevenueScreen({
                       min="0"
                     />
                   </div>
-                  <p style={helperStyle}>Starts at the monthly burn the Overview reads; type over it to try another.</p>
                 </div>
               </div>
             </HubCard>
 
             {/* OUTPUTS: what the typed numbers come to, as tiles, then the
-                same money as bars on one scale, then the working. */}
+                same money as bars on one scale. The heading over them says
+                they come from the typed numbers, so on a phone, a scroll
+                below the inputs, none of them reads as a measurement. */}
             <div style={{ minWidth: 0 }}>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 2px 8px', lineHeight: '1.4' }}>
-                Arithmetic on the numbers you typed, not measurements. The real numbers are on the Overview tab.
-              </p>
+              <p style={{ ...hubStyle.kicker, margin: '0 2px 8px' }}>From the numbers you typed</p>
               <div className="hub-tiles" style={{ marginBottom: '12px' }}>
-                <HubTile navy={colors.navy} label="Revenue a month" value={formatCurrency(totalMonthlyRevenue)} sub="Subscriptions and transactions" />
+                <HubTile navy={colors.navy} label="Revenue a month" value={formatCurrency(totalMonthlyRevenue)} />
                 {/* Profitability: the accent tokens' text on the accent wash
                     it is designed against, and both flip with the theme. A
                     hardcoded light mint here once read about 1.7:1 in dark
@@ -3546,9 +3505,9 @@ export default function RevenueScreen({
                       ? `${hubPlural(numVenues - breakEvenVenues, 'venue', 'venues')} above break-even`
                       : `Need ${hubPlural(breakEvenVenues - numVenues, 'more venue', 'more venues')}`}
                 />
-                <HubTile navy={colors.navy} label="Revenue per venue" value={revenuePerVenueDefined ? `${formatCurrency(revenuePerVenue)}/mo` : 'n/a'} sub="Each venue, a month" />
+                <HubTile navy={colors.navy} label="Revenue per venue" value={revenuePerVenueDefined ? `${formatCurrency(revenuePerVenue)}/mo` : 'n/a'} />
               </div>
-              <HubCard title="Projected Revenue" style={{ marginBottom: '12px' }}>
+              <HubCard title="Projected Revenue">
                 <HubBarList
                   color={colors.steel}
                   rows={[
@@ -3568,16 +3527,6 @@ export default function RevenueScreen({
                   note="This month times twelve. It includes transaction fees, which are not recurring, and assumes no venue cancels."
                 />
                 <HubRow navy={colors.navy} label="Profit Margin" value={marginDefined ? `${profitMargin.toFixed(1)}%` : 'n/a'} tone={isProfitable ? 'good' : 'bad'} />
-              </HubCard>
-
-              {/* Business Model Info */}
-              <HubCard title="The plan behind these numbers">
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>
-                  Two streams: a monthly <strong>venue subscription</strong> (Roost), which recurs, and a
-                  cut of <strong>group transactions</strong>, which would not. Roost billing is built and
-                  switched off, and no transaction fee exists in the product, so every figure above is what the
-                  arithmetic would say if the inputs on the left were real.
-                </p>
               </HubCard>
             </div>
           </div>
@@ -3627,8 +3576,10 @@ export default function RevenueScreen({
             // The Overview's parts, so the two tabs read as one console: a
             // bordered card, each headline figure in a box of its own, and
             // every row's note behind a tap on the row (THE LOOK, above).
+            // A heading sits 10px over what follows it, the gap the line that
+            // used to explain each card left under itself.
             const card = hubStyle.card;
-            const h3 = { fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 2px' };
+            const h3 = { fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 10px' };
             const sub = { fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.45 };
             const big = { fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '4px 0 0', lineHeight: 1.15, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' };
             const kicker = { fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.3 };
@@ -3693,7 +3644,7 @@ export default function RevenueScreen({
               return (
                 <div style={{ ...card, border: `1px dashed ${colors.creamDark}` }}>
                   {!costsLoading && <BirdieStill size={64} style={{ marginBottom: '8px' }} />}
-                  <h3 style={h3}>{costsLoading ? 'Reading the meters' : costsError ? 'These numbers did not load' : 'Nothing read yet'}</h3>
+                  <h3 style={{ ...h3, margin: '0 0 2px' }}>{costsLoading ? 'Reading the meters' : costsError ? 'These numbers did not load' : 'Nothing read yet'}</h3>
                   <p style={sub}>
                     {costsLoading
                       ? 'Fetching the ledgers and the rate card.'
@@ -3881,10 +3832,7 @@ export default function RevenueScreen({
                 {/* 1. THE ONE NUMBER THAT IS A BILL */}
                 <div style={card}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                    <div>
-                      <h3 style={h3}>What this actually costs</h3>
-                      <p style={sub}>Fixed bills plus the usage bills a human has read off each vendor's own billing page.</p>
-                    </div>
+                    <h3 style={h3}>What this actually costs</h3>
                     <button className="hit44" disabled={costsLoading} onClick={() => fetchCosts()}
                       style={{ ...hubStyle.textButton, cursor: costsLoading ? 'default' : 'pointer', flexShrink: 0 }}>
                       {Icons.repeat('currentColor', 12)}{costsLoading ? 'Reading' : 'Refresh'}
@@ -3892,13 +3840,14 @@ export default function RevenueScreen({
                   </div>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                     <div className="hub-stat">
-                      <p style={kicker}>All in, monthly</p>
+                      {/* Without the expense list the figure is the code's
+                          bills and the reconciled ones only, and its label
+                          says so rather than calling that all in. */}
+                      <p style={kicker}>{ledger ? 'All in, monthly' : 'Code and reconciled bills, monthly'}</p>
                       <p style={big}>{moneyOr(allInMonthly, 'Not measured', 0)}</p>
-                      <p className="hub-stat-note">
-                        {ledger
-                          ? `The code's fixed bills, the reconciled bills, and ${ledger.activeRows} ${ledger.activeRows === 1 ? 'bill' : 'bills'} from the expense list, each counted once.`
-                          : `${moneyOr(fixed.effectiveMonthlyUsd, 'no fixed total', 0)} of fixed bills, plus ${moneyOr(reconciledTotal, 'nothing', 0)} of reconciled usage bills. ${d.expenses && d.expenses.readError ? d.expenses.readError : 'The expense list was not read.'}`}
-                      </p>
+                      {!ledger && d.expenses && d.expenses.readError && (
+                        <p className="hub-stat-note">{d.expenses.readError}</p>
+                      )}
                     </div>
                     <div className="hub-stat">
                       <p style={kicker}>Reconciled</p>
@@ -3987,7 +3936,7 @@ export default function RevenueScreen({
                         )}
                         {price ? (
                           <p style={{ ...sub, margin: '10px 0 0' }}>
-                            At {moneyOr(roostNet && roostBe && Number.isFinite(roostBe.priceCents) ? roostBe.priceCents / 100 : (listPrice || price), '', 0)} a venue{roostNet ? `, ${moneyOr(roostNet, '', 2)} after Stripe's fees` : ', before Stripe’s fees'}, {infraVenues === null ? 'an unknown number of' : infraVenues} {plural(infraVenues)} covers serving and {allVenues === null ? 'an unknown number of' : allVenues} {plural(allVenues)} covers everything including tooling. Computed from the bills above, so it moves when they do.
+                            At {moneyOr(roostNet && roostBe && Number.isFinite(roostBe.priceCents) ? roostBe.priceCents / 100 : (listPrice || price), '', 0)} a venue{roostNet ? `, ${moneyOr(roostNet, '', 2)} after Stripe's fees` : ', before Stripe’s fees'}, {infraVenues === null ? 'an unknown number of' : infraVenues} {plural(infraVenues)} covers serving and {allVenues === null ? 'an unknown number of' : allVenues} {plural(allVenues)} covers everything including tooling.
                           </p>
                         ) : (
                           <p style={{ ...sub, margin: '10px 0 0' }}>Break-even in venues needs a venue price on the payload, and none was served.</p>
@@ -3996,16 +3945,6 @@ export default function RevenueScreen({
                     );
                   })()}
                   {(d.reconciled?.lines || []).map((l) => row(l.id, l.label, `${moneyOr(l.usdPerMonth)}/mo`, l.note))}
-                  {(fixed.unverifiedLines || []).length > 0 && (
-                    <p style={foot}>
-                      {moneyOr(fixed.unverifiedMonthlyUsd, '$0', 2)} a month and {moneyOr(fixed.unverifiedAnnualUsd, '$0', 2)} a year of that total sits on {fixed.unverifiedLines.length} {fixed.unverifiedLines.length === 1 ? 'line nobody' : 'lines nobody'} has seen on an invoice. They are counted rather than dropped, and every one is marked unverified where it is listed below.
-                    </p>
-                  )}
-                  {fixed.oldestChecked && (
-                    <p style={foot}>
-                      The hand-maintained half of this was last checked between {fixed.oldestChecked} and {fixed.newestChecked}. A stale date means unverified rather than wrong.
-                    </p>
-                  )}
                 </div>
 
                 {/* 1b. THE INVENTORY.
@@ -4033,9 +3972,6 @@ export default function RevenueScreen({
                 {dep.groups && (
                   <div style={card}>
                     <h3 style={h3}>Every API and service</h3>
-                    <p style={sub}>
-                      Everything Flock reaches outside itself, priced where there is a price and named where there is not. The rows resolve against the meters, the fixed bills and the watchlist rather than holding their own copy of a number.
-                    </p>
                     <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                       <div className="hub-stat">
                         <p style={kicker}>Dependencies</p>
@@ -4052,23 +3988,12 @@ export default function RevenueScreen({
                         </p></HubWhy>
                       </div>
                     </div>
-                    {(dep.unknownCostIds || []).length > 0 && (
-                      <p style={foot}>
-                        {dep.unknownCostIds.length} of them have no defensible figure at all and read as unknown rather than as free: {dep.unknownCostIds.map((id) => (allDeps.find((e) => e.id === id) || {}).label || id).join(', ')}. Each one says where to go and find the number.
-                      </p>
-                    )}
-                    {(d.watchlist || []).length > 0 && (
-                      <p style={foot}>
-                        {d.watchlist.length} of them are on the watchlist: not on a bill today, and each one could be. The exposure and how it would arrive are on that vendor's own row rather than in a second list of the same vendors.
-                      </p>
-                    )}
                   </div>
                 )}
 
                 {(dep.groups || []).map((g) => (
                   <div key={g.id} style={card}>
                     <h3 style={h3}>{g.label}</h3>
-                    <p style={{ ...sub, margin: '0 0 4px' }}>{g.note}</p>
                     {g.entries.map(depBlock)}
                   </div>
                 ))}
@@ -4089,7 +4014,6 @@ export default function RevenueScreen({
                     two is the effective monthly burn on the row below. */}
                 <div style={card}>
                   <h3 style={h3}>Fixed, whether anyone uses it or not</h3>
-                  <p style={sub}>Maintained by hand in backend/services/costModel.js. Tap a bill for the day a person last checked it.</p>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                     <div className="hub-stat">
                       <p style={kicker}>Recurring monthly</p>
@@ -4148,9 +4072,8 @@ export default function RevenueScreen({
                   return (
                     <div style={card}>
                       <h3 style={h3}>Plans and tiers</h3>
-                      <p style={sub}>What each tier is, what it gates, and how many accounts sit on it right now.</p>
 
-                      <p style={{ ...kicker, marginTop: '10px' }}>Venue side</p>
+                      <p style={kicker}>Venue side</p>
                       <p style={{ ...sub, margin: '2px 0 8px' }}>
                         Two plans: a free venue account, and Roost at {moneyOr(pl.venuePriceUsd, 'an unset price', 0)} a location a month, stored as tier pro. Tier enforcement is <strong>{onOff(pl.venueBillingEnforced)}</strong>{pl.venueBillingEnforced ? '' : ', so the counts below describe what is written on each profile, not what anyone is being charged for'}.
                       </p>
@@ -4167,7 +4090,7 @@ export default function RevenueScreen({
                       {row('tier-paying', 'Paying venues', `${n(d.venues?.paying)}`, 'Active, trialing or past due subscriptions granted as paid. The only row here that is money.')}
                       {Array.isArray(pl.proGates) && pl.proGates.length > 0 && (
                         <p style={{ ...foot, marginTop: '8px' }}>
-                          Roost gates exactly these routes and nothing else: {pl.proGates.join(', ')}. Promoted placement and slow-night offers were cut and are not gated by anything, because they do not exist.
+                          Roost gates exactly these routes and nothing else: {pl.proGates.join(', ')}.
                         </p>
                       )}
 
@@ -4180,12 +4103,11 @@ export default function RevenueScreen({
                   );
                 })()}
 
-                {/* 3. OBSERVED */}
+                {/* 3. OBSERVED. Real usage priced at the rate card: an estimate
+                    of a bill and not a bill, which the heading says. A line
+                    counted in one container's memory says so on its own row. */}
                 <div style={card}>
-                  <h3 style={h3}>What the meters counted</h3>
-                  <p style={sub}>
-                    Real usage, priced at the rate card. This is an estimate of a bill and not a bill. Lines marked as this process only live in one container's memory, so they read zero after every deploy and do not add up across a month.
-                  </p>
+                  <h3 style={h3}>What the meters counted, an estimate</h3>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                     <div className="hub-stat">
                       <p style={kicker}>Today so far</p>
@@ -4213,11 +4135,6 @@ export default function RevenueScreen({
                       : `${money(l.usd, 4)}${Number.isFinite(l.usdHigh) && l.usdHigh > l.usd ? ` to ${money(l.usdHigh, 4)}` : ''}`,
                     `${count(l.count) === null ? 'Nothing reported' : `${count(l.count)} ${l.unit}`}, ${l.window}.${l.freeTier ? ' Inside a free tier.' : ''}`
                   ))}
-                  {(obs.unpriceableLines || []).length > 0 && (
-                    <p style={foot}>
-                      A model id with no published rate on file reads as unpriced rather than free. BIRDIE_MODEL and ADVISOR_MODEL are switchable from Railway with no deploy, so a swap changes what a token costs without changing any ceiling.
-                    </p>
-                  )}
                 </div>
 
                 {/* 3b. THE PHOTO BUDGET.
@@ -4241,12 +4158,12 @@ export default function RevenueScreen({
                   return (
                     <div key="photo-budget" style={{ ...card, border: tight ? `1px solid ${colors.amber}` : undefined }}>
                       <h3 style={h3}>Venue photos</h3>
-                      <p style={sub}>
-                        Google charges for each photo Flock buys, and Flock keeps every one it buys for thirty days in Postgres, so this counts venues photographed rather than cards viewed. A photo already bought costs nothing to show again, however many people look at it.
-                      </p>
+                      {/* Flock keeps each photo it buys for thirty days, so
+                          this counts photos bought, not cards viewed, and the
+                          label says bought. */}
                       <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                         <div className="hub-stat">
-                          <p style={kicker}>This month</p>
+                          <p style={kicker}>Photos bought this month</p>
                           <p style={big}>
                             {count(pb.monthUsed)}
                             <span style={{ fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-tertiary)' }}> of {count(lim.fetchesPerMonth)}</span>
@@ -4294,9 +4211,6 @@ export default function RevenueScreen({
                   return (
                     <div key="google-quotas" style={card}>
                       <h3 style={h3}>Google quota caps</h3>
-                      <p style={sub}>
-                        Set by hand in the Cloud console on {q.checked}, on project {q.project}. A quota refuses the call. It does not slow it down and it does not queue it.
-                      </p>
                       <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                         <div className="hub-stat">
                           <p style={kicker}>Caps the month at</p>
@@ -4378,9 +4292,6 @@ export default function RevenueScreen({
                   return (
                     <div key="vision-provider" style={{ ...card, border: refusing ? `1px solid ${colors.amber}` : undefined }}>
                       <h3 style={h3}>Image screening</h3>
-                      <p style={sub}>
-                        Every photo is screened by Cloud Vision before it is stored, and an image that cannot be screened is refused rather than kept. That makes a Vision bill of zero two different things, so this is measured rather than assumed.
-                      </p>
                       <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                         <div className="hub-stat">
                           <p style={kicker}>Provider</p>
@@ -4473,10 +4384,7 @@ export default function RevenueScreen({
                   const reached = Number.isFinite(t.devicesReached) ? t.devicesReached : 0;
                   return (
                     <div key="push-delivery" style={{ ...card, border: p.configured === false ? `1px solid ${colors.amber}` : undefined }}>
-                      <h3 style={h3}>Push delivery</h3>
-                      <p style={sub}>
-                        Every notification this app sends passes through one place and writes a row there, so this is the whole record for the last {p.days} days. It holds no titles, no message bodies and no device tokens. Rows are kept for 30 days and then deleted.
-                      </p>
+                      <h3 style={h3}>{Number.isFinite(p.days) ? `Push delivery, last ${p.days} days` : 'Push delivery'}</h3>
                       <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                         <div className="hub-stat">
                           <p style={kicker}>Landed</p>
@@ -4535,9 +4443,6 @@ export default function RevenueScreen({
                   return (
                     <div key="prediction-coverage" style={{ ...card, border: p.modelLoaded === false ? `1px solid ${colors.amber}` : undefined }}>
                       <h3 style={h3}>What answered the forecasts</h3>
-                      <p style={sub}>
-                        Whether a venue&apos;s own data or the rule engine made each forecast. This counter lives in the server&apos;s memory, so it starts again from nothing on every deploy and reads the time since the last restart rather than all time. A small number here is not evidence that a venue&apos;s own data goes unused.
-                      </p>
                       <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                         <div className="hub-stat">
                           <p style={kicker}>From a venue&apos;s own data</p>
@@ -4573,9 +4478,11 @@ export default function RevenueScreen({
                       {p.noCurveFallback !== true && p.noCurveFallbackSwitch === true && (
                         <p style={{ ...sub, margin: '10px 0 0' }}>{hubFallbackNotServedWords(p)}</p>
                       )}
-                      {p.since && (
-                        <p style={{ ...sub, margin: '10px 0 0' }}>Counting since {new Date(p.since).toLocaleString()}.</p>
-                      )}
+                      {/* The counter lives in the server's memory and restarts
+                          with each deploy, so a small number here is not
+                          evidence that a venue's own data goes unused. Said on
+                          every reading, with the time where the server sends it. */}
+                      <p style={{ ...sub, margin: '10px 0 0' }}>Counting since the last deploy{p.since ? `, ${new Date(p.since).toLocaleString()}` : ''}.</p>
                     </div>
                   );
                 })()}
@@ -4583,9 +4490,6 @@ export default function RevenueScreen({
                 {/* 4. ONE VENUE */}
                 <div style={card}>
                   <h3 style={h3}>One venue at {moneyOr(v.priceUsd, 'the list price', 0)} a month</h3>
-                  <p style={sub}>
-                    Gemini is the only per-venue cost that scales with use. The ceiling below is that venue's own daily token cap, spent in full every day of the month, which is the most one venue can possibly cost.
-                  </p>
                   <div className="hub-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
                     <div className="hub-stat">
                       <p style={kicker}>Costs at most</p>
@@ -4595,9 +4499,10 @@ export default function RevenueScreen({
                       </p>
                     </div>
                     <div className="hub-stat">
-                      <p style={kicker}>Gross margin</p>
+                      {/* Worked against the dear end of the cost band, and
+                          before payment processing, which the label carries. */}
+                      <p style={kicker}>Gross margin at most cost, before fees</p>
                       <p style={big}>{Number.isFinite(v.ceilingMarginPct) ? `${v.ceilingMarginPct}%` : 'Not priced'}</p>
-                      <p className="hub-stat-note">Against the dear end of the band, before any payment processing.</p>
                     </div>
                   </div>
                   {Number.isFinite(v.laterCeilingMonthlyUsd) && v.laterFrom && row(
@@ -4625,9 +4530,6 @@ export default function RevenueScreen({
                 {/* 5. CEILINGS. Dashed, and it never touches an observed figure. */}
                 <div style={{ ...card, boxShadow: 'none', border: `1px dashed ${colors.creamDark}` }}>
                   <h3 style={h3}>If every ceiling were hit, every day</h3>
-                  <p style={sub}>
-                    Not spend. Not a forecast. This is what the limits written into the code permit before something refuses, and nothing has ever come close to one of them. It is here so the worst case is a number rather than a worry.
-                  </p>
                   <div className="hub-stat">
                     <p style={kicker}>Would cost, monthly</p>
                     <p style={big}>
@@ -4656,15 +4558,6 @@ export default function RevenueScreen({
                     inventory row, so the prose still has exactly one home and
                     the screen has one list. costModel.WATCHLIST is unchanged
                     and is still what the row resolves against. */}
-
-                {/* 7. PROVENANCE */}
-                <div style={{ ...card, boxShadow: 'none', backgroundColor: 'transparent', padding: '0 2px' }}>
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: 0, lineHeight: 1.5 }}>
-                    {Object.keys(d.rates?.checked || {}).length} groups on the rate card, each one named on its own row above with its own source and date. The oldest was checked {Object.values(d.rates?.checked || {}).sort()[0] || 'never'}.
-                    {' '}Vendors change published prices without telling anyone, so a stale date means unverified, not wrong.
-                    {d.generatedAt ? ` Read at ${new Date(d.generatedAt).toLocaleString()}.` : ''}
-                  </p>
-                </div>
               </div>
             );
           })()}
@@ -4785,12 +4678,10 @@ export default function RevenueScreen({
                       <div className="hub-stat" data-hub-fig="">
                         <p className="hub-stat-label">Monthly burn</p>
                         <p className="hub-stat-value">{effectiveMonthly === null ? 'Not read' : usd0(effectiveMonthly)}</p>
-                        <p className="hub-stat-note">What the repeating bills cost a month</p>
                       </div>
                       <div className="hub-stat" data-hub-fig="">
-                        <p className="hub-stat-label">Target to cover it</p>
+                        <p className="hub-stat-label">Flock Pro web subscribers to cover it</p>
                         <p className="hub-stat-value">{subsToBreakEven === null ? 'Not read' : subsToBreakEven}</p>
-                        <p className="hub-stat-note">Flock Pro subscribers on the web</p>
                       </div>
                     </div>
                     <HubWhy>
@@ -4834,7 +4725,7 @@ export default function RevenueScreen({
 
               {/* Growth Levers: judgements, not measurements, so they come
                   after every figure on the tab. */}
-              <HubCard title="Growth Levers" sub="How much each could move, and the work it would take.">
+              <HubCard title="Growth Levers">
                 {[
                   { lever: 'Venue Acquisition', impact: 'High', effort: 'Medium', icon: Icons.building },
                   { lever: 'User Referrals', impact: 'High', effort: 'Low', icon: Icons.users },
@@ -4857,15 +4748,6 @@ export default function RevenueScreen({
                   </div>
                 ))}
               </HubCard>
-
-              {/* Where the projection charts used to be. An honest empty state
-                  beats a plausible-looking fake. */}
-              <div style={{ ...hubStyle.card, border: `1px dashed ${colors.creamDark}`, boxShadow: 'none' }}>
-                <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>Revenue and growth</h4>
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>
-                  No chart here. Real revenue, subscribers and recurring revenue are on the Overview tab, read from Stripe and RevenueCat. A chart waits until those numbers have a history worth drawing.
-                </p>
-              </div>
             </div>
           )}
 
@@ -4927,35 +4809,33 @@ export default function RevenueScreen({
             const has = (v) => typeof v === 'number' && Number.isFinite(v);
             const stat = (v, render) => (has(v) ? render(v) : 'No data');
             const plans = (n) => `${n.toLocaleString()} ${n === 1 ? 'plan' : 'plans'}`;
-            // WHAT EACH OF THESE COUNTS, under its figure. "Completion Rate" and
+            // WHAT EACH OF THESE COUNTS, in its label. "Completion Rate" and
             // "Where Flocks Stall" sat side by side and counted different plans:
             // the rate is every plan that ended, closed by a host or by the
             // sweep once its time passed (services/flockSweep.js), and the stall
             // split is research_analytics, which only a host closing a plan by
-            // hand writes. "Time to Confirm" printed the minutes from creation
-            // to that closing, after the night, in the thousands. The time now
-            // comes from flocks.confirmed_at (migration 102), which only plans
-            // confirmed since it existed carry, so it waits for enough of them;
-            // the server withholds the median under its floor and so does this.
+            // hand writes, so its heading says closed by hand. "Time to Confirm"
+            // printed the minutes from creation to that closing, after the
+            // night, in the thousands. The time now comes from
+            // flocks.confirmed_at (migration 102), which only plans confirmed
+            // since it existed carry, so it waits for enough of them; the
+            // server withholds the median under its floor and so does this.
             const ttc = data.timeToConfirm;
             const ttcShown = !!ttc && has(ttc.medianHours) && has(ttc.plans) && has(ttc.minPlans) && ttc.plans >= ttc.minPlans;
             const hoursWords = (h) => (h < 1 ? `${Math.max(1, Math.round(h * 60))}m` : h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`);
-            let ttcNote = null;
-            if (ttcShown) ttcNote = `median from making a plan to confirming it, over ${plans(ttc.plans)}`;
-            else if (ttc && has(ttc.plans) && has(ttc.minPlans)) ttcNote = `Not enough plans confirmed since this was recorded: ${ttc.plans.toLocaleString()} of ${ttc.minPlans.toLocaleString()}.`;
-            let endedNote = null;
-            if (has(data.endedPlans)) {
-              endedNote = data.endedPlans === 0
-                ? 'No plan has ended yet.'
-                : `of ${plans(data.endedPlans)} that ended, including ones closed automatically once their time passed`;
-            }
+            let ttcLabel = 'Time to Confirm';
+            if (ttcShown) ttcLabel = `Median time to confirm, ${plans(ttc.plans)}`;
+            else if (ttc && has(ttc.plans) && has(ttc.minPlans)) ttcLabel = `Median time to confirm, ${ttc.plans.toLocaleString()} of ${ttc.minPlans.toLocaleString()} plans needed`;
+            const endedLabel = has(data.endedPlans) && data.endedPlans > 0
+              ? `Confirmed before it ended, of ${plans(data.endedPlans)}`
+              : 'Confirmed before it ended';
             const statCards = [
               { label: 'Total Flocks', value: stat(data.totalFlocks, (v) => v.toLocaleString()), color: colors.navy },
-              { label: 'Confirmed before it ended', value: stat(data.completionRate, (v) => `${v}%`), color: colors.steel, note: endedNote },
+              { label: endedLabel, value: data.endedPlans === 0 ? 'None ended yet' : stat(data.completionRate, (v) => `${v}%`), color: colors.steel },
               { label: 'Avg Group Size', value: stat(data.avgGroupSize, (v) => v), color: colors.navy },
               { label: 'Budget Adoption', value: stat(data.budgetAdoptionRate, (v) => `${v}%`), color: colors.steel },
-              { label: 'Time to Confirm', value: ttcShown ? hoursWords(ttc.medianHours) : ttc ? 'Not yet' : 'No data', color: colors.navy, note: ttcNote },
-              { label: 'Total Users', value: stat(data.totalUsers, (v) => v.toLocaleString()), color: colors.navy, note: 'people accounts, not venue owners, admins or banned accounts' },
+              { label: ttcLabel, value: ttcShown ? hoursWords(ttc.medianHours) : ttc ? 'Not yet' : 'No data', color: colors.navy },
+              { label: 'People accounts', value: stat(data.totalUsers, (v) => v.toLocaleString()), color: colors.navy },
             ];
             // Who keeps their plans, by how often they turn up. The bar's
             // widths are each group's share of the four; the numbers beside
@@ -4972,23 +4852,21 @@ export default function RevenueScreen({
                 <div className="hub-month-head" style={{ marginBottom: 0 }}>
                   <div style={{ minWidth: 0 }}>
                     <h2 className="hub-month-title">Research</h2>
-                    <p className="hub-month-sub">How plans move from made to confirmed.</p>
                   </div>
                   {modeToggle}
                 </div>
                 {/* Two across on a phone and three on the wide console, so a
-                    label and the line under it saying what it counts have room. */}
+                    label that says what it counts has room. */}
                 <div className="hub-tiles hub-tiles-3">
                   {statCards.map(s => (
                     <div key={s.label} className="hub-tile">
                       <p className="hub-tile-label">{s.label}</p>
                       <p className="hub-tile-value" style={{ color: s.color }}>{s.value}</p>
-                      {s.note && <p className="hub-tile-sub">{s.note}</p>}
                     </div>
                   ))}
                 </div>
                 <div className="hub-pair" style={{ margin: 0 }}>
-                  <HubCard title="Where Flocks Stall" sub={`Plans a host closed by hand: ${plans(stallCount)}. A plan closed automatically once its time passed is not in this.`}>
+                  <HubCard title={`Where Flocks Stall, ${plans(stallCount)} closed by hand`}>
                     <HubBarList
                       max={100}
                       rows={(data.stallPointDistribution || []).map((p) => ({
@@ -5001,7 +4879,7 @@ export default function RevenueScreen({
                     />
                   </HubCard>
                   <div className="hub-stack-col">
-                    <HubCard title="User Reliability" sub="People by how often they turn up to plans they said yes to.">
+                    <HubCard title="Turn-up rate on plans they said yes to">
                       {reliabilityWhole > 0 && (
                         <div className="hub-stack" aria-hidden="true" style={{ marginTop: '4px' }}>
                           {reliability.filter((r) => (parseInt(r.value) || 0) > 0).map((r) => (
@@ -5018,11 +4896,10 @@ export default function RevenueScreen({
                         ))}
                       </div>
                     </HubCard>
-                    <HubCard title="New Users This Week">
+                    <HubCard title="New people accounts, last 7 days">
                       <p style={{ ...hubStyle.big, color: colors.steel, margin: 0 }}>
                         {has(data.newUsersThisWeek) ? `+${data.newUsersThisWeek.toLocaleString()}` : 'No data'}
                       </p>
-                      <p style={{ ...hubStyle.note, marginTop: '4px' }}>People accounts made in the last 7 days.</p>
                     </HubCard>
                   </div>
                 </div>
