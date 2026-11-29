@@ -501,10 +501,7 @@ const VenueDetailSheet = ({
                   </div>
                   <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', border: '1px solid var(--border-subtle)', marginBottom: '14px' }}>
                     <SkeletonBar width={18} height={18} radius={4} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <SkeletonBar width={84} height={13} />
-                      <SkeletonBar width={96} height={10} style={{ marginTop: '6px' }} />
-                    </div>
+                    <SkeletonBar width={84} height={13} />
                   </div>
                   <div aria-hidden="true" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px' }}>
                     {[64, 88, 56].map((w) => <SkeletonBar key={w} width={w} height={24} radius="var(--r-pill)" />)}
@@ -630,10 +627,7 @@ const VenueDetailSheet = ({
                   {!venueDetailModal.loading && (
                     <a href={menuUrl || `https://www.google.com/search?q=${encodeURIComponent((venueDetailModal.name || '') + ' ' + (venueDetailModal.formatted_address || '') + ' menu')}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', border: '1px solid var(--border-subtle)', textDecoration: 'none', marginBottom: '14px', transition: 'background-color 0.15s' }}>
                       {Icons.menuLines(colors.navy, 18)}
-                      <div style={{ flex: 1 }}>
-                        <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{menuUrl ? 'View menu' : 'Find the menu online'}</span>
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '1px 0 0' }}>{menuUrl ? 'Official menu' : 'Opens a web search'}</p>
-                      </div>
+                      <span style={{ flex: 1, fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy }}>{menuUrl ? 'View menu' : 'Find the menu online'}</span>
                       {Icons.externalLink(colors.textTertiary, 14)}
                     </a>
                   )}

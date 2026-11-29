@@ -15,11 +15,11 @@
  * the plan, as before. The name had been a span inside one big button whose
  * aria-label read the card out: a button's children are presentational, so
  * VoiceOver's rotor found no heading to move between plans, the label hid the
- * names line and the note, and it started with the name while the card
- * starts with the time. Now the button's name is the words it shows, and the
- * time, the status, the place, the names and the note are its description,
- * read in the card's own order. The action is a second button above the
- * stretched area, never a button inside a button.
+ * names line, and it started with the name while the card starts with the
+ * time. Now the button's name is the words it shows, and the time, the
+ * status, the place and the names are its description, read in the card's
+ * own order. The action is a second button above the stretched area, never a
+ * button inside a button.
  *
  * The keyboard ring is drawn inside the card in near-white
  * (.nest-stretch--hero, .nest-on-navy): the app's steel ring measures 1.89:1
@@ -71,7 +71,6 @@ export default function NestHero({
   faces,
   total,
   names,
-  note,
   action,
   onOpen,
   onAction,
@@ -100,10 +99,9 @@ export default function NestHero({
     status: `${base}-status`,
     place: `${base}-place`,
     names: `${base}-names`,
-    note: `${base}-note`,
   };
   // What the open button says after its name, in the order the card shows it.
-  const described = [ids.when, status && ids.status, ids.place, ids.names, note && ids.note].filter(Boolean).join(' ');
+  const described = [ids.when, status && ids.status, ids.place, ids.names].filter(Boolean).join(' ');
   return (
     <div data-nest-band="hero" style={{ marginBottom: HERO_GAP }}>
       <section
@@ -159,9 +157,6 @@ export default function NestHero({
           <FaceRow people={faces} total={total} size={28} ring="var(--nest-hero-bg)" faceRing="var(--accent-blush)" bg="var(--nest-hero-face)" ink="var(--nest-hero-ink)" />
           <span id={ids.names} style={{ fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--nest-hero-meta)', minWidth: 0 }}>{names}</span>
         </div>
-        {note && (
-          <p id={ids.note} style={{ margin: '12px 0 0', fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--nest-hero-meta)' }}>{note}</p>
-        )}
         {action && (
           <button
             type="button"
