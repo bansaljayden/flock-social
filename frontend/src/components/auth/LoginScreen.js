@@ -512,6 +512,14 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
         setError(needsDob && !askYearOnly && dob
           ? err.message
           : 'One more thing: add your date of birth below to continue.');
+      } else if (/email and password do not match/i.test(err.message || '')) {
+        // The server never says which addresses belong to Google or Apple
+        // accounts (that would make sign-in an enumeration oracle), so a
+        // returning Google or Apple user who types a password gets this
+        // mismatch with no way to explain it. The hint that used to stand under
+        // the form (it went with the fine print, 2026-11-28) rides on the one
+        // failure it explains, naming only the buttons this screen has.
+        setError(`${err.message} Signed up with Google${isAppleSignInAvailable() ? ' or Apple' : ''}? Use that button.`);
       } else {
         setError(err.message);
       }
