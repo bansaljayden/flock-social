@@ -196,12 +196,13 @@ test('every surface that credits the crowd model reads the number source first',
   expect(demo).toMatch(/const note = demoNoteLead\(crowdBars, selected\);/);
   // No live dot beside it (2026-11-06).
   expect(demo).not.toMatch(/note\?\.live|lpd-live-dot/);
-  expect(demo).toMatch(/\{note && <>\{note\.text\}\{ageMs != null/);
-  // A covered card's note is null (below): no lead, no "updated", and
-  // the paragraph is drawn only when the compare hint has somewhere to point,
-  // with no leading space then.
-  expect(demo).toMatch(/\{\(note \|\| comparable > 1\) && \(\s*<p className="lpd-note">/);
-  expect(demo).toMatch(/\{comparable > 1 && `\$\{note \? ' ' : ''\}\$\{mapState === 'ready' \? 'Tap another pin to compare\.' : 'Pick another spot to compare\.'\}`\}/);
+  // A covered card's note is null (below): no lead, no "updated", no line.
+  // The "Tap another pin to compare." hint that shared it went with the
+  // site's fine print on 2026-11-28; the source words stay, because they are
+  // what keeps the number from reading as something it is not.
+  expect(demo).toMatch(/\{note && \(\s*<p className="lpd-note">/);
+  expect(demo).toMatch(/\{note\.text\}\{ageMs != null/);
+  expect(demo).not.toMatch(/Tap another pin to compare/);
   // No note is worded in the component any more, so no strip can fall back
   // to the model's words there.
   expect(demo).not.toMatch(/'Live from the model inside Flock'/);

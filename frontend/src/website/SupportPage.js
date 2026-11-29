@@ -120,11 +120,6 @@ export default function SupportPage() {
 
       <header className="pp-header" id="pp-content" tabIndex={-1}>
         <h1>Support</h1>
-        {/* "We're a small team" was neither true nor the strongest thing this
-            page could say. /about names one person, a student founder in
-            Bethlehem, and a support page that answers in the same voice is a
-            better trust signal than an implied headcount. */}
-        <p className="pp-meta" style={READABLE}>I read every message.</p>
       </header>
 
       <section>
