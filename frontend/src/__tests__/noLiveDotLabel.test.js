@@ -318,27 +318,33 @@ describe('the crowd forecast, rendered with the payloads that used to earn LIVE'
     expect(pulsing).toHaveLength(0);
   };
 
-  test('the model\'s own fresh number: the line says the model made it, and nothing says live', () => {
-    const { container, getByText } = render(<CrowdForecastPanel {...props(read())} />);
-    expect(getByText('From the Flock crowd model.')).toBeTruthy();
+  // The source line under the dial went with the app's fine print
+  // (2026-11-28); the label beside the dial carries the qualifier now.
+  const dialLabel = (container) => Array.from(container.querySelectorAll('p')).find((p) => /^Steady( · |$)/.test(p.textContent));
+
+  test('the model\'s own fresh number: the label says it is Flock\'s estimate, and nothing says live', () => {
+    const { container } = render(<CrowdForecastPanel {...props(read())} />);
+    expect(dialLabel(container).textContent).toBe('Steady · Flock estimate');
     noLabelNoPulse(container);
   });
 
-  test('a fresh reply carrying the venue\'s reading from an hour ago gives its age and is not called live', () => {
-    const { container, getByText } = render(<CrowdForecastPanel {...props(read({ numberSource: 'live_reading_1h' }))} />);
-    const line = getByText("From this venue's reading taken an hour ago.");
-    expect(line.textContent).not.toMatch(/\blive\b/i);
+  test('a fresh reply carrying the venue\'s reading from an hour ago is Flock\'s estimate and is not called live', () => {
+    const { container } = render(<CrowdForecastPanel {...props(read({ numberSource: 'live_reading_1h' }))} />);
+    expect(dialLabel(container).textContent).toBe('Steady · Flock estimate');
+    expect(container.textContent).not.toMatch(/\blive\b/i);
     noLabelNoPulse(container);
   });
 
   test('a category estimate says it is one, and the owner\'s number says whose it is', () => {
     const estimate = render(<CrowdForecastPanel {...props(read({ predictionMethod: 'rule_engine', confidenceBasis: 'category_pattern' }))} />);
-    expect(estimate.getByText('An estimate from typical patterns for this kind of place.')).toBeTruthy();
+    expect(dialLabel(estimate.container).textContent).toBe('Steady · Flock estimate');
     noLabelNoPulse(estimate.container);
     estimate.unmount();
     const owner = render(<CrowdForecastPanel {...props(read({ score: 40, predictionMethod: 'owner_report', confidenceBasis: 'owner_report', ownerReport: { applied: true, noun: 'bar', percent: 40, reportedAt: new Date().toISOString() } }))} />);
     expect(owner.getByText("The bar says it's at 40% right now")).toBeTruthy();
-    expect(owner.getByText('From the bar itself, not a Flock estimate.')).toBeTruthy();
+    // Never called Flock's estimate.
+    expect(dialLabel(owner.container).textContent).toBe('Steady');
+    expect(owner.container.textContent).not.toMatch(/Flock estimate/);
     noLabelNoPulse(owner.container);
   });
 });

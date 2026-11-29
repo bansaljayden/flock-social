@@ -160,7 +160,9 @@ test('with flocks and people: the flocks first, then at most five people', () =>
 // too, friend rows drew initials though the Messages list carries photos, and a
 // pair the server refuses to carry (a block, or two accounts not connected) was
 // offered, so a tap sent the card into a thread that could only be refused.
-test('with people offered: the subtitle names both, a photo shows over the initial, and a refused pair is not offered', () => {
+// The subtitle itself went with the app's fine print on 2026-11-28: the sheet
+// is its heading and its rows.
+test('with people offered: no subtitle, a photo shows over the initial, and a refused pair is not offered', () => {
   const p = props({
     directMessages: [
       { userId: 501, name: 'Rae Okafor', image: 'https://img.test.invalid/rae.jpg', messages: [] },
@@ -172,7 +174,7 @@ test('with people offered: the subtitle names both, a photo shows over the initi
     dmNotConnected: { 504: true },
   });
   const { container } = render(<BirdiePanel {...p} />);
-  expect(screen.getByText('Choose a flock or a friend')).toBeTruthy();
+  expect(screen.queryByText(/^Choose a /)).toBeNull();
   const friends = container.querySelector('[data-share-friends]');
   const rows = within(friends).getAllByRole('button');
   expect(rows.map((b) => b.textContent)).toEqual(['RRae Okafor', 'TTheo Lindqvist']);
@@ -185,8 +187,9 @@ test('with people offered: the subtitle names both, a photo shows over the initi
   expect(rows[0].textContent).toContain('R');
 });
 
-test('no one to offer: the subtitle is the flocks alone', () => {
+test('no one to offer: the flocks alone, with no friends section', () => {
   render(<BirdiePanel {...props({ directMessages: [{ userId: 505, name: 'Only Blocked', messages: [] }], dmBlocked: { 505: true } })} />);
-  expect(screen.getByText('Choose a flock')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: /^Send / })).toBeTruthy();
+  expect(screen.queryByText(/^Choose a /)).toBeNull();
   expect(screen.queryByText('Or send it to a friend')).toBeNull();
 });

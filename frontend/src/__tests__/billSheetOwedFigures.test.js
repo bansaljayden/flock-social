@@ -508,11 +508,10 @@ describe('a posted bill whose payer deleted their account is drawn as a bill, no
     const { container } = mount(payerGone(), settledBudget);
     expect(screen.getByLabelText('Open bill split details').textContent).toBe('$180.00 · 1/3');
     expect(screen.getByText('Total: $180.00')).toBeTruthy();
-    expect(screen.getByText('Paid by someone who has deleted their account. There is nobody left to pay here.')).toBeTruthy();
     expect(screen.getAllByText('$45.00')).toHaveLength(3);
-    // The card in the stream says the same.
+    // The card in the stream says the same: the sheet's line and the card's.
     expect(screen.getByText('Bill $180')).toBeTruthy();
-    expect(screen.getByText('Paid by someone who has deleted their account')).toBeTruthy();
+    expect(screen.getAllByText('Paid by someone who has deleted their account')).toHaveLength(2);
     expect(container.textContent).not.toMatch(/Estimated share|Nobody has paid yet|~\$/);
   });
 
@@ -583,12 +582,10 @@ describe('a quarantined bill shows who was on it and no figure, count or action'
     budgetStatus: { budgetEnabled: true, budgetLocked: true, ceiling: 40, submissionCount: 3, totalMembers: 3, memberCount: 3, isReady: true, userSubmitted: true },
   };
 
-  test('every row and the total say "not shown", the pill says Bill, and the card and the sheet say why', () => {
+  test('every row and the total say "not shown", and the pill says Bill', () => {
     const { container } = mount(frozen());
     expect(screen.getAllByText('not shown')).toHaveLength(3);
     expect(screen.getByText('Total · not shown')).toBeTruthy();
-    expect(screen.getByText('This bill is from before August 27. Its amounts are no longer shown, and it can no longer be settled here.')).toBeTruthy();
-    expect(screen.getByText('Amounts on bills from before August 27 are no longer shown.')).toBeTruthy();
     // No "0/3": the settled flags are withheld, so there is nothing to count.
     expect(screen.getByLabelText('Open bill split details').textContent).toBe('Bill');
     expect(container.querySelector('[data-bill-quarantined="true"]')).not.toBeNull();
@@ -648,13 +645,19 @@ describe('the three-amount rule, with guests on the plan', () => {
     expect(container.textContent).toMatch(/No group number in a flock this size/);
   });
 
-  test('three members and a guest are waiting, and the rule names who counts', () => {
+  test('three members and a guest are waiting, not told the flock is too small', () => {
+    // The rule itself (three members, guests and skips not counted) is said
+    // once, before the answer, in the budget question's privacy line; the
+    // "How this works" fold under the wait went with the app's fine print
+    // (2026-11-28). What this pins is the state: three members can still
+    // settle, so they wait.
     const { container } = mount(null, {
       getSelectedFlock: () => guestFlock,
       budgetStatus: status({ submissionCount: 2, totalMembers: 4, memberCount: 3 }),
     });
     expect(screen.getByText('Waiting on more answers')).toBeTruthy();
-    expect(container.textContent).toMatch(/only if at least three people in the group chat shared an amount\. Skips and guest answers do not count towards those three\./);
+    expect(container.textContent).toMatch(/2 of 4 have answered/);
+    expect(screen.queryByText('No group number for a flock this size')).toBeNull();
     expect(container.textContent).toMatch(/Waiting on amounts · 2 of 4 answered/);
   });
 
@@ -693,9 +696,11 @@ test('leaving a chat closes its cash pool sheet and bill form', () => {
 });
 
 test('the lock-in hint does not say "unlocks"', () => {
+  // The hint itself went with the app's fine print (2026-11-28); nothing on
+  // the plan screen may bring the "unlocks" wording back.
   const detail = read('screens/FlockDetail.js');
   expect(detail).not.toMatch(/unlocks the done step/);
-  expect(detail).toContain('Locking it in tells everyone the plan is on, and the done step appears afterwards.');
+  expect(detail).not.toContain('Locking it in tells everyone the plan is on');
 });
 
 

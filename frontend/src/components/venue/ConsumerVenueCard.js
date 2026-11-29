@@ -87,7 +87,7 @@ import React, { useState } from 'react';
 import { m } from 'framer-motion';
 import Icons from '../ui/Icons';
 import { GoogleMapsMark } from '../ui/GoogleCredit';
-import { crowdLabelFor, cardSourceLine, compactHourLabel } from '../../lib/crowd';
+import { crowdLabelFor, compactHourLabel } from '../../lib/crowd';
 import { isLaterDay } from '../../lib/usualNight';
 import { submitVenueFeedback } from '../../services/api';
 // Tables at this venue, for venues whose Flux sensor watches them. The read
@@ -494,13 +494,14 @@ function getGroupAdmission(crowdScore, partySize, venue, clock) {
 // what a search row, a chat card and Birdie's Details open first, and it had
 // no forecast at all: from a search the dial appeared only after closing the
 // sheet with X, and from Birdie never. Both draw this now, so the dial and its
-// words, where the number came from, the reality check, the group verdict, the
+// words, whose number it is, the reality check, the group verdict, the
 // hourly bars and the two tiles follow one set of rules wherever they appear:
 // the paywall cover and REACT_APP_PURCHASES, whose clock the hours are on, the
 // owner's number said as theirs, a closed room, and a read that did not come
-// back. There is no LIVE or ESTIMATED chip (removed 2026-11-06): the line
-// under the dial says where the number came from, and how old a carried
-// reading is, in words.
+// back. There is no LIVE or ESTIMATED chip (removed 2026-11-06), and no source
+// line under the dial (gone with the app's fine print, 2026-11-28): the label
+// beside the dial says "Flock estimate" for every number that is not the
+// owner's, and the owner line says when it is theirs.
 //
 // The body is the block it was, line for line and at its old indentation, so
 // the move is checkable against the deleted lines. `venue` arrives under the
@@ -587,6 +588,12 @@ export function CrowdForecastPanel({
                 // this sheet called "Moderate".
                 const label = cd ? cd.label : crowdLabelFor(score);
                 const crowdColor = crowdColorFor(score, colors) || '#22C55E';
+                // Whose number the dial draws. The venue's own reading is said
+                // as theirs by the owner line below; every other number is
+                // Flock's estimate, and the label beside the dial says so,
+                // because nothing else beside the figure does now that the
+                // source line under it is gone (2026-11-28).
+                const ownersNumber = cd?.confidenceBasis === 'owner_report' || !!cd?.ownerReport?.applied;
 
                 // ── Whose clock? ────────────────────────────────────────────
                 // How busy a place is, is a fact about that place's night. The
@@ -678,6 +685,11 @@ export function CrowdForecastPanel({
                 };
 
                 const hourlyData = cd?.hourly || genHourly();
+                // The server sent a read with no hour-by-hour curve, so the
+                // bars are the client's category shape above, not a read of
+                // this spot. They used to draw under the same ESTIMATED chip
+                // as a real model curve; the chart's heading tells them apart.
+                const categoryShape = !!cd && !cd.hourly && !crowdFetchFailed;
 
                 // Extract real hours: prefer crowd API, fall back to venue search opening_hours
                 const venueOH = activeVenue.opening_hours;
@@ -782,10 +794,9 @@ export function CrowdForecastPanel({
                 // wrong three ways, each fixed in turn: LIVE over a cached
                 // reply, LIVE over a category curve because lastUpdated is
                 // stamped when the route builds the payload, and LIVE beside an
-                // hour-old carried reading. The line under the dial
-                // (lib/crowd cardSourceLine) already says what made the number,
-                // a carried reading's age included, and the owner line says when
-                // the owner set theirs, so the words carry it and nothing here
+                // hour-old carried reading. The label beside the dial says a
+                // number is Flock's estimate, and the owner line says when the
+                // owner set theirs, so the words carry it and nothing here
                 // claims a freshness the number does not have.
 
                 // Per-bar openness computed once; the chart then runs only as
@@ -879,10 +890,13 @@ export function CrowdForecastPanel({
                     })()}
                   </div>
                 )}
-                {/* Calibration indicator */}
-                {cd?.calibration?.feedbackUsed && (
+                {/* What visitor reports did to the number, when they moved it.
+                    The "Calibrated from N user reports" line that led this row
+                    went with the fine print (2026-11-28); what is left is data:
+                    the owner's figure when real reports outranked it, and
+                    which way the reports pulled the number. */}
+                {cd?.calibration?.feedbackUsed && ((cd?.ownerReport && !cd.ownerReport.applied) || Math.abs(cd.calibration.predictionDrift) > 15) && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500' }}>Calibrated from {cd.calibration.reportCount} user report{cd.calibration.reportCount !== 1 ? 's' : ''}</span>
                     {/* The owner's figure when real reports outranked it —
                         shown as information, never as the number. The two
                         disagreeing in public is the honest state. */}
@@ -947,7 +961,7 @@ export function CrowdForecastPanel({
                       </>
                     ) : (
                       <>
-                        <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: crowdInkFor(score, colors) || crowdColor, margin: 0 }}>{label}</p>
+                        <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: crowdInkFor(score, colors) || crowdColor, margin: 0 }}>{label}{!ownersNumber && <span style={{ fontWeight: '500' }}> · Flock estimate</span>}</p>
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '3px 0' }}>{waitText === 'No wait' ? 'No wait expected' : /^\d|^~/.test(waitText) ? `Est. wait: ${waitText}` : waitText}</p>
                         {((cd?.forecastAccess?.locked && (process.env.REACT_APP_PURCHASES !== 'off')) || bestText) && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -965,19 +979,6 @@ export function CrowdForecastPanel({
                     )}
                   </div>
                 </m.div>
-
-                {/* Where the number came from. Every published figure carries
-                    confidenceBasis from the server; nothing renders
-                    unattributed. The sentence is chosen in lib/crowd
-                    cardSourceLine: the served arithmetic when a switch named
-                    one, and otherwise the engine that actually scored it, so
-                    visitor reports blended into a rule-engine number are
-                    never said to have adjusted the crowd model. */}
-                {!isClosed && !!cd && (
-                  <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '0 0 8px' }}>
-                    {cardSourceLine(cd)}
-                  </p>
-                )}
 
                 {/* One-tap crowd reality check (open venues, after the score loads) */}
                 {!isClosed && !!cd && !venueOwnerView && (
@@ -1071,9 +1072,13 @@ export function CrowdForecastPanel({
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
                     {/* The hours are the venue's, not the phone's. Say so only
                         when the two clocks differ, so someone in Pennsylvania
-                        reading an LA bar knows why the chart starts at 8 PM. */}
+                        reading an LA bar knows why the chart starts at 8 PM.
+                        A read with no hour-by-hour curve draws the client's
+                        category shape (genHourly), and the heading says so:
+                        the note under the bars that used to tell the two apart
+                        went with the fine print (2026-11-28). */}
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>
-                      {isLaterDay(planDate) ? "Today's crowd by hour" : 'Expected crowd by hour'}{venueLocalTime ? <span style={{ fontWeight: '500' }}> · {venueLocalTime} there</span> : ''}
+                      {categoryShape ? 'Typical crowd for a place like this' : isLaterDay(planDate) ? "Today's crowd by hour" : 'Expected crowd by hour'}{venueLocalTime ? <span style={{ fontWeight: '500' }}> · {venueLocalTime} there</span> : ''}
                     </p>
                     {(() => {
                       if (!cd) return null; // no trend claims without a read
@@ -1170,16 +1175,6 @@ export function CrowdForecastPanel({
                       </span>
                     ))}
                   </div>
-                  {/* The server sent a crowd read with no hour-by-hour curve, so
-                      the bars above are the client's category shape (genHourly).
-                      They used to draw under the same ESTIMATED chip as a real
-                      model curve, indistinguishable from one; this line is
-                      what tells them apart. */}
-                  {cd && !cd.hourly && !crowdFetchFailed && (
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '6px 0 0' }}>
-                      Typical for {activeVenue.category ? `a ${String(activeVenue.category).toLowerCase()}` : 'a place like this'} at these hours, not a read of this spot.
-                    </p>
-                  )}
                 </m.div>
                 )}
 
@@ -1252,23 +1247,20 @@ export function CrowdForecastPanel({
                         <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0 }}>{v.name}</p>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                           <div style={{ width: '6px', height: '6px', borderRadius: '3px', backgroundColor: crowdColorFor(v.score ?? v.crowd, colors) || 'var(--border-mid)' }} />
-                          <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{v.label || crowdLabelFor(v.score ?? v.crowd) || 'No reading yet'}</span>
+                          {/* WHOSE NUMBER IT IS. The nearby list applies the owner
+                              override to every row and RANKS by it, and this cell
+                              printed a name, a dot and a label, so a venue whose
+                              owner had set their own slider to 10 appeared here as
+                              "Quiet", indistinguishable from a Flock reading and
+                              recommended over the venue the person was looking at.
+                              services/ownerReports.js says the source is labelled
+                              on every surface; this was the surface where it was
+                              not, and it is the one where the conflict of interest
+                              is sharpest. Same noun the card uses. It rides in the
+                              label itself ("Quiet, the [noun] says"), where a micro
+                              line under the label used to say it (2026-11-28). */}
+                          <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>{v.label || crowdLabelFor(v.score ?? v.crowd) || 'No reading yet'}{v.confidenceBasis === 'owner_report' ? `, the ${v.ownerReport?.noun || 'venue'} says` : ''}</span>
                         </div>
-                        {/* WHOSE NUMBER IT IS. The nearby list applies the owner
-                            override to every row and RANKS by it, and this cell
-                            printed a name, a dot and a label, so a venue whose
-                            owner had set their own slider to 10 appeared here as
-                            "Quiet", indistinguishable from a Flock reading and
-                            recommended over the venue the person was looking at.
-                            services/ownerReports.js says the source is labelled
-                            on every surface; this was the surface where it was
-                            not, and it is the one where the conflict of interest
-                            is sharpest. Same noun the card uses. */}
-                        {v.confidenceBasis === 'owner_report' && (
-                          <span style={{ display: 'block', fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                            {`The ${v.ownerReport?.noun || 'venue'} says so`}
-                          </span>
-                        )}
                       </button>
                     ))}
                   </div>

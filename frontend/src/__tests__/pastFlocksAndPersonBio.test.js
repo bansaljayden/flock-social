@@ -268,8 +268,10 @@ describe('past flocks screen', () => {
     // BirdNote. What is still pinned is the part that mattered: this state
     // says plainly that there is nothing here, rather than looking like a
     // load that has not finished.
-    expect(screen).toContain('Nothing here yet');
-    expect(screen).toContain('A flock lands here once its night has been and gone.');
+    // The title alone since its explainer line went with the fine print
+    // (2026-11-28).
+    expect(screen).toContain('title="Nothing here yet"');
+    expect(screen).not.toContain('A flock lands here once its night has been and gone.');
     // Still not the full-bleed EmptyMark flock, which belongs to the Nest and
     // the inbox. A history with nothing in it is a smaller moment than those.
     expect(screenCode).not.toContain('<EmptyMark');

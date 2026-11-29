@@ -318,7 +318,7 @@ describe('empty AND error states carry a bird', () => {
       ['blocked accounts, failed read', '{blockedError}'],
       ['blocked accounts, empty', 'You have not blocked anyone'],
       ['past flocks, failed read', '{pastFlocksError}'],
-      ['past flocks, empty', 'A flock lands here once its night has been and gone.'],
+      ['past flocks, empty', 'title="Nothing here yet"'],
       ['a person search that found nobody', 'No friends by that name'],
       ['a flock that no longer exists', "This flock isn't open anymore"],
     ];

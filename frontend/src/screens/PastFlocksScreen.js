@@ -102,7 +102,7 @@ export default function PastFlocksScreen({
 
           {!pastFlocksLoading && pastFlocksError && (
             <div style={{ ...styles.card, marginBottom: '10px' }}>
-              {/* A bird beside a failure, not instead of one. The copy still
+              {/* A bird beside a failure, not instead of one. The title still
                   says the read failed and the retry is still the action; the
                   bird is company. */}
               <BirdNote
@@ -111,7 +111,6 @@ export default function PastFlocksScreen({
                 bird={WARM_BIRD}
                 role="alert"
                 title={pastFlocksError}
-                body="Nothing has been lost. Your finished flocks are still there."
                 action={<button className="hit44 glass-btn glass-navy" onClick={loadPastFlocks} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Try again</button>}
               />
             </div>
@@ -124,7 +123,6 @@ export default function PastFlocksScreen({
               size={96}
               bird={WARM_BIRD}
               title="Nothing here yet"
-              body="A flock lands here once its night has been and gone."
               style={{ marginTop: '36px' }}
             />
           )}

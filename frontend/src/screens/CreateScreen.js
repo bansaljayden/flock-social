@@ -90,17 +90,17 @@
  *     The label row also carries the group's current answer on the right,
  *     the way a settings row shows its value inline (section S, rule 2).
  *   - The venue and budget controls are rows in the shape every other list
- *     row in the app has: a 32px icon box, a title, a one-line fact, and the
- *     control at the right edge.
+ *     row in the app has: a 32px icon box, a title, and the control at the
+ *     right edge.
  *   - The roster row shows the second bird while the plan is just you, the
  *     exact composition FlockDetail uses for the same fact, and the bird
  *     leaves the moment a person is added.
  *   - The footer reads the whole plan back, name included, before it asks
  *     for the tap.
  *
- * Nothing on the screen claims a feature that does not ship. "Invites go out
- * as soon as the flock exists" is POST /api/flocks: a socket event to anyone
- * online and pushInvitesToOffline for everyone else.
+ * Nothing on the screen claims a feature that does not ship. The small grey
+ * explainer lines under the controls went on 2026-11-28 (no fine print
+ * anywhere in the app); each row says what it is and nothing more.
  *
  * THE LAST STEP OF CREATE IS THE LINK (2026-09-16)
  *
@@ -150,12 +150,6 @@ const GroupLabel = ({ children, aside }) => (
 // bans.
 const IconBox = ({ children }) => (
   <div aria-hidden="true" style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{children}</div>
-);
-
-// A small caption under a control. Tertiary, 1.5 leading, no margin above
-// the first line so it hangs off the control it explains.
-const Hint = ({ children, style }) => (
-  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '6px 0 0', lineHeight: 1.5, ...style }}>{children}</p>
 );
 
 export default function CreateScreen({
@@ -625,8 +619,7 @@ export default function CreateScreen({
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: '14px', padding: '0 2px 20px' }}>
             <BirdieStill bird={WARM_BIRD} size={92} eager style={{ flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0, paddingBottom: '8px' }}>
-              <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 4px', lineHeight: 1.3 }}>Name it and say when.</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>The venue can wait, because everyone you invite gets to vote on where.</p>
+              <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0, lineHeight: 1.3 }}>Name it and say when.</p>
             </div>
           </div>
 
@@ -635,16 +628,13 @@ export default function CreateScreen({
             <FormRow>
               <label htmlFor="flock-name-input" style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>What's the plan?</label>
               <SearchInputLocal aria-invalid={flockNameError ? 'true' : undefined} aria-describedby={flockNameError ? 'flock-name-error' : undefined} key="flock-name-input" id="flock-name-input" maxLength={255} enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} type="text" initialValue={flockName} onCommit={(v) => { setFlockName(v); if (v.trim()) setFlockNameError(''); }} placeholder="Movie night, dinner, party..." style={flockNameError ? { ...styles.input, borderColor: colors.red } : styles.input} autoComplete="off" />
-              {flockNameError ? (
+              {flockNameError && (
                 <p id="flock-name-error" role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.redText, margin: '6px 0 0' }}>{flockNameError}</p>
-              ) : (
-                <Hint>This is the name your friends see on the invite.</Hint>
               )}
             </FormRow>
 
             {/* VENUE. A list row, not a dashed button: icon box, what it is,
-                what happens if you skip it, and a chevron because it goes to
-                Discover and comes back. Once a venue is picked the same row
+                and a chevron because it goes to Discover and comes back. Once a venue is picked the same row
                 holds the photo and the facts instead, with Change at the edge. */}
             {selectedVenueForCreate ? (
               <FormRow divided>
@@ -711,7 +701,6 @@ export default function CreateScreen({
                     </>
                   );
                 })()}
-                <Hint style={{ marginTop: '8px' }}>It goes into the chat as the first card, and the group can still vote on somewhere else.</Hint>
               </FormRow>
             ) : (
               <FormRow divided style={{ padding: 0 }}>
@@ -721,10 +710,7 @@ export default function CreateScreen({
                     is the frame. */}
                 <button className="hit44" onClick={openVenuePicker} style={{ width: '100%', padding: '12px', border: 'none', backgroundColor: 'transparent', cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', borderBottomLeftRadius: '13px', borderBottomRightRadius: '13px' }}>
                   <IconBox>{Icons.mapPin(colors.navy, 18)}</IconBox>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Browse venues</span>
-                    <span style={{ display: 'block', fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', lineHeight: 1.45, marginTop: '1px' }}>Leave it blank and the group votes on where to go.</span>
-                  </span>
+                  <span style={{ flex: 1, minWidth: 0, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Browse venues</span>
                   <span style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', fontWeight: '600', flexShrink: 0 }}>Optional</span>
                   <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 16)}</span>
                 </button>
@@ -737,7 +723,7 @@ export default function CreateScreen({
             {fixedEventAt ? (
             <FormRow>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>When the event is</p>
-              <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: 0 }}>{whenLong}. The time comes from the event listing.</p>
+              <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: 0 }}>{whenLong}</p>
             </FormRow>
             ) : (<>
             <FormRow>
@@ -877,15 +863,6 @@ export default function CreateScreen({
                 />
               )}
             </FormRow>
-            {/* What adding someone does. A fact from POST /api/flocks: a
-                socket event to anyone online, a push to everyone else. Hidden
-                for the one-person case, where the footer explains the DM. */}
-            {!dmTarget && (
-              <FormRow divided style={{ padding: '10px 12px', backgroundColor: 'var(--bg-primary)', borderBottomLeftRadius: '13px', borderBottomRightRadius: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.bell(colors.steel, 14)}</span>
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, fontWeight: '500' }}>Invites go out as soon as the flock exists.</p>
-              </FormRow>
-            )}
           </FormGroup>
 
           <GroupLabel aside={flockCashPool ? `On, for ${flockBudgetContext}` : 'Off'}>Money</GroupLabel>
@@ -893,12 +870,7 @@ export default function CreateScreen({
             <FormRow>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <IconBox>{Icons.nestEgg(colors.navy, 18)}</IconBox>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Group budget</span>
-                  <span style={{ display: 'block', fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', lineHeight: 1.45, marginTop: '1px' }}>
-                    {flockCashPool ? 'Everyone sets a number nobody else can see.' : 'Turn this on and everyone sets a number nobody else can see.'}
-                  </span>
-                </div>
+                <span style={{ flex: 1, minWidth: 0, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Group budget</span>
                 <Toggle label="Shared cash pool" on={flockCashPool} onChange={() => setFlockCashPool(!flockCashPool)} />
               </div>
             </FormRow>
@@ -913,15 +885,11 @@ export default function CreateScreen({
                       </ChoiceChip>
                     ))}
                   </div>
-                  <Hint style={{ marginTop: '8px' }}>Members will set their own budget anonymously after joining</Hint>
                 </FormRow>
                 <FormRow divided>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <IconBox>{Icons.eyeOff(colors.navy, 18)}</IconBox>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'block', fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Ghost mode</span>
-                      <span style={{ display: 'block', fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', lineHeight: 1.45, marginTop: '1px' }}>Members can quietly commit their share of the bill up front, before anyone pays, so the plan never waits on money</span>
-                    </div>
+                    <span style={{ flex: 1, minWidth: 0, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Ghost mode</span>
                     <Toggle label="Ghost mode" on={flockGhostMode} onChange={() => setFlockGhostMode(!flockGhostMode)} />
                   </div>
                 </FormRow>
@@ -949,12 +917,6 @@ export default function CreateScreen({
               {!selectedVenueForCreate && !dmTarget ? ', venue by vote' : ''}
             </span>
           </div>
-          {/* Said before the tap, not discovered after it. */}
-          {dmTarget && (
-            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.5 }}>
-              One person is a message, not a flock. This opens a direct message with {dmTarget.name}. A message carries no venue, time or budget, so anything you set here stays on this screen. Add someone else to make it a flock.
-            </p>
-          )}
           <button className="hit44 glass-btn glass-primary" onClick={handleCreate} disabled={isLoading} style={{
             width: '100%', padding: '16px', borderRadius: 'var(--r-lg)', border: 'none',
             background: colors.navy,
