@@ -78,8 +78,8 @@
 
 /* Roost and Birdie as an even pair. On a phone: Roost's heading, words and
    example, a rule lying flat, then Birdie's. From 960px: two equal columns
-   with the rule standing between them, and the three rows (heading, words,
-   example) line up across it, so both examples start level. */
+   with the rule standing between them; the headings line up across it, and
+   under each heading its words and its example stack with no gap. */
 .ai-duo {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -87,7 +87,8 @@
   max-width: 1080px;
   margin-top: var(--ai-far);
 }
-.ai-duo-t { margin-top: 0; }
+.ai-duo-b { display: grid; gap: var(--ai-near); align-content: start; }
+.ai-duo-b .ai-text { margin-top: 0; }
 .ai-duo-rule { display: block; height: 1px; background: var(--ink-3); opacity: 0.35; margin: var(--ai-far) 0; }
 .ai-duo-h {
   font-family: var(--font-display);
@@ -102,16 +103,15 @@
 @media (min-width: 960px) {
   .ai-duo {
     grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
     column-gap: clamp(32px, 4vw, 56px);
     align-items: start;
   }
-  .ai-duo .is-left { grid-column: 1; }
-  .ai-duo .is-right { grid-column: 3; }
+  .ai-duo > .is-left { grid-column: 1; }
+  .ai-duo > .is-right { grid-column: 3; }
   .ai-duo-h { grid-row: 1; }
-  .ai-duo-t { grid-row: 2; }
-  .ai-duo-x { grid-row: 3; }
-  .ai-duo-rule { grid-column: 2; grid-row: 1 / 4; width: 1px; height: auto; margin: 0; align-self: stretch; }
+  .ai-duo-b { grid-row: 2; }
+  .ai-duo-rule { grid-column: 2; grid-row: 1 / 3; width: 1px; height: auto; margin: 0; align-self: stretch; }
 }
 
 /* The examples: a question in the asker's bubble, the answer on the plate,

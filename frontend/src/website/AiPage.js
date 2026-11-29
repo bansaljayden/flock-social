@@ -117,7 +117,7 @@ function Figure({ img, sizes, alt, links = null, eager = false, className = '' }
 function RoostExample() {
   return (
     <figure
-      className="ai-chat ai-duo-x is-left"
+      className="ai-chat"
       aria-label="An example. A venue owner asks when they peak this week. Roost answers: Friday is your busiest day, peaking near 7 PM at 92 on our index. The rush builds from 5 PM, so have your second cook on before then. At $35 a head, 20 more covers that night is $700. Sources: model estimate, your settings. Friday, 7 PM, 92, 5 PM and $35 are highlighted as coming from the venue's own data."
     >
       <div aria-hidden="true">
@@ -152,7 +152,7 @@ function BirdieExample() {
   ];
   return (
     <figure
-      className="ai-chat ai-duo-x is-right"
+      className="ai-chat"
       aria-label="An example. Someone in the group asks Birdie for somewhere quiet and cheap for four on Friday. Birdie answers with two venue cards: Copper Finch, two dollar signs, rated 4.6, quiet at 8 PM; and Little Wren, one dollar sign, rated 4.4, about half full at 8 PM. Then it offers to add Copper Finch to the Friday dinner vote, with Not now and Confirm buttons."
     >
       <div aria-hidden="true">
@@ -339,12 +339,14 @@ export default function AiPage() {
         <Band id="roost" tone="sand" title="Roost and Birdie run on Gemini, inside our rules">
           {/* Roost and Birdie as an even pair (his asks, 2026-11-28: Birdie
               beside Roost with an example of it, then "draw a line in between
-              ... make sure they're even and they're consistent"): each column
-              is a heading, its words and its example, the rows line up across
-              the rule between them, and on a phone the rule lies flat. */}
+              ... make sure they're even and they're consistent"; then "get rid
+              of that space above" Birdie's example): the headings line up across
+              the rule, each column's words and example stack under its heading
+              with no gap, and on a phone the rule lies flat. */}
           <div className="ai-duo">
             <h3 className="ai-duo-h is-left">Roost’s advisor checks its numbers against your data</h3>
-            <div className="ai-text ai-duo-t is-left">
+            <div className="ai-duo-b is-left">
+            <div className="ai-text">
               <p>
                 Roost is the plan for venues, and its advisor helps an owner make
                 more money: a short answer first, then a few points, with the
@@ -355,16 +357,15 @@ export default function AiPage() {
               </p>
               <p>
                 Its advice builds on Roost’s playbook: more than 130 tested moves
-                for filling slow days, pricing, staffing and turning tables,
-                written by us from what experienced operators publish. If the
-                model cannot be reached, Roost still answers from the venue’s own
-                numbers and the playbook.
+                for slow days, pricing, staffing and turning tables.
               </p>
             </div>
             <RoostExample />
+            </div>
             <span className="ai-duo-rule" aria-hidden="true" />
             <h3 className="ai-duo-h is-right" id="birdie">Birdie helps the group pick a place</h3>
-            <div className="ai-text ai-duo-t is-right">
+            <div className="ai-duo-b is-right">
+            <div className="ai-text">
               <p>
                 Birdie is the assistant inside the app. It suggests places that
                 fit the group, with how busy each will be, and asks before it does
@@ -373,6 +374,7 @@ export default function AiPage() {
               </p>
             </div>
             <BirdieExample />
+            </div>
           </div>
         </Band>
 
