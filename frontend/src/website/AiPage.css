@@ -76,33 +76,47 @@
   .ai-model { grid-template-columns: minmax(0, 1fr) minmax(0, 560px); }
 }
 
-/* Roost's words with Birdie's beside them from 960px, Birdie under Roost on a
-   phone. Birdie's column carries its example. */
+/* Roost and Birdie as an even pair. On a phone: Roost's heading, words and
+   example, a rule lying flat, then Birdie's. From 960px: two equal columns
+   with the rule standing between them, and the three rows (heading, words,
+   example) line up across it, so both examples start level. */
 .ai-duo {
   display: grid;
-  gap: var(--ai-far) clamp(40px, 5vw, 64px);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--ai-near);
   max-width: 1080px;
-  margin-top: var(--ai-near);
+  margin-top: var(--ai-far);
 }
-.ai-duo .ai-text { margin-top: 0; }
-@media (min-width: 960px) {
-  .ai-duo { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-}
-.ai-birdie { scroll-margin-top: 96px; }
-.ai-birdie h3 {
+.ai-duo-t { margin-top: 0; }
+.ai-duo-rule { display: block; height: 1px; background: var(--ink-3); opacity: 0.35; margin: var(--ai-far) 0; }
+.ai-duo-h {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: clamp(22px, 1rem + 1vw, 28px);
+  line-height: 1.2;
   letter-spacing: -0.005em;
   color: var(--ink);
-  margin: 0 0 var(--ai-near);
+  margin: 0;
+  scroll-margin-top: 96px;
 }
-.ai-birdie > p { font-size: clamp(16px, 1.5vw, 18px); line-height: 1.65; color: var(--ink-2); }
+@media (min-width: 960px) {
+  .ai-duo {
+    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    column-gap: clamp(32px, 4vw, 56px);
+    align-items: start;
+  }
+  .ai-duo .is-left { grid-column: 1; }
+  .ai-duo .is-right { grid-column: 3; }
+  .ai-duo-h { grid-row: 1; }
+  .ai-duo-t { grid-row: 2; }
+  .ai-duo-x { grid-row: 3; }
+  .ai-duo-rule { grid-column: 2; grid-row: 1 / 4; width: 1px; height: auto; margin: 0; align-self: stretch; }
+}
 
-/* The Birdie example: a question in the group's colour, Birdie's reply on the
-   plate, and the card it stages for a tap. */
-.ai-chat { margin: var(--ai-near) 0 0; }
+/* The examples: a question in the asker's bubble, the answer on the plate,
+   and, for Birdie, the card it stages for a tap. */
+.ai-chat { margin: 0; }
 .ai-chat-ask {
   margin: 0 0 10px auto;
   max-width: 85%;
@@ -139,6 +153,9 @@
 }
 .ai-chat-crowd.is-quiet { color: var(--crowd-quiet); }
 .ai-chat-crowd.is-mid { color: var(--crowd-mid); }
+.ai-chat-points { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 4px; }
+.ai-chat mark { background: rgba(185, 122, 18, 0.2); color: var(--ink); font-weight: 600; padding: 0 4px; border-radius: 4px; }
+.ai-chat-src { color: var(--ink-3); font-size: 13px; }
 .ai-chat-card {
   display: flex;
   flex-wrap: wrap;

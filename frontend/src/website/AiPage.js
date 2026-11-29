@@ -58,7 +58,6 @@ export const FIGURES = {
   pipeline: { base: '/ai-figures/owl-pipeline', one: 1100, two: 2200, height: 249 },
   owlCode: { base: '/ai-figures/owl-code', one: 640, two: 1280, height: 136 },
   flow: { base: '/ai-figures/owl-flow', one: 640, two: 1280, height: 107 },
-  answer: { base: '/ai-figures/roost-answer-v2', one: 1100, two: 2200, height: 237 },
 };
 
 const WIDE = '(min-width: 1160px) 1080px, calc(100vw - 40px)';
@@ -111,6 +110,32 @@ function Figure({ img, sizes, alt, links = null, eager = false, className = '' }
   );
 }
 
+// Roost's example, drawn as text like Birdie's so the pair matches: the same
+// answer the roost-answer-v2 still showed (a short answer, then its points,
+// then the sources). The highlighted values are the ones the advisor fills in
+// from the venue's own data.
+function RoostExample() {
+  return (
+    <figure
+      className="ai-chat ai-duo-x is-left"
+      aria-label="An example. A venue owner asks when they peak this week. Roost answers: Friday is your busiest day, peaking near 7 PM at 92 on our index. The rush builds from 5 PM, so have your second cook on before then. At $35 a head, 20 more covers that night is $700. Sources: model estimate, your settings. Friday, 7 PM, 92, 5 PM and $35 are highlighted as coming from the venue's own data."
+    >
+      <div aria-hidden="true">
+        <p className="ai-chat-ask">When do we peak this week?</p>
+        <div className="ai-chat-reply">
+          <p className="ai-chat-who">Roost</p>
+          <p><mark>Friday</mark> is your busiest day, peaking near <mark>7 PM</mark> at <mark>92</mark> on our index.</p>
+          <ul className="ai-chat-points">
+            <li>The rush builds from <mark>5 PM</mark>, so have your second cook on before then.</li>
+            <li>At <mark>$35</mark> a head, 20 more covers that night is $700.</li>
+          </ul>
+          <p className="ai-chat-src">Sources: model estimate, your settings.</p>
+        </div>
+      </div>
+    </figure>
+  );
+}
+
 // An example of Birdie, drawn as text rather than a still (its page of the
 // pitch video shows a real venue's photo, which may not be republished). It
 // shows what Birdie does (backend/routes/ai.js): search_venues and
@@ -119,7 +144,7 @@ function Figure({ img, sizes, alt, links = null, eager = false, className = '' }
 function BirdieExample() {
   return (
     <figure
-      className="ai-chat"
+      className="ai-chat ai-duo-x is-right"
       aria-label="An example. Someone in the group asks Birdie for somewhere quiet and cheap for four on Friday. Birdie suggests Copper Finch, two dollar signs, quiet at 8 PM, and Little Wren, one dollar sign, about half full at 8 PM, then offers to add Copper Finch to the Friday dinner vote, with a Confirm button."
     >
       <div aria-hidden="true">
@@ -286,20 +311,22 @@ export default function AiPage() {
           </div>
         </Band>
 
-        <Band id="roost" tone="sand" title="Roost’s advisor checks its numbers against your data">
-          {/* Roost's words and Birdie's side by side from 960px, with an example
-              of Birdie under its words (his ask, 2026-11-28: "Move Birdie next
-              to Roost and then give an example of Birdie below it"). */}
+        <Band id="roost" tone="sand" title="Roost and Birdie run on Gemini, inside our rules">
+          {/* Roost and Birdie as an even pair (his asks, 2026-11-28: Birdie
+              beside Roost with an example of it, then "draw a line in between
+              ... make sure they're even and they're consistent"): each column
+              is a heading, its words and its example, the rows line up across
+              the rule between them, and on a phone the rule lies flat. */}
           <div className="ai-duo">
-            <div className="ai-text">
+            <h3 className="ai-duo-h is-left">Roost’s advisor checks its numbers against your data</h3>
+            <div className="ai-text ai-duo-t is-left">
               <p>
                 Roost is the plan for venues, and its advisor helps an owner make
                 more money: a short answer first, then a few points, with the
-                sources at the end. The model writing it is Google’s Gemini.
-                Numbers about the venue are filled in from its measured data, and
-                a number the model states about the venue on its own is checked
-                against that data. A sentence that fails the check is removed
-                before the owner sees it.
+                sources at the end. Numbers about the venue are filled in from its
+                measured data, and a number the model states about the venue on
+                its own is checked against that data. A sentence that fails the
+                check is removed before the owner sees it.
               </p>
               <p>
                 Its advice builds on Roost’s playbook: more than 130 tested moves
@@ -309,23 +336,19 @@ export default function AiPage() {
                 numbers and the playbook.
               </p>
             </div>
-            <div className="ai-birdie" id="birdie">
-              <h3>Birdie helps the group pick a place</h3>
+            <RoostExample />
+            <span className="ai-duo-rule" aria-hidden="true" />
+            <h3 className="ai-duo-h is-right" id="birdie">Birdie helps the group pick a place</h3>
+            <div className="ai-text ai-duo-t is-right">
               <p>
-                Birdie is the assistant inside the app, built on Google’s Gemini.
-                It suggests places that fit the group, with how busy each will be,
-                and asks before it does anything for you: a plan or a vote changes
-                only when you tap Confirm.
+                Birdie is the assistant inside the app. It suggests places that
+                fit the group, with how busy each will be, and asks before it does
+                anything for you: a plan or a vote changes only when you tap
+                Confirm.
               </p>
-              <BirdieExample />
             </div>
+            <BirdieExample />
           </div>
-          <Figure
-            img={FIGURES.answer}
-            sizes={WIDE}
-            className="ai-wide"
-            alt="An example answer. A venue owner asks when they peak this week. The answer: Friday is your busiest day, peaking near 7 PM at 92 on our index. Two points follow: the rush builds from 5 PM, so have the second cook on before then; and at $35 a head, 20 more covers that night is $700. Sources: model estimate and the venue’s settings. Friday, 7 PM, 92, 5 PM and $35 are highlighted as coming from the venue’s own data."
-          />
         </Band>
 
         <section className="lp-cta lp-on-navy" aria-labelledby="ai-h-more">
