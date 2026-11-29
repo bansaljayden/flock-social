@@ -106,7 +106,7 @@ const CANONICAL_HOST = 'https://www.flockcorp.com';
 // card is a URL no cache holds yet (public/index.html says why; the same
 // URL is there and in invite-preview.js, held to the file by
 // ogImageCopy.test.js).
-const OG_IMAGE = CANONICAL_HOST + '/og-image.png?v=a71b92de';
+const OG_IMAGE = CANONICAL_HOST + '/og-image.png?v=b3512f5c';
 const OG_IMAGE_ALT = 'Flock. Nurturing friendship, one flock at a time.';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 

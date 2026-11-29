@@ -46,6 +46,10 @@ Flock fixes the deciding part. Start a flock, throw venues in, vote, and lock it
 in. Everyone enters what they can spend in private, and the group only ever sees
 one rounded number.
 
+<p align="center">
+  <img src=".github/readme/flock-demo.gif" alt="A plan in Flock, step by step: start a plan, pick a place together in the group chat, vote on where to go, share a budget privately, see how busy it will be, and lock it in." width="100%">
+</p>
+
 ## What's inside
 
 | | What you get |
