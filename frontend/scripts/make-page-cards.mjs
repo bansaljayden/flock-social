@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+/**
+ * make-page-cards.mjs: regenerates the link-preview image for each page the
+ * Cloudflare build prerenders (public/cards/*.png) and src/website/shareCards.json,
+ * which names each one with its ?v= hash.
+ *
+ * Until 2026-11-29 every page shared og-image.png, the homepage's tagline card,
+ * so a link to /research on LinkedIn showed the tagline and an app screen, not
+ * the research. Each page now has its own card: the page's name, one plain
+ * line, its address, and a picture from the page itself, on the same off-white
+ * and navy as og-image.png (make-og-image.mjs). The homepage keeps og-image.png.
+ *
+ * Pictures: the first page of each paper (scripts/card-art/*-paper-p1.png,
+ * rendered from public/papers/*.pdf with PyMuPDF at 640 px wide; re-render
+ * them when a paper's first page changes), the /ai page's four-models figure,
+ * the Flux render, Asad's portrait and the app's earlier captures with invented
+ * venues and drawn pictures (no Google Maps photo).
+ *
+ * Run:  node scripts/make-page-cards.mjs        (from frontend/)
+ *
+ * Needs no network. Refuses to write a card in fallback type, with a title of
+ * more than two lines, or with anything spilling off the card.
+ */
+
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND_DIR = path.resolve(__dirname, '..');
+const OUT_DIR = path.join(FRONTEND_DIR, 'public', 'cards');
+const MANIFEST = path.join(FRONTEND_DIR, 'src', 'website', 'shareCards.json');
+const ORIGIN = 'https://www.flockcorp.com';
+
+const PAPER = '#f9f8f4';
+const INK = '#16283d';
+const STEEL = '#2d5a87';
+const NAVY = '#0b1a2e';
+const CREAM = '#f4efe3';
+const BLUSH = '#F4C6CF';
+
+const uri = (rel, type) => `data:${type};base64,${fs.readFileSync(path.join(FRONTEND_DIR, rel)).toString('base64')}`;
+const img = {
+  logo: uri('public/flock-logo.png', 'image/png'),
+  forecast: uri('scripts/card-art/forecast-paper-p1.png', 'image/png'),
+  owl: uri('scripts/card-art/owl-paper-p1.png', 'image/png'),
+  four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
+  flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
+  asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
+  chat: uri('screenshots/chat-dark@2x.webp', 'image/webp'),
+  nest: uri('screenshots/nest-light@2x.webp', 'image/webp'),
+};
+const display = uri('src/fonts/Fraunces-var.woff2', 'font/woff2');
+const body = uri('src/fonts/HankenGrotesk-var.woff2', 'font/woff2');
+
+// One card per prerendered page besides "/". `alt` describes the picture as
+// a screen reader should hear it; `panel` is the right-hand side.
+const CARDS = [
+  {
+    route: '/research',
+    name: 'research',
+    title: 'Forecasting and counting crowds',
+    line: 'Two papers: how busy a place will be, and how many people are in a room.',
+    alt: 'Flock research. Forecasting and counting crowds. The first pages of the two papers.',
+    panel: `<div class="panel navy">
+      <img class="page back" src="${img.owl}" alt="">
+      <img class="page front" src="${img.forecast}" alt="">
+    </div>`,
+  },
+  {
+    route: '/ai',
+    name: 'ai',
+    title: 'How the AI works',
+    line: 'Starling forecasts crowds, Owl counts people, and Birdie and Roost give advice.',
+    alt: 'How the AI in Flock works. A diagram of its four models: Starling, Owl, Birdie and Roost.',
+    panel: `<div class="panel plain"><img class="figure" src="${img.four}" alt=""></div>`,
+  },
+  {
+    route: '/flux',
+    name: 'flux',
+    title: 'Flux, the people counter',
+    line: 'A small sensor that counts a room by its heat and sends only numbers.',
+    alt: 'Flux, the people counter. A drawing of the sensor.',
+    panel: `<div class="panel navy"><div class="plate"><img src="${img.flux}" alt=""></div></div>`,
+  },
+  {
+    route: '/about',
+    name: 'about',
+    title: 'About Flock',
+    line: 'Who makes Flock, how it started, and where it competes.',
+    alt: 'About Flock. Jayden Bansal, solo technical founder and CEO, and Asad Ali, growth and competitions lead.',
+    panel: `<div class="panel navy people">
+      <div class="person"><div class="face initials">JB</div><b>Jayden Bansal</b><span>Solo Technical Founder &amp; CEO</span></div>
+      <div class="person"><img class="face" src="${img.asad}" alt=""><b>Asad Ali</b><span>Growth &amp; Competitions Lead</span></div>
+    </div>`,
+  },
+  {
+    route: '/how-it-works',
+    name: 'how-it-works',
+    title: 'How Flock works',
+    line: 'How a plan comes together, from the first invite to splitting the bill.',
+    alt: 'How Flock works. Two screens of the app: a group voting on where to go, and the home screen.',
+    panel: `<div class="panel navy shots">
+      <div class="shot a"><img src="${img.chat}" alt=""></div>
+      <div class="shot b"><img src="${img.nest}" alt=""></div>
+    </div>`,
+  },
+];
+
+const page = (card) => `<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: 'Fraunces'; src: url(${display}) format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Hanken Grotesk'; src: url(${body}) format('woff2'); font-weight: 100 900; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { background: ${PAPER}; display: grid; grid-template-columns: minmax(0, 1fr) 560px;
+         font-family: 'Hanken Grotesk', -apple-system, sans-serif; color: ${INK}; }
+  .copy { padding: 0 36px 0 68px; display: flex; flex-direction: column; justify-content: center; }
+  .logo { width: 76px; height: 76px; margin-bottom: 34px; }
+  .logo img { width: 100%; height: 100%; display: block; border-radius: 50%; }
+  h1 { font-family: 'Fraunces', Georgia, serif; font-variation-settings: 'opsz' 144; font-weight: 600;
+       font-size: 58px; line-height: 1.08; letter-spacing: -0.4px; }
+  .line { font-size: 24px; font-weight: 500; line-height: 1.38; margin-top: 22px; }
+  .site { font-size: 21px; font-weight: 600; color: ${STEEL}; margin-top: 24px; }
+  .panel { position: relative; overflow: hidden; }
+  .navy { background: ${NAVY}; }
+  .plain { background: ${PAPER}; display: flex; align-items: center; padding-right: 36px; }
+  .figure { width: 100%; display: block; border-radius: 14px; }
+  .page { position: absolute; width: 300px; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+  .page.back { left: 56px; top: 92px; transform: rotate(-5deg); }
+  .page.front { left: 214px; top: 58px; transform: rotate(3deg); }
+  .plate { position: absolute; left: 40px; right: 40px; top: 94px; border-radius: 22px; overflow: hidden; }
+  .plate img { display: block; width: 100%; }
+  .people { display: flex; align-items: center; justify-content: center; gap: 44px; }
+  .person { display: flex; flex-direction: column; align-items: center; text-align: center; width: 200px; color: ${CREAM}; }
+  .face { width: 168px; height: 168px; border-radius: 50%; object-fit: cover; display: block; margin-bottom: 22px;
+          border: 3px solid rgba(244, 239, 227, 0.22); }
+  .initials { background: ${BLUSH}; color: ${INK}; font-family: 'Fraunces', Georgia, serif; font-weight: 600;
+              font-size: 60px; display: flex; align-items: center; justify-content: center; }
+  .person b { font-size: 23px; font-weight: 700; }
+  .person span { font-size: 16px; margin-top: 6px; opacity: .8; line-height: 1.3; }
+  .shot { position: absolute; width: 228px; border-radius: 24px; overflow: hidden; border: 1px solid rgba(244, 239, 227, 0.18); }
+  .shot img { display: block; width: 100%; }
+  .shot.a { left: 40px; top: 56px; }
+  .shot.b { left: 292px; top: 98px; }
+  .shot.b img { margin-top: -112px; }
+</style></head>
+<body>
+  <div class="copy">
+    <div class="logo"><img src="${img.logo}" alt=""></div>
+    <h1>${card.title}</h1>
+    <p class="line">${card.line}</p>
+    <p class="site">flockcorp.com${card.route}</p>
+  </div>
+  ${card.panel}
+</body></html>`;
+
+const { chromium } = await import('playwright');
+const browser = await chromium.launch();
+const manifest = {};
+try {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  for (const card of CARDS) {
+    const tab = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
+    await tab.setContent(page(card), { waitUntil: 'load' });
+    await tab.evaluate(() => document.fonts.ready);
+    const ok = await tab.evaluate(() => document.fonts.check('600 58px Fraunces') && document.fonts.check('500 24px "Hanken Grotesk"'));
+    if (!ok) throw new Error(`${card.route}: fonts did not load; refusing to write a card in fallback type`);
+    const fit = await tab.evaluate(() => {
+      const h1 = document.querySelector('h1');
+      const range = document.createRange();
+      range.selectNodeContents(h1);
+      const tops = new Set(Array.from(range.getClientRects()).filter((r) => r.width > 1).map((r) => Math.round(r.top)));
+      const copy = document.querySelector('.copy');
+      return { lines: tops.size, copyH: copy.scrollHeight, w: document.body.scrollWidth, h: document.body.scrollHeight };
+    });
+    if (fit.lines > 2) throw new Error(`${card.route}: the title runs to ${fit.lines} lines`);
+    if (fit.copyH > 630 || fit.w > 1200 || fit.h > 630) throw new Error(`${card.route}: content overflows the card`);
+    const out = path.join(OUT_DIR, `${card.name}.png`);
+    await tab.screenshot({ path: out, type: 'png' });
+    await tab.close();
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(out)).digest('hex').slice(0, 8);
+    manifest[card.route] = { image: `${ORIGIN}/cards/${card.name}.png?v=${hash}`, alt: card.alt };
+    console.log(`wrote public/cards/${card.name}.png (${Math.round(fs.statSync(out).size / 1024)} KB, v=${hash})`);
+  }
+} finally {
+  await browser.close();
+}
+fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
+console.log('wrote src/website/shareCards.json');

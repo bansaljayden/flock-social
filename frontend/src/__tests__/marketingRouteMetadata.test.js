@@ -46,7 +46,7 @@ const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render } = require('@testing-library/react');
-const { DEFAULT_CARD } = require('../website/shareCard');
+const { DEFAULT_CARD, PAGE_CARDS } = require('../website/shareCard');
 
 // The 3D viewer is not what is under test on /flux, only the page's head.
 jest.mock('../website/flux/FluxViewer', () => ({
@@ -353,8 +353,12 @@ describe('the prerendered pages carry their own link card', () => {
       ogTitle: read('meta[property="og:title"]'),
       ogDescription: read('meta[property="og:description"]'),
       ogUrl: read('meta[property="og:url"]'),
+      ogImage: read('meta[property="og:image"]'),
+      ogImageAlt: read('meta[property="og:image:alt"]'),
       twitterTitle: read('meta[name="twitter:title"]'),
       twitterDescription: read('meta[name="twitter:description"]'),
+      twitterImage: read('meta[name="twitter:image"]'),
+      twitterImageAlt: read('meta[name="twitter:image:alt"]'),
     };
   };
 
@@ -376,6 +380,10 @@ describe('the prerendered pages carry their own link card', () => {
     expect(DEFAULT_CARD.title).toBe(indexValue(/<meta name="twitter:title" content="([^"]*)"/));
     expect(DEFAULT_CARD.description).toBe(indexValue(/<meta property="og:description" content="([^"]*)"/));
     expect(DEFAULT_CARD.description).toBe(indexValue(/<meta name="twitter:description" content="([^"]*)"/));
+    expect(DEFAULT_CARD.image).toBe(indexValue(/<meta property="og:image" content="([^"]*)"/));
+    expect(DEFAULT_CARD.image).toBe(indexValue(/<meta name="twitter:image" content="([^"]*)"/));
+    expect(DEFAULT_CARD.imageAlt).toBe(indexValue(/<meta property="og:image:alt" content="([^"]*)"/));
+    expect(DEFAULT_CARD.imageAlt).toBe(indexValue(/<meta name="twitter:image:alt" content="([^"]*)"/));
     // The static head names no page; see the og:url rule in index.html.
     expect(INDEX_HTML).not.toMatch(/<meta property="og:url"/);
   });
@@ -388,8 +396,12 @@ describe('the prerendered pages carry their own link card', () => {
       ogTitle: document.title,
       ogDescription: describedBy(),
       ogUrl: `https://www.flockcorp.com${route}`,
+      ogImage: PAGE_CARDS[route].image,
+      ogImageAlt: PAGE_CARDS[route].alt,
       twitterTitle: document.title,
       twitterDescription: describedBy(),
+      twitterImage: PAGE_CARDS[route].image,
+      twitterImageAlt: PAGE_CARDS[route].alt,
     });
 
     // Navigating away inside the app leaves index.html's card, not this one.
@@ -398,9 +410,32 @@ describe('the prerendered pages carry their own link card', () => {
       ogTitle: DEFAULT_CARD.title,
       ogDescription: DEFAULT_CARD.description,
       ogUrl: null,
+      ogImage: DEFAULT_CARD.image,
+      ogImageAlt: DEFAULT_CARD.imageAlt,
       twitterTitle: DEFAULT_CARD.title,
       twitterDescription: DEFAULT_CARD.description,
+      twitterImage: DEFAULT_CARD.image,
+      twitterImageAlt: DEFAULT_CARD.imageAlt,
     });
+  });
+
+  // Each page's own picture (scripts/make-page-cards.mjs). Until 2026-11-29
+  // every page showed the homepage's tagline card, so a link to /research
+  // on LinkedIn looked like a link to the homepage.
+  test('every prerendered page has its own picture, and its ?v= is the file it names', () => {
+    // eslint-disable-next-line global-require
+    const crypto = require('crypto');
+    expect(Object.keys(PAGE_CARDS).sort()).toEqual(PRERENDERED.map((p) => p.route).sort());
+    for (const [route, { image, alt }] of Object.entries(PAGE_CARDS)) {
+      const m = /^https:\/\/www\.flockcorp\.com\/cards\/([a-z-]+\.png)\?v=([0-9a-f]{8})$/.exec(image);
+      expect(m).not.toBeNull();
+      const file = path.join(FRONTEND, 'public', 'cards', m[1]);
+      expect(fs.existsSync(file)).toBe(true);
+      const hash = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 8);
+      expect(`${route} v=${m[2]}`).toBe(`${route} v=${hash}`);
+      expect(image).not.toBe(DEFAULT_CARD.image);
+      expect(alt.length).toBeGreaterThan(20);
+    }
   });
 });
 
