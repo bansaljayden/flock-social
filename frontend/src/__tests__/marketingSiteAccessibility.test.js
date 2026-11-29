@@ -179,7 +179,7 @@ describe('contrast, computed from the shipped tokens', () => {
     expectRatio(lp['--ink-3'], '#ffffff', 4.5, '--ink-3 on the white plates');
     expectRatio(lp['--cream-2'], lp['--navy'], 4.5, 'lead / list copy on navy');
     expectRatio(lp['--cream-2'], ctaLightest, 4.5, '.lp-get-web on the CTA band');
-    expectRatio(lp['--cream-2'], heroLightest, 4.5, '.lp-hero-store-date over the hero');
+    expectRatio(lp['--cream-2'], heroLightest, 4.5, '.lp-hero-code over the hero');
     expectRatio(lp['--cream-3'], lp['--navy'], 4.5, '--cream-3 fine print on navy');
     expectRatio(lp['--cream-3'], lp['--navy-deep'], 4.5, 'footer links');
     expectRatio(lp['--cream-3'], heroLightest, 4.5, '.lp-plate-cap on the hero gradient');
@@ -545,7 +545,7 @@ describe('LandingPage structure and keyboard operation', () => {
     expect(links[2].classList.contains('lp-listing-link')).toBe(true);
     expect(links[2].classList.contains('lp-appstore')).toBe(false);
     expect(links[2].hasAttribute('aria-label')).toBe(false);
-    expect(links[2].querySelector('img').getAttribute('alt')).toBe('Flock Social App on the App Store');
+    expect(links[2].querySelector('img').getAttribute('alt')).toBe('Flock Social App on the App Store, as of November 5, 2026');
     expect(band.querySelector('form, input, button, [role="alert"], [role="status"]')).toBeNull();
   });
 });
@@ -894,9 +894,11 @@ describe('About and Support', () => {
     for (const name of ['SupportPage']) {
       const src = readJs(`${name}.js`);
       expect(src).toMatch(/const READABLE = \{ color: 'var\(--pp-ink-2\)' \};/);
-      // The three places --pp-ink-3 reaches on these two pages.
+      // The places --pp-ink-3 reaches on the page. (The meta line under its
+      // heading went with the site's fine print on 2026-11-28; if one comes
+      // back it carries the override too.)
       expect(src).toMatch(/className="pp-back" style=\{READABLE\}/);
-      expect(src).toMatch(/className="pp-meta" style=\{READABLE\}/);
+      if (/className="pp-meta"/.test(src)) expect(src).toMatch(/className="pp-meta" style=\{READABLE\}/);
       const footer = src.slice(src.indexOf('pp-footer'));
       const footerLinks = footer.match(/<a\s[^>]*>/g) || [];
       expect(footerLinks.length).toBeGreaterThan(0);
@@ -1049,7 +1051,7 @@ describe('copy rules (DESIGN-STANDARD)', () => {
   });
 
   // The Research page charts the September study's served forecast as
-  // "Flock", on the real live readings the paper reports, and its note names
+  // "Flock", on the real live readings the paper reports, and its scope line names
   // the readings, the venues, the cities, the dates and the horizon they were
   // scored at (one hour ahead), so the headline is never read as holding hours
   // before a visit. The lead quotes the same study: the exact level against

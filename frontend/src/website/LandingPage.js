@@ -64,11 +64,11 @@ const Mark = ({ size = 32, lazy = false }) => (
 
 /* FLOCK IS ON THE APP STORE. Apple released 1.0 for iPhone on 2026-11-04, and
    the page carries Apple's own badge twice, never on the same screen: in the
-   hero beside the dated line, and as the first thing in #get. AppStoreBadge.js
-   holds the artwork, the link and Apple's rules. The homemade "Coming soon to
-   the App Store" badge that came before it (a standalone Apple logo and a
-   modifier Apple does not provide) left the page on 2026-10-21 and stays gone. */
-const APP_STORE_RELEASED = '2026-11-04';
+   hero beside the "Now on the App Store" pill, and as the first thing in #get.
+   AppStoreBadge.js holds the artwork, the link and Apple's rules. The homemade
+   "Coming soon to the App Store" badge that came before it (a standalone Apple
+   logo and a modifier Apple does not provide) left the page on 2026-10-21 and
+   stays gone. */
 
 /* No scroll-reveal animation on this page, deliberately. Sections sliding in
    as you scroll is the most recognizable AI-built-site tell (DESIGN-STANDARD.md
@@ -176,10 +176,9 @@ function ProOfferCard({ offer }) {
         <small>
           {lead.id === 'monthly' ? 'a month' : 'a year'}
           {monthly && yearly ? `, or ${yearly.label} a year` : ''}
-          {tax}
+          {tax}. Cancel online any time.
         </small>
       </div>
-      <p className="lp-plan-note">For whoever plans the most. Cancel online any time.</p>
       <ul className="lp-list">
         <li>Everything in Free</li>
         <li>150 Birdie messages a day instead of 10</li>
@@ -402,8 +401,8 @@ export default function LandingPage() {
 
       {/* ---------------- hero ----------------
           The tagline, then what Flock is for in plain words, and one row of
-          actions: start a plan, or Apple's badge with the day Flock went on
-          the App Store (2026-11-04). The code on GitHub is a plain link under
+          actions: start a plan, or Apple's badge (on the App Store since
+          2026-11-04). The code on GitHub is a plain link under
           the row (2026-11-06), so the two real ways in lead. The old status line there (browser
           today, iPhone app in review, the DECA award) came out on 2026-10-21,
           and the award is on /about. Flat navy: the soft glow at the top of a
@@ -437,23 +436,16 @@ export default function LandingPage() {
           </div>
 
           {/* One row of actions: start a plan on the web, or get the iPhone
-              app (Apple's badge, and the day Flock went on the App Store).
-              A sibling of .lp-hero-copy, not a child, on purpose: everything
-              in there rises on arrival, and Apple's badge never moves, so
-              this row stays still too. The period is for a screen reader and
-              the crawler copy; on screen the line break does its job. Now on
-              the App Store is a blush pill, the second accent, under navy
-              words. */}
+              app (Apple's badge). A sibling of .lp-hero-copy, not a child, on
+              purpose: everything in there rises on arrival, and Apple's badge
+              never moves, so this row stays still too. Now on the App Store
+              is a blush pill, the second accent, under navy words. */}
           <div className="lp-hero-actions">
             <a className="lp-btn lp-btn-cream lp-btn-lg" href="/signup">Start a plan</a>
             <div className="lp-hero-store">
               <AppStoreBadge className="lp-appstore" />
               <p className="lp-hero-store-note">
                 <strong>Now on the App Store</strong>
-                <span className="lp-sr">. </span>
-                <span className="lp-hero-store-date">
-                  Released <time dateTime={APP_STORE_RELEASED}>November 4, 2026</time>
-                </span>
               </p>
             </div>
           </div>
@@ -503,29 +495,6 @@ export default function LandingPage() {
               above or below that week, based on things like the weather and the
               venues nearby. Everywhere else, Flock goes by what’s typical for
               that kind of place. Packed? It suggests a quieter spot nearby.
-            </p>
-            {/* crowdEngine.js needs MIN_CALIBRATION_REPORTERS (3) distinct
-                verified reporters for the same hour of the week, give or take
-                an hour (routes/crowd.js feedbackWindow), filed in the last 28
-                days, before reports move anything; below that the model's
-                answer stands. Only verified reports count (routes/crowd.js
-                reads venue_feedback.verified = true), so the line says
-                "Verified". That flag does not prove anyone was in the
-                building (crowdEngine.js says why), so the line says when the
-                reports are from and never that people there made the number.
-                Check-ins do not feed the number at all. */}
-            <p className="lp-live-note">
-              Once three different people file verified reports for the same
-              time of week, a venue’s score for that hour moves. Only reports
-              from the last four weeks count.
-            </p>
-            {/* The two pages behind this number, as one line: /ai for the
-                models (it says plainly what the card serves today), /flux for
-                the counter being built. Teasers only; the 3D lives on /flux. */}
-            <p className="lp-live-note lp-live-more">
-              We’re building <a href="/flux">Flux</a>, a box that counts the people
-              in a venue and never sends Flock a picture. The four models in Flock are
-              on <a href="/ai">How the AI works</a>.
             </p>
           </div>
           <img
@@ -604,7 +573,6 @@ export default function LandingPage() {
                 <p className="lp-tablet-input" aria-hidden="true">Message</p>
               </div>
             </div>
-            <figcaption className="lp-fig-cap">Seen by five. Nobody went.</figcaption>
           </figure>
           <img
             className="lp-art lp-friday-art"
@@ -663,16 +631,14 @@ export default function LandingPage() {
           <div className="lp-beat">
             <p className="lp-beat-when">Thursday, 6:30 PM</p>
             <h3 id="lp-h-beat-2">Three places go to a vote.</h3>
+            {/* FTC AI disclosure, in the same paragraph as the "friend who
+                knows the city" line, so nobody reads one without the other.
+                MIRRORED in api/marketing-page.js PAGE_BLOCKS.home;
+                aiCrawlerSurface.test.js requires the two to match. */}
             <p>
               Nick asks Birdie for somewhere cheaper, the way you’d ask a friend
-              who knows the city, and drops its pick in the chat.
-            </p>
-            {/* FTC AI disclosure, in the page's own voice where Birdie is
-                marketed. MIRRORED in api/marketing-page.js PAGE_BLOCKS.home;
-                aiCrawlerSurface.test.js requires the two to match. */}
-            <p className="lp-beat-note">
-              Birdie is AI. It runs on Google Gemini, and the crowd numbers it
-              quotes are the app’s own.
+              who knows the city, and drops its pick in the chat. Birdie is AI,
+              and it runs on Google Gemini.
             </p>
           </div>
           <AnnotatedShot id="vote" {...ANNOTATIONS.vote} />
@@ -692,10 +658,6 @@ export default function LandingPage() {
             <p>
               Everyone types what they can spend. The group only ever sees one
               number, rounded down, and the places Flock suggests stay under it.
-            </p>
-            <p className="lp-beat-note">
-              It appears when everyone going has answered or the creator locks
-              it, and only once at least three members have shared an amount.
             </p>
           </div>
           <AnnotatedShot id="budget" {...ANNOTATIONS.budget} />
@@ -848,7 +810,6 @@ export default function LandingPage() {
                 <p className="lp-mail-time-line">Alert sent at 9/26/2026, 11:42:04 PM EDT</p>
                 <p className="lp-mail-small">This is an automated safety alert from the Flock app. If this is an emergency, call your local emergency number. Replying to this message does not reach the maintainer.</p>
               </div>
-              <p className="lp-sos-cap">The actual email, word for word.</p>
             </div>
           </div>
         </div>
@@ -875,11 +836,6 @@ export default function LandingPage() {
               Once your venue is verified, a free account shows which flocks have
               you in their vote this week, and you can put a deal on your venue’s
               card while they decide.
-            </p>
-            <p className="lp-venues-note">
-              We’re building <a href="/flux">Flux</a>, a box over the door that
-              shows which tables are free, seated, waiting on a server or ready
-              to clear.
             </p>
             <div className="lp-venues-actions">
               <a className="lp-btn lp-btn-cream" href={`mailto:${CONTACT_EMAIL}?subject=Flock%20for%20venues`}>
@@ -929,7 +885,6 @@ export default function LandingPage() {
             <div className="lp-plan">
               <h3>Free</h3>
               <div className="lp-plan-price">$0</div>
-              <p className="lp-plan-note">No card needed.</p>
               <ul className="lp-list">
                 <li>Unlimited flocks and friends</li>
                 <li>Venue voting and group chat</li>
@@ -953,14 +908,14 @@ export default function LandingPage() {
             {proOffer && <ProOfferCard offer={proOffer} />}
 
             <div className="lp-plan">
-              <h3>For venues</h3>
-              {/* Roost has been on sale in the venue dashboard since venue
-                  billing went on (2026-11-10); this said "not on sale yet"
-                  until 2026-11-13. No price here: every screen reads the one
-                  constant (venuePricingDecision.test.js), and Stripe's is
-                  what the dashboard shows. */}
-              <div className="lp-plan-price">Free account<small>Roost, the paid plan, is sold in the venue dashboard</small></div>
-              <p className="lp-plan-note">Roost adds your own hour-by-hour forecast. Every verified venue gets these free:</p>
+              {/* "Verified" is the condition on every item in the list (deals
+                  and events are served only for a verified venue), so it is
+                  in the card's name, which the crawler copy carries too.
+                  Roost, the paid plan, is sold in the venue dashboard and
+                  named on /how-it-works; no price here
+                  (venuePricingDecision.test.js). */}
+              <h3>For verified venues</h3>
+              <div className="lp-plan-price">Free</div>
               <ul className="lp-list">
                 <li>See the flocks with you in their vote</li>
                 <li>Put deals on your card</li>

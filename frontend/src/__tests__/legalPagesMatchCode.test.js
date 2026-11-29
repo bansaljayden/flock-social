@@ -1127,13 +1127,16 @@ describe('the budget settles the way the pages say it does', () => {
     expect(l).not.toMatch(/until every member has answered|three people have submitted/);
 
     const home = flat(withoutComments(landing));
-    // The home page's line since 2026-10-21, under the budget beat, beside
-    // "rounded down" in the paragraph above it. MEMBERS, not people: a
-    // guest's amount counts in the figure but not toward the three.
-    const bullet = 'It appears when everyone going has answered or the creator locks it, and only once at least three members have shared an amount';
-    expect(home).toContain(bullet);
-    expect(mirror).toContain(bullet);
+    // The home page's budget beat says what the group sees: one number,
+    // rounded down. The note under it on when that number appears (2026-10-21
+    // to 2026-11-28) went with the page's fine print. If a threshold comes
+    // back, it is MEMBERS, not people: a guest's amount counts in the figure
+    // but not toward the three.
+    const line = 'The group only ever sees one number, rounded down, and the places Flock suggests stay under it.';
+    expect(home).toContain(line);
+    expect(mirror).toContain(line);
     expect(home).not.toMatch(/No number until everyone has answered/);
+    expect(home).not.toMatch(/three (people|friends) have (shared|submitted)/);
   });
 });
 

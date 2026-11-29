@@ -36,7 +36,6 @@ export const ANNOTATIONS = {
       srcSet: '/screenshots/chat-dark-v3-480w.webp 480w, /screenshots/chat-dark-v3@2x.webp 780w',
       alt: 'The Friday Night Crew chat: a vote on three places with The Copper Finch ahead, and four of five budgets in.',
     },
-    // No caption: the beat's words already name it.
     notes: [
       // The pinned row ends in the app’s Google Maps credit, so the dot sits after it.
       {
@@ -66,7 +65,6 @@ export const ANNOTATIONS = {
       alt: 'The budget sheet: preset amounts, a custom $35, and a note that no one else sees the answer.',
       crop: 36.14,
     },
-    caption: 'the maintainer’s budget sheet.',
     notes: [
       {
         side: 'left', text: 'Pick a preset or type your own', kind: 'box', box: [5.13, 52.07, 26.03, 57.82], y: 50,
@@ -94,7 +92,6 @@ export const ANNOTATIONS = {
       alt: 'Split the Bill: $142.60 with an 18% tip, paid by Asad Ali, $28.52 each for five people.',
       crop: 44.43,
     },
-    caption: 'Split the Bill, after two paid back.',
     notes: [
       // The tip has no note of its own: "includes 18% tip" sits right of the total,
       // so a leader from the left would have crossed $142.60 to reach it.
@@ -119,7 +116,6 @@ export const ANNOTATIONS = {
       srcSet: '/screenshots/sos-dark-v3-480w.webp 480w, /screenshots/sos-dark-v3@2x.webp 780w',
       alt: 'The SOS sheet: Call 911 first, then Alert Contacts for two trusted contacts, Share Location, and Cancel.',
     },
-    caption: 'The second tap sends it.',
     notes: [
       {
         side: 'left', text: 'Call 911 comes first', kind: 'box', box: [5.13, 67.2, 94.87, 73.84], y: 66,
@@ -142,7 +138,6 @@ export const ANNOTATIONS = {
       srcSet: '/screenshots/owner-dashboard-dark-v3-480w.webp 480w, /screenshots/owner-dashboard-dark-v3@2x.webp 780w',
       alt: 'The Copper Finch’s venue dashboard: the flocks with it in their vote, and the events showing on its verified card.',
     },
-    // No caption: the section's heading already names it.
     notes: [
       {
         side: 'right', text: 'Add events, shown once verified', kind: 'box', box: [3.08, 25.24, 96.92, 31.46], y: 23,

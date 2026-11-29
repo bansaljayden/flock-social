@@ -14,8 +14,9 @@ test('the landing page does not claim check-ins feed the crowd number', () => {
   // Only verified reports count (routes/crowd.js reads verified = true), so it
   // says "verified" too: an unverified report moves nothing. Reworded the same
   // day in plainer words, with the same three facts: three different people,
-  // verified reports, the last four weeks.
-  expect(s).toMatch(/Once three different people file verified reports for the same\s+time of week, a venue’s score for that hour moves\. Only reports\s+from the last four weeks count\./);
+  // verified reports, the last four weeks. That line went with the page's
+  // fine print on 2026-11-28, so the page now says nothing about reports;
+  // whatever it says next must not be either of the retired claims.
   expect(s).not.toMatch(/Three reports from people at a venue/);
   expect(s).not.toMatch(/Check-ins from people who are actually there fold in live/);
   // "fold in live" went on 2026-09-22. Reports do move the published score and
@@ -67,7 +68,12 @@ test('the about page keeps to one contrast pivot', () => {
 });
 
 test('the report sheet does not invent a team', () => {
-  expect(read('components/ModerationSheet.js')).toMatch(/We never tell them who reported\. Every report is reviewed\./);
+  // Its line under "Why are you reporting this?" went with the fine print on
+  // 2026-11-28. Whatever the sheet says, it must not bring back the claims
+  // that line was rewritten to drop.
+  const s = read('components/ModerationSheet.js');
+  expect(s).not.toMatch(/Our team reviews every report/);
+  expect(s).not.toMatch(/Your report is anonymous/);
 });
 
 test('llms.txt counts the static pages correctly', () => {
