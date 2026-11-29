@@ -170,15 +170,15 @@ export default function BillCard({
     ? (shellFigure ? `Estimated share ${shellFigure}` : 'Estimated share')
     : (billFigure ? `Bill ${billFigure}` : 'Bill');
 
-  // A posted bill whose payer deleted their account keeps its title and its
-  // figures. What changes is who it is paid by, and that is the one thing
-  // the server no longer has a name for.
+  // The second line says who paid, and nothing else. A posted bill whose
+  // payer deleted their account keeps its title and its figures; what changes
+  // is who it is paid by, the one thing the server no longer has a name for.
+  // A quarantined bill has no second line: the card draws its title and its
+  // members, and nothing about money the server is withholding.
   const subtitle = quarantined
-    ? 'Amounts on bills from before August 27 are no longer shown.'
+    ? null
     : isShell
-      ? (shellFigure
-        ? 'Nobody has paid yet. These are estimates from the group budget.'
-        : 'Nobody has paid yet, and there is no group number to show.')
+      ? 'Nobody has paid yet'
       : (payerless
         ? 'Paid by someone who has deleted their account'
         : (bill.paidBy?.name ? `Paid by ${bill.paidBy.name}` : 'Paid by a member'));
@@ -342,9 +342,11 @@ export default function BillCard({
           <div style={{ fontSize: 'var(--t-body)', fontWeight: 700, color: 'var(--text-primary)', lineHeight: '20px' }}>
             {title}
           </div>
-          <div style={{ fontSize: 'var(--t-label)', fontWeight: 500, color: 'var(--text-secondary)', lineHeight: '18px', marginTop: '2px' }}>
-            {subtitle}
-          </div>
+          {subtitle && (
+            <div style={{ fontSize: 'var(--t-label)', fontWeight: 500, color: 'var(--text-secondary)', lineHeight: '18px', marginTop: '2px' }}>
+              {subtitle}
+            </div>
+          )}
         </div>
 
         {shares.length > 0 && (

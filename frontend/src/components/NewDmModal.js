@@ -25,7 +25,8 @@
  * scope in App.js and are not exported.
  *
  * The body below is the old block verbatim, including its original
- * indentation, apart from the search box's label and placeholder. Those two
+ * indentation, apart from the explainer line that sat under the title (gone,
+ * 2026-11-28) and the search box's label and placeholder. Those two
  * said the box matched a name or an email. `GET /api/users/search` matches
  * `users.name` and nothing else, deliberately, so that nobody can confirm
  * somebody's address by typing it in. Offering an email there promised a
@@ -65,10 +66,7 @@ const NewDmModal = ({
             <DialogBehavior onClose={() => setShowNewDmModal(false)} label="New message" />
         <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', width: '100%', height: '70%', display: 'flex', flexDirection: 'column' }}>
           <div style={{ padding: '16px', borderBottom: '1px solid var(--divider)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>New message</h2>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>Search for someone to message</p>
-            </div>
+            <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>New message</h2>
             <button aria-label="Close" className="hit44" onClick={() => { setShowNewDmModal(false); setDmSearchText(''); setDmModalResults([]); }} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'var(--icon-bg)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               {Icons.x(colors.navy, 16)}
             </button>
