@@ -57,6 +57,14 @@ export default function DeleteAccount() {
       </header>
 
       <section>
+        {/* Most deletion emails in November 2026 named accounts Flock never
+            had: people with an account at another app or company called Flock
+            land here from a search and send this page's template. */}
+        <p>
+          This page is only for Flock, the app made by Flock Social LLC at flockcorp.com.
+          Other apps and companies named Flock keep their own accounts, so a request about
+          one of them has to go to that company.
+        </p>
         <p>
           You can permanently delete your Flock account and associated data at any time. This
           is irreversible.
