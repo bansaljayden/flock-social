@@ -76,6 +76,90 @@
   .ai-model { grid-template-columns: minmax(0, 1fr) minmax(0, 560px); }
 }
 
+/* Roost's words with Birdie's beside them from 960px, Birdie under Roost on a
+   phone. Birdie's column carries its example. */
+.ai-duo {
+  display: grid;
+  gap: var(--ai-far) clamp(40px, 5vw, 64px);
+  align-items: start;
+  max-width: 1080px;
+  margin-top: var(--ai-near);
+}
+.ai-duo .ai-text { margin-top: 0; }
+@media (min-width: 960px) {
+  .ai-duo { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+}
+.ai-birdie { scroll-margin-top: 96px; }
+.ai-birdie h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(22px, 1rem + 1vw, 28px);
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  margin: 0 0 var(--ai-near);
+}
+.ai-birdie > p { font-size: clamp(16px, 1.5vw, 18px); line-height: 1.65; color: var(--ink-2); }
+
+/* The Birdie example: a question in the group's colour, Birdie's reply on the
+   plate, and the card it stages for a tap. */
+.ai-chat { margin: var(--ai-near) 0 0; }
+.ai-chat-ask {
+  margin: 0 0 10px auto;
+  max-width: 85%;
+  width: fit-content;
+  padding: 10px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--navy);
+  color: var(--cream);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.ai-chat-reply {
+  max-width: 92%;
+  padding: 14px 16px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ai-chat-reply p { margin: 0; }
+.ai-chat-who { font-weight: 700; color: var(--ink); margin-bottom: 4px !important; }
+.ai-chat-places { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 6px; }
+.ai-chat-places li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ai-chat-places b { color: var(--ink); }
+.ai-chat-price { color: var(--ink-3); }
+.ai-chat-crowd {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.ai-chat-crowd.is-quiet { color: var(--crowd-quiet); }
+.ai-chat-crowd.is-mid { color: var(--crowd-mid); }
+.ai-chat-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+.ai-chat-card b { color: var(--ink); }
+.ai-chat-confirm {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--navy);
+  color: var(--cream);
+  font-weight: 600;
+  font-size: 14px;
+}
+
 /* StarlingGraphic.js: an isometric drawing in the page's tokens. Every size
    below is in the drawing's own units, so it scales with the drawing. */
 .sg { margin: 0; }

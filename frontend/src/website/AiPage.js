@@ -111,6 +111,36 @@ function Figure({ img, sizes, alt, links = null, eager = false, className = '' }
   );
 }
 
+// An example of Birdie, drawn as text rather than a still (its page of the
+// pitch video shows a real venue's photo, which may not be republished). It
+// shows what Birdie does (backend/routes/ai.js): search_venues and
+// get_crowd_prediction for the suggestions, then add_venue_to_vote, which only
+// stages a card the person confirms. Both places are made-up names.
+function BirdieExample() {
+  return (
+    <figure
+      className="ai-chat"
+      aria-label="An example. Someone in the group asks Birdie for somewhere quiet and cheap for four on Friday. Birdie suggests Copper Finch, two dollar signs, quiet at 8 PM, and Little Wren, one dollar sign, about half full at 8 PM, then offers to add Copper Finch to the Friday dinner vote, with a Confirm button."
+    >
+      <div aria-hidden="true">
+        <p className="ai-chat-ask">Somewhere quiet and cheap for four of us on Friday?</p>
+        <div className="ai-chat-reply">
+          <p className="ai-chat-who">Birdie</p>
+          <p>Two near you fit:</p>
+          <ul className="ai-chat-places">
+            <li><b>Copper Finch</b> <span className="ai-chat-price">$$</span> <span className="ai-chat-crowd is-quiet">Quiet at 8 PM</span></li>
+            <li><b>Little Wren</b> <span className="ai-chat-price">$</span> <span className="ai-chat-crowd is-mid">Half full at 8 PM</span></li>
+          </ul>
+          <div className="ai-chat-card">
+            <span>Add <b>Copper Finch</b> to the Friday dinner vote?</span>
+            <span className="ai-chat-confirm">Confirm</span>
+          </div>
+        </div>
+      </div>
+    </figure>
+  );
+}
+
 // One band of the page: a heading and what follows it, on one of the three
 // backgrounds (neighbouring bands never share one).
 function Band({ id, tone, title, children }) {
@@ -172,8 +202,8 @@ export default function AiPage() {
                 knows a venue’s usual week, the number on its card starts there.
               </p>
               <p>
-                Today’s version is 2,000 small decision trees, each one fixing
-                what the trees before it got wrong. We kept Miami, Barcelona and
+                Today’s version, Starling v3.0.0, is 2,000 small decision trees,
+                each one fixing what the trees before it got wrong. We kept Miami, Barcelona and
                 Tokyo out of training to test it on. The scores are our data
                 provider’s estimates, not head counts.
               </p>
@@ -257,23 +287,38 @@ export default function AiPage() {
         </Band>
 
         <Band id="roost" tone="sand" title="Roost’s advisor checks its numbers against your data">
-          <div className="ai-text">
-            <p>
-              Roost is the plan for venues, and its advisor helps an owner make
-              more money: a short answer first, then a few points, with the
-              sources at the end. The model writing it is Google’s Gemini. Numbers
-              about the venue are filled in from its measured data, and a number
-              the model states about the venue on its own is checked against that
-              data. A sentence that fails the check is removed before the owner
-              sees it.
-            </p>
-            <p>
-              Its advice builds on Roost’s playbook: more than 130 tested moves for
-              filling slow days, pricing, staffing and turning tables, written by
-              us from what experienced operators publish. If the model cannot be
-              reached, Roost still answers from the venue’s own numbers and the
-              playbook.
-            </p>
+          {/* Roost's words and Birdie's side by side from 960px, with an example
+              of Birdie under its words (his ask, 2026-11-28: "Move Birdie next
+              to Roost and then give an example of Birdie below it"). */}
+          <div className="ai-duo">
+            <div className="ai-text">
+              <p>
+                Roost is the plan for venues, and its advisor helps an owner make
+                more money: a short answer first, then a few points, with the
+                sources at the end. The model writing it is Google’s Gemini.
+                Numbers about the venue are filled in from its measured data, and
+                a number the model states about the venue on its own is checked
+                against that data. A sentence that fails the check is removed
+                before the owner sees it.
+              </p>
+              <p>
+                Its advice builds on Roost’s playbook: more than 130 tested moves
+                for filling slow days, pricing, staffing and turning tables,
+                written by us from what experienced operators publish. If the
+                model cannot be reached, Roost still answers from the venue’s own
+                numbers and the playbook.
+              </p>
+            </div>
+            <div className="ai-birdie" id="birdie">
+              <h3>Birdie helps the group pick a place</h3>
+              <p>
+                Birdie is the assistant inside the app, built on Google’s Gemini.
+                It suggests places that fit the group, with how busy each will be,
+                and asks before it does anything for you: a plan or a vote changes
+                only when you tap Confirm.
+              </p>
+              <BirdieExample />
+            </div>
           </div>
           <Figure
             img={FIGURES.answer}
@@ -281,16 +326,6 @@ export default function AiPage() {
             className="ai-wide"
             alt="An example answer. A venue owner asks when they peak this week. The answer: Friday is your busiest day, peaking near 7 PM at 92 on our index. Two points follow: the rush builds from 5 PM, so have the second cook on before then; and at $35 a head, 20 more covers that night is $700. Sources: model estimate and the venue’s settings. Friday, 7 PM, 92, 5 PM and $35 are highlighted as coming from the venue’s own data."
           />
-        </Band>
-
-        <Band id="birdie" tone="paper" title="Birdie helps the group pick a place">
-          <div className="ai-text">
-            <p>
-              Birdie is the assistant inside the app, built on Google’s Gemini. It
-              suggests places that fit the group and asks before it does anything
-              for you.
-            </p>
-          </div>
         </Band>
 
         <section className="lp-cta lp-on-navy" aria-labelledby="ai-h-more">
