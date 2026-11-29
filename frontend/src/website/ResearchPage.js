@@ -154,17 +154,10 @@ export default function ResearchPage() {
             {/* September's figures describe a historical replay on real
                 readings; November's score below is a provider-data benchmark. */}
             {/* The three big-number tiles that stood here on 2026-11-28 came
-                off the same day, his call ("I don't like those 3 blocks"); the
-                figures live in the lead and the charts below. */}
-            <p className="lp-lead rs-hero-lead">
-              <strong>With live readings coming in, Flock named the right crowd
-              level almost twice as often as the popular-times chart:</strong>{' '}
-              54.9% of the time against 30.2%, on 119,939 real readings.{' '}
-              <strong>With a reading from the hour before, it was within 10
-              points 80.5% of the time.</strong> Our second question: can a
-              computer the size of a credit card count the people in a room from
-              their heat alone?
-            </p>
+                off the same day, his call ("I don't like those 3 blocks"), and
+                the lead paragraph (54.9% against 30.2%, 80.5% within 10, and the
+                second question) came off that evening, his call ("You can get rid
+                of this"). The September figures live in the charts below. */}
             <p className="rs-hero-note">
               <strong>Our crowd model reached 96% accuracy on the November
               provider-data benchmark.</strong>{' '}

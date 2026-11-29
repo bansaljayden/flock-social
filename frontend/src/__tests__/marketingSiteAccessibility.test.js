@@ -1085,14 +1085,9 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     // The hero asks the research question, then the lead gives the answer in
     // plain words (2026-11-28).
     expect(text).toContain('Can AI tell how busy a place is right now?');
-    // Both real-reading results in bold (2026-11-28); "almost twice" holds only while the ratio is
-    // between 1.7 and 2.
-    expect(text).toContain(`With live readings coming in, Flock named the right crowd level almost twice as often as the popular-times chart: ${pw.band_exact}% of the time against ${chartExact}%, on ${s.rows.toLocaleString('en-US')} real readings. With a reading from the hour before, it was within 10 points ${hour.within_10}% of the time.`);
-    expect(pw.band_exact / chartExact).toBeGreaterThan(1.7);
-    expect(pw.band_exact / chartExact).toBeLessThan(2);
-    const leadMarkup = renderToStaticMarkup(React.createElement(ResearchPage)).replace(/\s+/g, ' ');
-    expect(leadMarkup).toContain('<strong>With live readings coming in, Flock named the right crowd level almost twice as often as the popular-times chart:</strong>');
-    expect(leadMarkup).toContain('<strong>With a reading from the hour before, it was within 10 points 80.5% of the time.</strong>');
+    // The hero's lead paragraph came off on 2026-11-28 (his call); the September figures are in the
+    // charts below, which this test pins further down.
+    expect(text).not.toContain('With live readings coming in, Flock named the right crowd level');
     // The readings of 9 to 25 September came before the charted forecast
     // went live, so they were replayed, not served. Its weights were fitted
     // on 1 to 5 September, so "fixed before the first one" is true of
