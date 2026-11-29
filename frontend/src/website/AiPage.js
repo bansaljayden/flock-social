@@ -4,6 +4,7 @@ import './AiPage.css';
 import SiteFooter from './SiteFooter';
 import SiteNav, { useSiteMenu } from './SiteNav';
 import StarlingGraphic from './StarlingGraphic';
+import OwlGraphic from './OwlGraphic';
 import { shareThisPage } from './shareCard';
 
 // /ai, "How the AI works": the four models in Flock, one band each, built on
@@ -310,17 +311,20 @@ export default function AiPage() {
         </Band>
 
         <Band id="owl" tone="navy" title="Owl counts people from heat">
-          <div className="ai-text">
-            <p>
-              Owl is a small neural network, 718,550 weights, that runs on
-              the Raspberry Pi inside <a href="/flux">Flux</a>, the sensor we’re
-              building. It reads a thermal frame and marks each person as a peak of
-              warmth. The count leaves the sensor. The frame stays behind.
-            </p>
-            <p>
-              It was trained on generated frames and 28 public thermal datasets,
-              then tested on footage it never saw.
-            </p>
+          <div className="ai-model">
+            <div className="ai-text">
+              <p>
+                Owl is a small neural network, 718,550 weights, that runs on
+                the Raspberry Pi inside <a href="/flux">Flux</a>, the sensor we’re
+                building. It reads a thermal frame and marks each person as a peak of
+                warmth. The count leaves the sensor. The frame stays behind.
+              </p>
+              <p>
+                It was trained on generated frames and 28 public thermal datasets,
+                then tested on footage it never saw.
+              </p>
+            </div>
+            <OwlGraphic />
           </div>
           <Figure
             img={FIGURES.pipeline}
