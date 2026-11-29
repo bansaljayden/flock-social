@@ -1,28 +1,27 @@
 /**
- * THE OWNER'S CREATE EVENT FORM SAYS WHO WILL SEE IT, AND ASKS FOR A REAL DATE
- * (2026-10-20).
+ * THE OWNER'S CREATE EVENT FORM ASKS FOR A REAL DATE (2026-10-20).
  *
  * A venue's events used to reach nobody, and the form took any text as a date
  * ("Jan 24", "this Friday"). Events now show on the venue card, but only with a
  * calendar date the card can put in order and retire once it has passed. This
  * pins the form:
  *
- *   - who sees the event, said before a word is typed, for a verified venue,
- *     an unverified one, and one the form cannot tell about;
  *   - a date picker bounded to today through a year on, required for a new
  *     event, with a clear reason when a typed date is out of bounds;
  *   - an older event's typed date is shown, never erased by a retitle, and
  *     replaced the moment a calendar date is picked;
  *   - retitling an event whose date has passed still saves;
- *   - the dashboard hands the form the venue's state, and its list says per
- *     event whether people can see it.
+ *   - the dashboard's list says per event whether people can see it.
+ *
+ * The line over the form that said who would see the event went with the
+ * rest of the fine print (2026-11-28).
  *
  * HOW TO RUN
  *   cd frontend && CI=true npm test -- --watchAll=false --testPathPattern=venueEventEditor
  */
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { EventModal, eventAudienceLine } from '../App';
+import { EventModal } from '../App';
 import { localDayString } from '../lib/venueEvents';
 
 const fs = require('fs');
@@ -49,27 +48,6 @@ const dateInput = () => screen.getByLabelText('Event date');
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const pick = (value) => fireEvent.change(dateInput(), { target: { value } });
 
-describe('who will see it, said first', () => {
-  test('a verified venue: anyone signed in, on the venue\'s page, until the morning after', () => {
-    mount({ verified: true, venueName: 'The Copper Finch' });
-    expect(screen.getByText("Anyone signed in to Flock sees this on The Copper Finch's page, from when you save it until the morning after the event.")).toBeTruthy();
-  });
-
-  test('an unverified venue: nobody but the owner until it is verified', () => {
-    mount({ verified: false, venueName: 'The Copper Finch' });
-    expect(screen.getByText("This shows on The Copper Finch's page in Flock once your venue is verified. Until then only you can see it.")).toBeTruthy();
-  });
-
-  test('a form that cannot tell says what is true either way', () => {
-    mount();
-    expect(screen.getByText('Once your venue is verified, anyone signed in to Flock sees this on your venue page until the morning after the event.')).toBeTruthy();
-  });
-
-  test('the sentences carry no em dash', () => {
-    for (const v of [true, false, null]) expect(eventAudienceLine(v, 'X')).not.toMatch(/—/);
-  });
-});
-
 describe('the date is a date', () => {
   test('a calendar picker from today through a year on', () => {
     mount();
@@ -80,7 +58,7 @@ describe('the date is a date', () => {
   });
 
   test('a new event needs a title and a date before Create works, and saves the date it was given', async () => {
-    const { onSave } = mount({ verified: true, venueName: 'The Copper Finch' });
+    const { onSave } = mount();
     const create = screen.getByRole('button', { name: 'Create' });
     expect(create.disabled).toBe(true);
     type('Event title', 'Live jazz');
@@ -153,10 +131,9 @@ describe('an event with a calendar date', () => {
 });
 
 describe('the dashboard around the form', () => {
-  test('hands the form the venue\'s name and whether it is verified', () => {
-    const site = DASH.slice(DASH.indexOf('<EventModal'), DASH.indexOf('onCancel=', DASH.indexOf('<EventModal')));
-    expect(site).toContain('verified={venueProfile ? venueIsVerified : null}');
-    expect(site).toContain("venueName={venueData.name || ''}");
+  test('the form carries no line about who will see the event', () => {
+    expect(APP).not.toContain('eventAudienceLine');
+    expect(APP).not.toContain('Until then only you can see it.');
   });
 
   test('keeps the server\'s answer on every saved row', () => {

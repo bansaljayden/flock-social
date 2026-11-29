@@ -9,9 +9,8 @@
  *    Add friends at full size. Since 2026-11-06 the Nest prints no count at
  *    all: a friend count is a popularity number on a teenager's first screen,
  *    and the flock count read "0 flocks" while the list was still loading.
- * 2. The Tonight? pulse, Down / Maybe / Not, captioned "Friends see your
- *    answer until it clears at 4 AM." With no friends that caption is false,
- *    and it was the first interactive thing on the screen.
+ * 2. The Tonight? pulse, Down / Maybe / Not. With no friends nobody sees the
+ *    answer, and it was the first interactive thing on the screen.
  * 3. The greeting that cycled above the name. One of its lines was "Rounding
  *    up the group...", which on an empty screen reads as the app still
  *    loading. Since 2026-11-06 it does not cycle at all: it is one line that
@@ -103,10 +102,11 @@ describe('the Tonight? pulse', () => {
     expect(run(expr, { liveFlocks: [], friendCount: 0, myPulse: { status: 'down' } })).toBeTruthy();
   });
 
-  test('the caption goes with the control, not after it', () => {
-    // The caption is inside NestPulse, the element the guard draws, so
-    // "Friends see your answer" is never on screen without the control.
-    expect(PULSE).toContain('Friends see your answer until it clears at 4 AM.');
+  test('the control carries no caption under it', () => {
+    // "Friends see your answer until it clears at 4 AM." went with the rest
+    // of the fine print (2026-11-28); the guard above still keeps the control
+    // off an account with nobody to see the answer.
+    expect(PULSE).not.toContain('Friends see your answer');
     expect(HOME).not.toContain('Friends see your answer');
     expect(PULSE).toMatch(/aria-label=\{`Tonight: \$\{opt\.label\}`\}/);
   });

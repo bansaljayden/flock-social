@@ -324,10 +324,6 @@ const EmergencySheet = ({
             <span>{sending && pendingAction === 'share' ? 'Sending...' : shareArmed ? 'Tap again to send your location' : 'Share location'}</span>
           </button>
 
-          {noContacts && (
-            <p className="es-note">Alerts need at least one trusted contact.</p>
-          )}
-
           <button type="button" className="es-btn es-cancel" disabled={sending} onClick={onClose}>
             Cancel
           </button>

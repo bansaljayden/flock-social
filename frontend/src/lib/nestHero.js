@@ -59,28 +59,6 @@ export function heroStatus(flock) {
 }
 
 /**
- * The quiet note on a voting plan the reader has already voted on and does
- * not host: "You voted. Sam locks it in." True because only the creator can
- * change a plan's status (routes/flocks.js PUT /:id refuses anyone else).
- * Nothing when the host's name did not come through ('Unknown'), when the
- * reader is the host, or when the vote is not known to be cast.
- *
- * `voted` is App.js's iHaveVoted(f): the tally read this session first, then
- * the list read's i_voted, the same rule the chip and the vote ask use. Read
- * from the list alone, the note waited for the next list read after a vote
- * the button had already let go of; without it, the list's own answer.
- */
-export function heroNote(flock, myId, { voted } = {}) {
-  if (!flock || flock.status !== 'voting' || flock.timePassed) return null;
-  const hasVoted = typeof voted === 'boolean' ? voted : flock.iVoted === true;
-  if (!hasVoted) return null;
-  if (myId != null && flock.creatorId != null && String(flock.creatorId) === String(myId)) return null;
-  const host = firstName(flock.host);
-  if (!host || flock.host === 'Unknown') return null;
-  return `You voted. ${host} locks it in.`;
-}
-
-/**
  * The one button, or null: the first ask the plan has (lib/nestAsks.js, in
  * its order: owe, budget, vote).
  *
