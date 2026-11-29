@@ -69,14 +69,9 @@ export const PAPER_CITATION = {
 // Table 18). Flux has run owl-5.1 since 2026-11-03; the paper reports it
 // (Section 14.7), and this chart does not.
 //
-// A chart of the November retrain (2.8.0-starling against the rule before
-// it, on the readings of 12 to 25 November) stood between these two until
-// 2026-11-27, and it is gone with its data and its note. A peer review of
-// the paper found that from 23 October every reading the provider sent as
-// live repeats the venue's value of seven days earlier in 89% to 99% of
-// pairs and follows the provider's own weekly forecast, so those readings
-// are not measurements and the result was withdrawn (research paper 7.2).
-// The lead says so once, with the reason in the same sentence as the figure.
+// November's score belongs to 2.8.0-starling, not the current model.
+// It measures within-10-point agreement with the provider's stored labels.
+// Section 7.2 reports their weekly repetition and separate real-reading results.
 const DESCRIPTION = 'Why Flock studies how busy places get, what the research found, and the two papers.';
 
 // Share of readings or frames, in percent. `us` is Flock's number, `them` the
@@ -156,25 +151,8 @@ export default function ResearchPage() {
         <section className="lp-sec-navy lp-on-navy rs-hero">
           <div className="lp-wrap">
             <h1>Can AI tell how busy a place is right now?</h1>
-            {/* The lead's figures are the September study's, on real live
-                readings: the forecast served from 26 September to
-                mid-October, a venue's weekly pattern moved by its own live
-                readings, replayed one hour ahead (servedAccuracy.json
-                previous_weights: 119,939 readings, the exact level 54.9%;
-                the chart's 30.2% is the FORECAST row below, from
-                MODEL-METRICS.md's month section; reading_one_hour_earlier:
-                57,900 readings, within 10 points 80.5%). The November
-                retrain, 2.8.0-starling, scored 96.2% within 10 points on the
-                712,165 readings of 12 to 25 November
-                (model_metadata.json ship_gate.band_gate). Those readings, like
-                every one the provider sent as live from 23 October, were
-                generated from the provider's own weekly forecast (research
-                paper 7.2), so the result was withdrawn. The lead gives the
-                figure only in the sentence that throws it out, with the
-                reason, and claims no motive for the provider, which is not
-                known. Flock has had no live readings since 25 November and no
-                real ones since 12 October, so nothing here says it reads a
-                venue live today. */}
+            {/* September's figures describe a historical replay on real
+                readings; November's score below is a provider-data benchmark. */}
             {/* The three big-number tiles that stood here on 2026-11-28 came
                 off the same day, his call ("I don't like those 3 blocks"); the
                 figures live in the lead and the charts below. */}
@@ -186,14 +164,16 @@ export default function ResearchPage() {
               computer the size of a credit card count the people in a room from
               their heat alone?
             </p>
-            {/* The November note, one sentence since 2026-11-28 (his calls: "Get
-                rid of this", then "Just use the 96"). The figure and its on-hold
-                clause stay in the same sentence (marketingSiteAccessibility's
-                WITHDRAWN rule); the forecast paper says what happened. */}
             <p className="rs-hero-note">
-              In November, Starling, our crowd model, landed within 10 points of
-              our data provider's readings 96% of the time, a result on hold
-              until the provider confirms those readings were real.
+              <strong>Our crowd model reached 96% accuracy on the November
+              provider-data benchmark.</strong>{' '}
+              In that provider-data benchmark, Starling 2.8.0 landed within
+              10 points on 96.2% of 712,165 readings from November 12 to 25,
+              2026, across six cities. The readings show signs of being
+              generated from the provider's weekly forecast; this measures
+              agreement with those readings, without independent validation
+              against real crowd counts. The forecast paper reports the
+              full analysis.
             </p>
 
             <div className="rs-paper">

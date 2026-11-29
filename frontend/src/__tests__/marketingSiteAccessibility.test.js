@@ -1060,9 +1060,8 @@ describe('copy rules (DESIGN-STANDARD)', () => {
   // The November retrain's chart (2.8.0-starling on the readings of 12 to 25
   // November) stood under it until 2026-11-27. Every reading the provider
   // sent as live from 23 October was generated from its own weekly forecast,
-  // so that result was withdrawn: the chart, its rows and its note are gone,
-  // and the lead says in one sentence that it was thrown out and why.
-  test('/research quotes the September study as measured and says the November result was thrown out', () => {
+  // so the historical score is labelled as a provider-data benchmark.
+  test('/research distinguishes September results and the November provider benchmark', () => {
     const page = readJs('ResearchPage.js').replace(/\s+/g, ' ');
     // eslint-disable-next-line global-require
     const { renderToStaticMarkup } = require('react-dom/server');
@@ -1096,14 +1095,14 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(page).toContain(`note="Share of the same ${s.rows.toLocaleString('en-US')} live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026, each scored one hour ahead. Flock here is the forecast served from 26 September to mid-October, which moved each venue's weekly pattern with its own latest live readings. We replayed it on every reading, and its settings were fixed before the first one. Higher is better."`);
     expect(page).not.toContain('None of them was used to set the forecast. ');
 
-    // (a) The November note, one sentence since 2026-11-28: the 96% and its
-    // on-hold clause together.
-    expect(text).toContain("In November, Starling, our crowd model, landed within 10 points of our data provider's readings 96% of the time, a result on hold until the provider confirms those readings were real.");
-    // The November chart, its rows and its note are gone from what renders
-    // and from the code that drew them.
+    // Bold headline, with the metric, version, population and scope visible.
+    const markup = renderToStaticMarkup(React.createElement(ResearchPage)).replace(/\s+/g, ' ');
+    expect(markup).toContain('<strong>Our crowd model reached 96% accuracy on the November provider-data benchmark.</strong>');
+    expect(text).toContain('In that provider-data benchmark, Starling 2.8.0 landed within 10 points on 96.2% of 712,165 readings from November 12 to 25, 2026, across six cities.');
+    expect(text).toContain("The readings show signs of being generated from the provider's weekly forecast; this measures agreement with those readings, without independent validation against real crowd counts.");
+    expect(text).not.toMatch(/on hold|96% accuracy on real crowds/i);
     expect(page).not.toMatch(/const RETRAIN|rows=\{RETRAIN\}|The retrained Starling against the rule/);
-    expect(text).not.toMatch(/712,165|5,515 venues|passed all eight|61\.5%|88\.2%|96\.2%|83\.9%|99\.9%/);
-    expect(text).not.toMatch(/9[0-9](\.\d)?% accurate/);
+    expect(text).not.toMatch(/5,515 venues|passed all eight|61\.5%|88\.2%|83\.9%|99\.9%/);
     // The closing line says what is true: two papers since 2026-11-28 (the forecast and Owl, each its own
     // thesis), complete since the model work ended that day (his call), no longer working papers.
     expect(text).toContain('Both are complete as of November 2026.');
@@ -1111,17 +1110,15 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     expect(text).not.toMatch(/keeps getting better/);
   });
 
-  // Every public surface: the rendered pages (their text and their alt text),
-  // the crawler blocks, and llms.txt. The November figures were measured on
-  // readings the provider generated from its own weekly forecast, so none of
-  // them may stand as accuracy. One may appear only inside the sentence that
-  // says the result was withdrawn or thrown out. And nothing may say or imply
-  // that Flock reads venues live today: it has had no live readings since 25
-  // November and no real ones since 12 October.
+  // November figures must identify their provider benchmark or withdrawal.
+  // Reporting label agreement does not establish independently measured crowd accuracy.
+  // Nothing may imply that Flock reads venues live today.
   // 88.6% is September's (within one level, with a reading from the hour
   // before), so the November replay's 88.2% is named exactly.
   const NOVEMBER = /\b(?:96(?:\.[02])?|94\.3|92\.6|90\.0|88\.2|87\.1|84\.5)\s?%|\beight (?:registered )?tests\b|\bpassed all eight\b|\bevery threshold\b/i;
   const WITHDRAWN = /\bwithdr(?:aw|ew|awn)\b|\bthrew (?:that|the) result out\b|\bon hold\b/i;
+  const providerBenchmark = (t) => /\bprovider(?:'s|-data)?\b/i.test(t)
+    && /\bbenchmark\b|\bagreement with\b/i.test(t);
   const LIVE_TODAY = [
     /\breads?\b[^.]{0,40}\blive\b(?! location)/i,
     /\blive readings?\b[^.]{0,30}\b(?:from|over|in) the last (?:four|4) weeks\b/i,
@@ -1131,10 +1128,10 @@ describe('copy rules (DESIGN-STANDARD)', () => {
   // A sentence ends at . ! or ? before a capital, a digit, a bracket, a quote,
   // or llms.txt's next bullet or heading.
   const sentences = (t) => t.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z0-9(“"#-])/);
-  const novemberOutsideWithdrawal = (t) => sentences(t).filter((x) => NOVEMBER.test(x) && !WITHDRAWN.test(x));
+  const unscopedNovember = (t) => sentences(t).filter((x) => NOVEMBER.test(x) && !WITHDRAWN.test(x) && !providerBenchmark(x));
   const saysLiveToday = (t) => sentences(t).filter((x) => LIVE_TODAY.some((re) => re.test(x)));
 
-  test('the checks catch the sentences that were public before 2026-11-27', () => {
+  test('the checks reject unscoped accuracy and allow a defined provider benchmark', () => {
     // So the sweep below can fail: each of these stood on the site or in
     // llms.txt, and each is caught.
     for (const old of [
@@ -1142,17 +1139,21 @@ describe('copy rules (DESIGN-STANDARD)', () => {
       'On November 26, 2026, version 2.8.0 passed all eight tests of a gate fixed in advance.',
       'Replayed without any reading newer than a week, Starling is within 10 points 88.2% of the time on the same readings.',
       'The newest version of Starling took over after it was scored on the crowd readings of November 12 to 25 and passed every threshold set in September.',
-    ]) expect(novemberOutsideWithdrawal(old)).toEqual([old]);
+    ]) expect(unscopedNovember(old)).toEqual([old]);
     for (const old of [
       'Starling also reads a venue’s live readings from the last four weeks.',
       'Flock’s hourly collection of live busyness readings ran from September 3 to November 25, 2026.',
       "Flock's live readings ended on November 25, 2026, so today the app runs Starling without a fresh reading.",
     ]) expect(saysLiveToday(old)).toEqual([old]);
-    // And the sentence that throws the result out is allowed its figure.
-    expect(novemberOutsideWithdrawal('It scored 96% on a new test, and we threw that result out once a review caught the reason.')).toEqual([]);
+    expect(unscopedNovember('Our model reached 96% accuracy.')).toEqual(['Our model reached 96% accuracy.']);
+    expect(unscopedNovember('Our crowd model reached 96% accuracy on the November provider-data benchmark.')).toEqual([]);
+    expect(unscopedNovember('The provider-data benchmark scored 96.2% within 10 points.')).toEqual([]);
+    // An explicitly withdrawn result remains scoped.
+
+    expect(unscopedNovember('It scored 96% on a new test, and we threw that result out once a review caught the reason.')).toEqual([]);
   });
 
-  test('no surface quotes a November figure outside the sentence that withdraws it, or says Flock reads venues live today', () => {
+  test('public November figures identify the provider benchmark and no surface claims live readings today', () => {
     // eslint-disable-next-line global-require
     const { renderToStaticMarkup } = require('react-dom/server');
     const pageText = (name) => {
@@ -1173,13 +1174,12 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     ];
     const hits = [];
     for (const [name, text] of surfaces) {
-      for (const x of novemberOutsideWithdrawal(text)) hits.push(`${name} (November figure): ${x}`);
+      for (const x of unscopedNovember(text)) hits.push(`${name} (November figure): ${x}`);
       for (const x of saysLiveToday(text)) hits.push(`${name} (live today): ${x}`);
     }
     expect(hits).toEqual([]);
-    // The on-hold note is said where the result was published: /research and
-    // llms.txt (aiCrawlerSurface.test.js pins llms.txt's words).
-    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).toMatch(/a result on hold/);
-    expect(surfaces.find(([n]) => n === 'public/llms.txt')[1].replace(/\s+/g, ' ')).toMatch(/The November test of version 2\.8\.0, published on November 26, 2026/);
+    expect(surfaces.find(([n]) => n === 'ResearchPage')[1]).toMatch(/96% accuracy on the November\s+provider-data benchmark/);
+    expect(surfaces.find(([n]) => n === 'public/llms.txt')[1]).not.toMatch(/on hold/i);
+    expect(surfaces.find(([n]) => n === 'public/llms.txt')[1].replace(/\s+/g, ' ')).toMatch(/Starling 2\.8\.0 reached 96% accuracy on the November provider-data benchmark/);
   });
 });

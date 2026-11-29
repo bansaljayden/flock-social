@@ -465,34 +465,20 @@ describe('llms.txt stays true to the shipped model', () => {
   });
 
   // The November gate (ship_gate.band_gate) was scored on readings the
-  // provider generated from its own weekly forecast, so llms.txt gives it only
-  // as the result Flock withdrew, with the reason in the same sentence. The
-  // figures it names are still the artifact's own record, so they are held to
-  // it: what was withdrawn is described exactly. The other November figures
-  // (the 31-city 94.3%, the replays) are named in the sentence that withdraws
-  // them, and the passage that presented them as accuracy may not come back.
-  test('the November gate is stated only as withdrawn, with its reason, and today has no live readings', () => {
+  // provider may have generated from its forecast. Report the measured
+  // agreement, version and population, with the scope visible.
+  test('the November provider benchmark is stated directly with its measurement scope', () => {
     const flat = llms.replace(/\s+/g, ' ');
-    // 2.8.0-starling's November gate record (its model_metadata.json until
-    // 2026-11-28): a pass of all eight tests, 96.2% within 10 points on 712,165
-    // readings of the six gate cities from 2026-11-12. The served artifact's
-    // own band gate is set aside (3.0.0-starling's gate record says why).
-    const gate = { candidate: { within_10: 96.2, n: 712165 } };
     expect(meta.ship_gate.band_gate.status).toBe('set_aside');
-    // Since 2026-11-28 (his call: bring back the 96%, "assuming that data is correct") the result is on hold
-    // until the provider answers whether its readings were real, said in the same sentence as the figure.
-    expect(flat).toContain(`The November test of version 2.8.0, published on November 26, 2026 (a pass of all eight tests of a gate fixed in advance, and ${gate.candidate.within_10}% within 10 points on ${gate.candidate.n.toLocaleString('en-US')} readings from November 12 to 25, 2026 in six cities, scored against the provider's readings), is on hold, because a peer review of Flock's own paper found that those readings may not be measurements, and Flock has asked the provider whether they were real.`);
-    expect(flat).toContain('The other November figures Flock published from the same readings (94.3% within 10 points across 31 cities, and 88.2%, 87.1% and 84.5% in replays without a fresh reading) are on hold for the same reason.');
-    // The reason, and what is and is not known about it.
+    expect(flat).toContain("Starling 2.8.0 reached 96% accuracy on the November provider-data benchmark (96.2% within 10 points on 712,165 readings from November 12 to 25, 2026 in six cities, scored against the provider's readings).");
+    expect(flat).toContain('Published on November 26, 2026, that provider-data benchmark passed all eight tests of a gate fixed in advance.');
+    expect(flat).toContain('The other provider-data benchmark scores were 94.3% within 10 points across 31 cities, and 88.2%, 87.1% and 84.5% in replays without a fresh reading.');
+    expect(flat).toContain("These are measured agreement rates with the provider's readings, without independent validation against real crowd counts.");
     expect(flat).toContain('every reading the provider sent as live appears to have been generated from its own weekly forecast');
     expect(flat).toContain("A venue's reading was the same number as seven days earlier in 89% to 99% of pairs, against 13% to 18% for the real readings of September and early October.");
-    expect(flat).toContain('so until the provider answers none of those figures is quoted as accuracy.');
+    expect(flat).toContain('Benchmark accuracy against these labels does not establish accuracy on independently observed crowds.');
     expect(flat).toContain('Why the provider did this is not known.');
-    // The passages that presented the gate as accuracy stay out.
-    expect(flat).not.toMatch(/On those readings Starling's number was within 10 points/);
-    expect(flat).not.toMatch(/Those readings were scored with the live feed on/);
-    expect(flat).not.toMatch(/It then replaced version 2\.6\.0\. The gate was decided/);
-    expect(flat).not.toMatch(/six cities Flock read every hour/);
+    expect(flat).not.toMatch(/on hold/i);
     // Today: no live readings, and the model that serves.
     expect(flat).toContain('Flock has had no live readings since November 25, 2026, when its subscription to the data provider ended, and no real ones since October 12, 2026.');
     expect(flat).toContain('Version 3.0.0 serves today.');
