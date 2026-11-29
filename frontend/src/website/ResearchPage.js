@@ -243,7 +243,7 @@ export default function ResearchPage() {
               usLabel="Owl"
               themLabel="Rule"
               rows={COUNTER}
-              note="Frames counted exactly by owl-4.9, the Owl that Flux ran until 3 November, on six benchmark sets that no model trained on. The Owl paper has the rest, including owl-5.1, which Flux runs now."
+              note="Frames counted exactly by owl-4.9, the Owl that Flux ran until 3 November, on the test splits of six benchmark sets, which no model trained on. The Owl paper has the rest, including owl-5.1, which Flux runs now."
             />
           </div>
         </section>
