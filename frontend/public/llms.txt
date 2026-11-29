@@ -158,8 +158,8 @@ Starling 2.8.0 reached 96% accuracy on the November provider-data benchmark
 six cities, scored against the provider's readings). Published on November
 26, 2026, that provider-data benchmark passed all eight tests of a gate fixed
 in advance. The other provider-data benchmark scores were 94.3% within
-10 points across 31 cities, and 88.2%, 87.1% and 84.5% in replays without a
-fresh reading. These are measured agreement rates with the provider's
+10 points across 31 cities, and 87.1% and 84.5% across those 31 cities in
+replays without a fresh reading (88.2% and 86.3% in the six gate cities). These are measured agreement rates with the provider's
 readings, without independent validation against real crowd counts.
 
 From its first answer after an outage, on October 23, 2026, until Flock's
