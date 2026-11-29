@@ -25,7 +25,7 @@ from PIL import Image
 
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'screenshots')
-CROPS = {'budget-dark-v3': 36.14, 'bill-split-dark-v3': 44.43}
+CROPS = {'budget-dark-v4': 36.14, 'bill-split-dark-v4': 44.43}
 SHEET = (31, 42, 61)  # the sheet's fill in the dark theme
 
 for name, crop in CROPS.items():

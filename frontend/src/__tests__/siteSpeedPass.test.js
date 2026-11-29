@@ -54,7 +54,7 @@ describe('the hero screenshot preload lives on / only', () => {
   test('the / Link header keeps the canonical and adds an AVIF-gated, high-priority preload', () => {
     expect(link).toBeTruthy();
     expect(link.value).toContain('<https://www.flockcorp.com/>; rel="canonical"');
-    expect(link.value).toContain('</screenshots/home-reel-v3.avif>; rel=preload; as=image; type="image/avif"; fetchpriority=high');
+    expect(link.value).toContain('</screenshots/home-reel-v4.avif>; rel=preload; as=image; type="image/avif"; fetchpriority=high');
   });
 
   test('the preloaded file is the one the hero <picture> actually requests', () => {
@@ -62,10 +62,10 @@ describe('the hero screenshot preload lives on / only', () => {
     // (type-gated to AVIF) also picks that source; the rest fall to WebP.
     // The home screen leads the hero reel since 2026-10-21 (HeroReel.js).
     const page = read('src/website/HeroReel.js');
-    const avif = page.indexOf('<source type="image/avif" srcSet="/screenshots/home-reel-v3.avif" />');
+    const avif = page.indexOf('<source type="image/avif" srcSet="/screenshots/home-reel-v4.avif" />');
     expect(avif).toBeGreaterThan(-1);
-    expect(page.indexOf('<source type="image/webp" srcSet="/screenshots/nest-dark-v3@2x.webp" />')).toBeGreaterThan(avif);
-    for (const f of ['home-reel-v3.avif', 'nest-dark-v3@2x.webp']) {
+    expect(page.indexOf('<source type="image/webp" srcSet="/screenshots/nest-dark-v4@2x.webp" />')).toBeGreaterThan(avif);
+    for (const f of ['home-reel-v4.avif', 'nest-dark-v4@2x.webp']) {
       expect(fs.existsSync(path.join(FRONTEND, 'public', 'screenshots', f))).toBe(true);
     }
   });
@@ -75,7 +75,7 @@ describe('the hero screenshot preload lives on / only', () => {
     // shows every screen whole, the home screen included.
     // ISO-BMFF image spatial extents ("ispe"): version/flags, then width and
     // height as 32-bit big-endian integers.
-    const buf = fs.readFileSync(path.join(FRONTEND, 'public', 'screenshots', 'home-reel-v3.avif'));
+    const buf = fs.readFileSync(path.join(FRONTEND, 'public', 'screenshots', 'home-reel-v4.avif'));
     expect(buf.toString('ascii', 4, 12)).toBe('ftypavif');
     const at = buf.indexOf('ispe');
     expect(at).toBeGreaterThan(-1);
@@ -91,13 +91,13 @@ describe('the hero screenshot preload lives on / only', () => {
      54,588), so a retake that grows past them is a choice someone makes. */
   test('the shipped captures stay inside their weight: each @2x, each 480px cut, the PNG and the set', () => {
     const dir = path.join(FRONTEND, 'public', 'screenshots');
-    const files = fs.readdirSync(dir).filter((f) => /-v3[@.-]/.test(f));
+    const files = fs.readdirSync(dir).filter((f) => /-v4[@.-]/.test(f));
     // 36 captures, and the home page's budget and bill plates cut down to
     // their sheets (-v3-sheet, an @2x and a 480px cut each, 2026-11-06 pass).
     expect(files.length).toBe(40);
-    expect(files.filter((f) => /-v3-sheet[@-]/.test(f)).sort()).toEqual([
-      'bill-split-dark-v3-sheet-480w.webp', 'bill-split-dark-v3-sheet@2x.webp',
-      'budget-dark-v3-sheet-480w.webp', 'budget-dark-v3-sheet@2x.webp',
+    expect(files.filter((f) => /-v4-sheet[@-]/.test(f)).sort()).toEqual([
+      'bill-split-dark-v4-sheet-480w.webp', 'bill-split-dark-v4-sheet@2x.webp',
+      'budget-dark-v4-sheet-480w.webp', 'budget-dark-v4-sheet@2x.webp',
     ]);
     let total = 0;
     for (const f of files) {
@@ -122,7 +122,7 @@ describe('the hero screenshot preload lives on / only', () => {
         // drawings and dithered the painted birds on the PWA's first screen.
         expect(`${f} colour type ${buf.toString('ascii', 12, 16)} ${buf[25]}`).toMatch(/colour type IHDR [26]$/);
       } else {
-        expect(f).toBe('home-reel-v3.avif');
+        expect(f).toBe('home-reel-v4.avif');
         expect(buf.length).toBeLessThan(40000);
       }
     }
