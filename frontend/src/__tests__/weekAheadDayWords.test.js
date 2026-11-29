@@ -173,13 +173,15 @@ describe('a bar read on the evening', () => {
 });
 
 describe('closed days', () => {
-  test('a day the listing has the venue closed shows a dash, says why, and is never the biggest', async () => {
+  // The line under the chart explaining the dash went with the fine print
+  // (2026-11-28); a closed day still carries no number.
+  test('a day the listing has the venue closed shows a dash and is never the biggest', async () => {
     const closed = { peakScore: null, peakHour: null, method: null, closed: true };
     dashboard({ ...CAFE, week: CAFE.week.map((d) => (d.weekday === 'Mon' || d.weekday === 'Tue' ? { ...d, ...closed } : d)) });
     await settle();
     const text = card('Week Ahead (projected peak)');
     expect(text).toMatch(/Mon–Tue–/);
-    expect(text).toMatch(/A dash marks a day your Google listing shows you closed\.$/);
+    expect(text).not.toMatch(/A dash marks a day/);
     expect(tile('Biggest day ahead')).toBe('Biggest day aheadThuprojected 50 at 7 AM');
   });
 

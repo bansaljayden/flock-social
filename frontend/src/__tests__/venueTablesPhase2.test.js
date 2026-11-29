@@ -422,16 +422,18 @@ describe('next likely free, with the server\'s estimate', () => {
     expect(nextFreeText(ESTIMATED, tables, null, clockIn(NY))).toBe('Next likely free: Table 2');
   });
 
-  test('on the board: the line, and whose clock it is on, which is said only when a time is printed', () => {
+  // The board prints the time on the venue's clock, else this device's, and
+  // no longer says which under the tiles (the fine print went 2026-11-28).
+  test('on the board: the line, on the venue\'s clock or this device\'s, with no clock note under it', () => {
     const { unmount } = renderTab({ data: ESTIMATED });
     expect(screen.getByText('Next likely free: Table 2 (likely free around 8:10 PM)')).toBeTruthy();
     const board = screen.getByRole('heading', { name: 'Right now' }).parentElement;
-    expect(within(board).getByText("Times on your venue's clock.")).toBeTruthy();
+    expect(within(board).queryByText(/Times on/)).toBeNull();
     unmount();
     renderTab({ data: ESTIMATED, timeZone: null });
     const device = clockIn(null).time(ESTIMATED.tables.find((t) => t.number === 2).likely_free_at);
     expect(screen.getByText(`Next likely free: Table 2 (likely free around ${device})`)).toBeTruthy();
-    expect(within(screen.getByRole('heading', { name: 'Right now' }).parentElement).getByText("Times on this device's clock.")).toBeTruthy();
+    expect(within(screen.getByRole('heading', { name: 'Right now' }).parentElement).queryByText(/Times on/)).toBeNull();
     cleanup();
     renderTab({ data: LIVE });
     expect(screen.getByText('Next likely free: Table 2 (seated 24 min)')).toBeTruthy();
@@ -536,9 +538,10 @@ describe('coming up', () => {
     expect(screen.queryByText(/Coming tonight/)).toBeNull();
     expect(incomingLines()).toEqual(INCOMING_LINES);
     expect(incomingItems().map((li) => li.getAttribute('data-confirmed'))).toEqual(['true', 'true', null, 'true', null]);
-    // The window, and whose clock, under the list.
-    expect(screen.getByText("Plans from the last 12 hours to 7 days ahead. Times on your venue's clock.")).toBeTruthy();
-    expect(screen.getByText('A flock is a group of friends planning a night out in the Flock app. Each row is a party size and a time, never who.')).toBeTruthy();
+    // No explainer above the list and no window or clock note under it (the
+    // fine print went 2026-11-28): each row leads with its own day.
+    expect(screen.queryByText(/Plans from the last 12 hours/)).toBeNull();
+    expect(screen.queryByText(/A flock is a group of friends/)).toBeNull();
   });
 
   test('the words for every row and every gap in one', () => {
@@ -595,7 +598,7 @@ describe('coming up', () => {
     expect(incomingLines()[2]).toEqual(['Today 9:30 PM: party of 3, considering you', 'Table 2 should be free now']);
   });
 
-  test('on this device\'s clock when the dashboard has no zone, and it says so', () => {
+  test('on this device\'s clock when the dashboard has no zone', () => {
     renderTab({ timeZone: null });
     const device = clockIn(null);
     expect(incomingLines()[1][0]).toBe(`${device.when('2026-10-24T00:00:00.000Z', NOW)}: party of 5, confirmed`);
@@ -603,7 +606,6 @@ describe('coming up', () => {
     // device's clock, which depends on where the suite runs.
     const sameDay = device.day('2026-10-23T23:50:00.000Z') === device.day('2026-10-24T01:30:00.000Z');
     expect(incomingLines()[2][1]).toBe(sameDay ? `Table 2 likely free by ${device.time('2026-10-23T23:50:00.000Z')}` : 'Table 2 fits them');
-    expect(screen.getByText("Plans from the last 12 hours to 7 days ahead. Times on this device's clock.")).toBeTruthy();
   });
 
   test('nothing is drawn while the read is out or when no flock has a plan here, and a failure is said', () => {
@@ -753,16 +755,18 @@ describe('turn times', () => {
     expect(turnTimes({ ...TOO_FEW, full_hours: [{ dow: 5, hour: 20, share: 0 }] }).full).toBeNull();
   });
 
-  test('drawn on the tab: the lines, the grid with its marks and labels, and the footer', () => {
+  // The days the figures cover are in the title (the footer that said them
+  // went with the fine print, 2026-11-28).
+  test('drawn on the tab: the title with its window, the lines, and the grid with its marks and labels', () => {
     renderTab();
-    expect(screen.getByRole('heading', { name: 'Turn times' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Turn times (last 28 days)' })).toBeTruthy();
     expect(screen.getByText('Half the parties stay under 52 min, half stay longer.')).toBeTruthy();
     expect(screen.getByText('Busiest (most seatings): Fri 8 to 10 PM, Sat 7 to 8 PM')).toBeTruthy();
     expect(screen.getByText('Longest turns: Fri 8 PM, 1 h 5 min')).toBeTruthy();
     expect(screen.getByText('Waited for a server: 12% of seatings')).toBeTruthy();
     expect(screen.getByText('Cleared after: about 4 min, typically')).toBeTruthy();
     expect(screen.getByText('Usually full: Fri 8 to 10 PM, Sat 7 to 11 PM')).toBeTruthy();
-    expect(screen.getByText("Last 28 days, on your venue's clock.")).toBeTruthy();
+    expect(screen.queryByText(/on your venue's clock/)).toBeNull();
     const grid = screen.getByTestId('turn-grid');
     const rows = [...grid.querySelectorAll('[data-dow]')];
     expect(rows.map((r) => Number(r.getAttribute('data-dow')))).toEqual([1, 2, 3, 4, 5, 6, 0]);
@@ -813,15 +817,15 @@ describe('turn times', () => {
     expect(screen.queryByText(/Last 28 days/)).toBeNull();
   });
 
-  test('hidden parts: lines with no grid, a median with every cell under the floor, and the UTC footer for null and for the old string', () => {
+  test('hidden parts: lines with no grid, a median with every cell under the floor, and the UTC title for null and for the old string', () => {
     const { unmount } = renderTab({ stats: { ...STATS, days: 14, turn_minutes: { median: 40, by_hour: [] }, full_hours: [] } });
     expect(screen.getByText('Half the parties stay under 40 min, half stay longer.')).toBeTruthy();
     expect(screen.queryByTestId('turn-grid')).toBeNull();
     expect(screen.queryByText(/Busiest|Longest|Usually full|stronger blue/)).toBeNull();
-    expect(screen.getByText("Last 14 days, on your venue's clock.")).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Turn times (last 14 days)' })).toBeTruthy();
     unmount();
     // Twenty-odd seatings spread thin: the server says the overall median
-    // and no cell's. The median line, the full hours and the footer stand;
+    // and no cell's. The median line, the full hours and the title stand;
     // nothing is drawn or said off the cells.
     const thin = { ...STATS, turn_minutes: { median: 52, by_hour: [{ dow: 5, hour: 20, median: null, seatings: 9 }, { dow: 6, hour: 19, median: null, seatings: 8 }] } };
     const r = renderTab({ stats: thin });
@@ -830,13 +834,14 @@ describe('turn times', () => {
     expect(screen.queryByTestId('turn-grid-key')).toBeNull();
     expect(screen.queryByText(/Busiest|Longest/)).toBeNull();
     expect(screen.getByText('Usually full: Fri 8 to 10 PM, Sat 7 to 11 PM')).toBeTruthy();
-    expect(screen.getByText("Last 28 days, on your venue's clock.")).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Turn times (last 28 days)' })).toBeTruthy();
     r.unmount();
+    // UTC hours are said in the title, and UTC is never called the venue's
+    // clock.
     for (const zone of [null, 'UTC']) {
       const u = renderTab({ stats: { ...STATS, timeZone: zone } });
-      const card = screen.getByRole('heading', { name: 'Turn times' }).parentElement;
+      const card = screen.getByRole('heading', { name: 'Turn times (last 28 days, hours in UTC)' }).parentElement;
       expect(within(card).getByTestId('turn-grid')).toBeTruthy();
-      expect(within(card).getByText('Last 28 days. Hours in UTC, since your listing has no time zone.')).toBeTruthy();
       expect(within(card).queryByText(/venue's clock/)).toBeNull();
       u.unmount();
     }
@@ -867,7 +872,7 @@ describe('turn times', () => {
 describe('the tab is a stack of sections in the order a manager reads them', () => {
   test('tonight first, then the week', () => {
     renderTab({ hours: [{ hour: '2026-10-22T23:00:00.000Z', occupied: 3, total: 8 }] });
-    expect(headings()).toEqual(['Right now', 'Walk-in waits', 'Coming up', 'Tables in use by hour', 'Turn times']);
+    expect(headings()).toEqual(['Right now', 'Walk-in waits', 'Coming up', 'Tables in use by hour (7-day average)', 'Turn times (last 28 days)']);
   });
 
   test('while the visit\'s first read is out, every section that will come is a skeleton and none claims anything', () => {
@@ -884,7 +889,7 @@ describe('the tab is a stack of sections in the order a manager reads them', () 
   test('after a read that failed or brought no tables, the board speaks alone for tonight: nothing is read for the rest, and the hours card keeps its own say', () => {
     for (const data of [null, { tables: [], updated_at: null, stale: false, next_free: null }]) {
       const { unmount } = renderTab({ data });
-      expect(headings()).toEqual(['Right now', 'Tables in use by hour']);
+      expect(headings()).toEqual(['Right now', 'Tables in use by hour (7-day average)']);
       expect(screen.queryByTestId('tables-waits-loading')).toBeNull();
       expect(screen.queryByTestId('tables-turns-loading')).toBeNull();
       unmount();
@@ -1231,7 +1236,9 @@ function dashboard(overrides = {}) {
 const settle = () => act(async () => {});
 const alertsSwitch = () => screen.queryByRole('checkbox', { name: 'Table alerts' });
 const showSwitch = () => screen.queryByRole('checkbox', { name: 'Show tables in the Flock app' });
-const HELP = "Groups choosing a place see how many tables are open and the likely wait. Never one table's details.";
+// The switches carry their names and no help line under them (the fine print
+// went 2026-11-28).
+const HELP = /Groups choosing a place see|A push when a table has waited/;
 
 describe('the Tables card on Settings', () => {
   const { updateSensorTableSettings: updateMock } = jest.requireMock('../services/api');
@@ -1240,15 +1247,16 @@ describe('the Tables card on Settings', () => {
     expect(PARAMS).toEqual(expect.arrayContaining(['ownerTableWaits', 'ownerTableIncoming', 'ownerTableStats', 'ownerTableSettings', 'ownerVenuePlaceId', 'setOwnerTableSettings']));
   });
 
-  test('one card named Tables with both switches for a Roost venue, each with its name and plain help', async () => {
+  test('one card named Tables with both switches for a Roost venue, each with its name', async () => {
     const { container } = dashboard();
     await settle();
     expect(screen.getByRole('heading', { name: /Tables/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Table alerts/ })).toBeNull();
     expect(alertsSwitch().checked).toBe(true);
     expect(showSwitch().checked).toBe(true);
-    expect(screen.getByText('A push when a table has waited for a server or needs clearing.')).toBeTruthy();
-    expect(screen.getByText(HELP)).toBeTruthy();
+    expect(screen.getByText('Table alerts')).toBeTruthy();
+    expect(screen.getByText('Show tables in the Flock app')).toBeTruthy();
+    expect(screen.queryByText(HELP)).toBeNull();
     expect(container.textContent).not.toContain(EM_DASH);
   });
 
@@ -1263,7 +1271,7 @@ describe('the Tables card on Settings', () => {
       await settle();
       expect(alertsSwitch()).toBeNull();
       expect(showSwitch()).toBeTruthy();
-      expect(screen.getByText(HELP)).toBeTruthy();
+      expect(screen.getByText('Show tables in the Flock app')).toBeTruthy();
       r.unmount();
     }
   });
@@ -1392,7 +1400,7 @@ describe('the Tables tab on the dashboard', () => {
   test('a Roost venue gets all five sections in order', async () => {
     dashboard({ venueTab: 'tables', ownerTableWaits: WAITS, ownerTableIncoming: INCOMING, ownerTableStats: STATS, ownerTableHours: [{ hour: '2026-10-22T23:00:00.000Z', occupied: 3, total: 8 }], ownerVenueTimeZone: NY });
     await settle();
-    const names = ['Right now', 'Walk-in waits', 'Coming up', 'Tables in use by hour', 'Turn times'];
+    const names = ['Right now', 'Walk-in waits', 'Coming up', 'Tables in use by hour (7-day average)', 'Turn times (last 28 days)'];
     const found = screen.getAllByRole('heading').map((h) => h.textContent).filter((t) => names.includes(t));
     expect(found).toEqual(names);
     expect(screen.getByText('Today 8:00 PM: party of 5, confirmed')).toBeTruthy();

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BirdNote, WARM_BIRD } from './ui/BirdieBird';
-import { hourlySourcePhrase } from '../lib/crowd';
+import { hourlySourcePhrase, hourlyTypicalOnly } from '../lib/crowd';
 import { signInKey } from '../lib/sessionIdentity';
 import { isNativeShell } from '../lib/nativeShell';
 
@@ -28,10 +28,13 @@ import { isNativeShell } from '../lib/nativeShell';
 // Rules this file holds, both structural:
 //
 // 1. NOTHING INVENTED. Every sentence with a number in it is a server-built
-//    fact label, printed verbatim, with its source and date in quiet text
-//    underneath. The component adds chrome and joins facts by date; it never
-//    computes a figure. The fabricated stats box deleted from this dashboard
-//    on 2026-08-14 is why.
+//    fact label, printed verbatim, and the label carries its own qualifier
+//    ("This is an estimate", "in Flock's forecast for places like yours").
+//    Nothing is printed under it: the source and date line and the fact's
+//    note went on 2026-11-28 with the rest of the dashboard's fine print. The
+//    component adds chrome and joins facts by date; it never computes a
+//    figure. The fabricated stats box deleted from this dashboard on
+//    2026-08-14 is why.
 //
 // 2. REFUSAL IS THE MAIN STATE. Most venues are outside the measured corpus,
 //    so refusals render with full card chrome: what exists, what is missing,
@@ -55,8 +58,9 @@ import { isNativeShell } from '../lib/nativeShell';
 //   colors          optional. App.js's palette; only .navy is read.
 //   intel           optional. App.js's venueIntel (/intelligence response).
 //                   Used only for the today row of the scrubber: todayHourly
-//                   bars and the model-version line. Already fetched by the
-//                   dashboard, so the scrubber costs zero extra requests.
+//                   bars and the model version their title reads. Already
+//                   fetched by the dashboard, so the scrubber costs zero extra
+//                   requests.
 //   liveReading     optional. venueBusyNow.live ({ percent, expiresAt }).
 //                   When the owner sets the slider, App.js re-renders with
 //                   the new value and the readings card reflects it
@@ -81,35 +85,25 @@ const CARD_STYLE = {
   boxShadow: 'var(--card-shadow-sm)',
 };
 
-// The source vocabulary (advisorFacts.js FACT_SOURCES), translated for an
-// owner. An unknown token renders as itself: raw provenance beats hidden
-// provenance.
-const SOURCE_LABELS = {
-  model_holdout: 'our estimate',
-  model_unverified_axis: 'our estimate, thin data',
-  user_reports: 'people who were there',
-  // What is typical for this kind of place: for a venue with no crowd history
-  // of its own, the Week ahead card shows the dashboard's Week Ahead (backend
-  // services/kindForecast.js), and its days say whose forecast they are.
-  category_pattern: "Flock's forecast for places like yours",
-  intake: 'you told us',
-  owner_report: 'your reading',
-  votes: 'group votes',
-  events: 'Ticketmaster',
-  weather: 'weather outlook',
-  served_prediction: 'what we showed users',
-  google_baseline: "Google's pattern",
-  arithmetic: 'arithmetic on your numbers',
-};
-
-// Once per device: the one-liner that explains why some cards decline.
-const NOTE_SEEN_KEY = 'flock_advisor_refusal_note_seen';
-
 // The scrubber's hourly strip draws a score of 100 at 40px, so 40 is the
 // smallest well no hour can overflow. See the strip itself for what the well
 // is for; the short version is that a fixed-height row around taller columns
 // overflows upward, into whatever was drawn before it.
 const HOUR_BAR_WELL_PX = 40;
+
+// Whether the hourly strip's bars are this venue's, for its title: null for
+// the venue's own estimates (titled projected), else what is typical for its
+// category. The rule the dashboard's own hourly chart titles by
+// (hourlyTypicalWords in screens/VenueDashboard.js, which imports this file,
+// so the two cannot share one copy): read off the bars drawn first, and only
+// with no bar naming a source off the model version. lib/crowd.js words every
+// hour not measured here "what is typical ...".
+const hourlyTypicalWords = (bars, modelVersion) => {
+  const phrase = hourlySourcePhrase(bars);
+  if (phrase === null) return modelVersion ? null : 'typical for your category';
+  if (hourlyTypicalOnly(bars)) return 'typical for your category';
+  return /what is typical/.test(phrase) ? 'some hours typical for your category' : null;
+};
 
 const isRefusal = (entry) => !!entry && entry.status === 'refused';
 
@@ -123,38 +117,6 @@ const SETTINGS_PATH = /venue settings/i;
 const pointsAtSettings = (entries) => entries.some(
   (e) => isRefusal(e) && SETTINGS_PATH.test(String(e.whatWouldUnlock || ''))
 );
-
-// Strict ISO only. Date.parse is lenient enough to read "spring 2026" as
-// January 1st, and the corpus asOf string ("2026-05-18 (corpus frozen,
-// collected spring 2026)") must keep its parenthetical, so anything that is
-// not purely a date or timestamp renders verbatim.
-const ISO_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-const formatAsOf = (asOf) => {
-  if (asOf == null || asOf === '') return null;
-  const s = String(asOf);
-  if (!ISO_RE.test(s)) return s;
-  const t = Date.parse(s.length === 10 ? `${s}T12:00:00Z` : s);
-  if (Number.isNaN(t)) return s;
-  const d = new Date(t);
-  const opts = { month: 'short', day: 'numeric' };
-  if (s.length === 10) opts.timeZone = 'UTC';
-  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
-  return d.toLocaleDateString(undefined, opts);
-};
-
-// The quiet provenance line every number carries: "our estimate, as of Aug 19."
-const provenance = (fact) => {
-  const src = fact.source ? (SOURCE_LABELS[fact.source] || fact.source) : null;
-  const when = formatAsOf(fact.asOf);
-  // Parseable dates read "as of Aug 19"; phrases ("owner-set 2026-08-18",
-  // the frozen-corpus line) already carry their own words and join plainly.
-  const isDate = when != null && ISO_RE.test(String(fact.asOf));
-  const whenPart = when == null ? null : (isDate ? `as of ${when}` : when);
-  if (src && whenPart) return `${src}, ${whenPart}.`;
-  if (src) return `${src}.`;
-  if (whenPart) return `${whenPart}.`;
-  return null;
-};
 
 const localDateStr = (d) => {
   const pad = (n) => String(n).padStart(2, '0');
@@ -268,9 +230,9 @@ const hourFromLabel = (label) => {
   return h;
 };
 
-// One fact or refusal, as a row. Facts print their server-built label with
-// the provenance chip under it; refusals print the reason and the path, no
-// chip because a refusal quotes nothing.
+// One fact or refusal, as a row. Facts print their server-built label alone;
+// refusals print the reason and, under it, what would fill the gap, which is
+// what the owner can do about it (and what grows the settings door below).
 const EntryRow = ({ entry, first, navy }) => {
   const border = { padding: '8px 0', borderTop: first ? 'none' : '1px solid var(--border-light)' };
   if (isRefusal(entry)) {
@@ -287,12 +249,9 @@ const EntryRow = ({ entry, first, navy }) => {
   // to print, so it prints nothing (defensive; the server always labels).
   const main = entry.label || ((typeof entry.value === 'string' || typeof entry.value === 'number') ? String(entry.value) : null);
   if (!main) return null;
-  const chip = provenance(entry);
   return (
     <div style={border}>
       <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: navy, margin: 0, lineHeight: 1.45 }}>{main}</p>
-      {entry.note && <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '3px 0 0', lineHeight: 1.5 }}>{entry.note}</p>}
-      {chip && <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>{chip}</p>}
     </div>
   );
 };
@@ -366,7 +325,7 @@ const sessionKey = () => {
 //
 // The window is sized for the trip to another tab and back, which takes
 // seconds. It is not sized for freshness: these facts move on the scale of a
-// day and every one of them prints its own date underneath. What it must not
+// day. What it must not
 // outlive is an edit the owner makes while they are away, because most cards
 // here refuse by asking for a value in venue settings, and an owner who goes
 // and enters it has to come back to an answer rather than to the refusal they
@@ -436,9 +395,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   const [payload, setPayload] = useState(held);
   const [lockedReason, setLockedReason] = useState(null);
   const [selectedDate, setSelectedDate] = useState(null);
-  const [noteDismissed, setNoteDismissed] = useState(() => {
-    try { return window.localStorage.getItem(NOTE_SEEN_KEY) === '1'; } catch { return true; }
-  });
   const alive = useRef(true);
   // Re-arm on mount, not just disarm on unmount. A ref initialised to true
   // is only true for the first mount: React 18 StrictMode mounts, unmounts and
@@ -532,16 +488,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   const windows = useMemo(() => parseOperatingWindows(operatingHours), [operatingHours]);
 
   const activeDate = selectedDate || (weekDays.some((d) => d.date === todayStr) ? todayStr : weekDays[0]?.date) || null;
-
-  const anyRefusal = useMemo(
-    () => cards.some((c) => c.status === 'refused' || (Array.isArray(c.facts) && c.facts.some(isRefusal))),
-    [cards]
-  );
-
-  const dismissNote = () => {
-    setNoteDismissed(true);
-    try { window.localStorage.setItem(NOTE_SEEN_KEY, '1'); } catch { /* storage blocked */ }
-  };
 
   // The door to Settings is also notice that these facts are about to change.
   // The refusal that grew this button asked the owner for a value and the tab
@@ -638,10 +584,9 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   const openNow = windows.length ? isOpenAt(windows, clock) : null;
   const upNext = openNow === false ? nextOpening(windows, clock) : null;
   const heroDate = upNext ? upNext.date : todayStr;
-  const heroTitle = upNext ? 'When you open next' : daypartTitle(clock.getHours());
-  const heroSub = upNext
-    ? `Closed right now, by your listed hours. Next up: ${WEEKDAY_LONG[upNext.dow]}.`
-    : null;
+  // The day it leads with is in the title, since every line under it is that
+  // day's.
+  const heroTitle = upNext ? `When you open next: ${WEEKDAY_LONG[upNext.dow]}` : daypartTitle(clock.getHours());
 
   const heroDay = weekDays.find((d) => d.date === heroDate) || null;
   const heroEvent = aroundByDate.events[heroDate] || null;
@@ -651,10 +596,9 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   // The lead card and the scrubber default to the same day, so on first paint
   // they printed the same forecast, the same listing and the same weather line
   // twice, one card apart. The lead card is the one that leads, so when the
-  // selected day IS the day it already printed, the scrubber says where those
-  // lines are instead of setting them out again. Its own content (the closed
-  // note, the hourly bars) still renders, and tapping any other day fills the
-  // panel normally.
+  // selected day IS the day it already printed, the scrubber leaves those
+  // lines to it. Its own content (the closed line, the hourly bars) still
+  // renders, and tapping any other day fills the panel normally.
   const heroPrintedDayRows = !!(heroDay || heroEvent || heroWeather);
 
   const liveRowEl = (first) => (
@@ -662,7 +606,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
       <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: navy, margin: 0, lineHeight: 1.45 }}>
         Users currently see {Number(liveReading?.percent)}% full, set by you.
       </p>
-      <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>your reading, showing now.</p>
     </div>
   );
 
@@ -703,7 +646,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   let hourly = activeDate === todayStr && Array.isArray(intel?.todayHourly) && intel.todayHourly.length > 0
     ? intel.todayHourly
     : null;
-  let hourlyWindowed = false;
   if (hourly && windows.length) {
     const todayWins = windows.filter((w) => w.days.has(clock.getDay()));
     if (todayWins.length) {
@@ -716,7 +658,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
         const h = hourFromLabel(e.hour);
         return h == null ? true : inWindow(h);
       });
-      if (cut.length >= 4 && cut.length < hourly.length) { hourly = cut; hourlyWindowed = true; }
+      if (cut.length >= 4 && cut.length < hourly.length) hourly = cut;
     }
   }
 
@@ -761,35 +703,15 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
 
   return (
     <>
-      {/* Section header: the surface's name and its one honest sentence. */}
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', margin: '4px 2px 8px' }}>
-        <span style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: navy }}>{FEATURE_NAME}</span>
-        <span style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)' }}>every line names its source</span>
-      </div>
-
-      {/* First run: one line on why some cards decline, shown once. */}
-      {anyRefusal && !noteDismissed && (
-        <div style={{ ...CARD_STYLE, display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <p style={{ flex: 1, fontSize: 'var(--t-micro)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
-            Some cards here say what's missing instead of guessing. Each one names what would fill it in.
-          </p>
-          <button
-            className="hit44"
-            onClick={dismissNote}
-            style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontWeight: '600', fontSize: 'var(--t-micro)', cursor: 'pointer', flexShrink: 0 }}
-          >
-            Got it
-          </button>
-        </div>
-      )}
+      {/* Section header: the surface's name. */}
+      <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: navy, margin: '4px 2px 8px' }}>{FEATURE_NAME}</p>
 
       {/* THE LEAD: the venue's own daypart in progress, or its next opening.
           Every line is a fact another card already carries, joined by date,
           never restated. */}
       {showHero && (
         <div style={CARD_STYLE}>
-          <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: navy, margin: heroSub ? '0 0 2px' : '0 0 4px' }}>{heroTitle}</h3>
-          {heroSub && <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '0 0 4px' }}>{heroSub}</p>}
+          <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: navy, margin: '0 0 4px' }}>{heroTitle}</h3>
           {hasLive && liveRowEl(true)}
           {heroDay && <EntryRow entry={heroDay.entry} first={!hasLive} navy={navy} />}
           {heroEvent && <EntryRow entry={heroEvent} first={!hasLive && !heroDay} navy={navy} />}
@@ -834,14 +756,18 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
                 );
               })}
             </div>
-            {heroCoversActiveDay
-              ? <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '4px 0 0' }}>Shown in the card above.</p>
-              : activeDay && <EntryRow entry={activeDay.entry} first navy={navy} />}
+            {!heroCoversActiveDay && activeDay && <EntryRow entry={activeDay.entry} first navy={navy} />}
             {activeDayClosed && (
               <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>Your listed hours say you're closed this day.</p>
             )}
             {hourly && (
               <div style={{ padding: '8px 0', borderTop: '1px solid var(--border-light)' }}>
+                {/* The strip's title carries its one qualifier, read off the
+                    bars drawn (hourlyTypicalWords): projected, or what is
+                    typical for the venue's category. */}
+                <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-secondary)', margin: '0 0 6px' }}>
+                  {`Today hour by hour (${hourlyTypicalWords(hourly, intel?.model) || 'projected'})`}
+                </p>
                 {/* The bar lives in a fixed well and the hour label sits under
                     it in flow. This row used to declare 40px around columns
                     that measure 56px at 375px, so every labelled column hung
@@ -862,20 +788,6 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
                     </div>
                   ))}
                 </div>
-                <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '6px 0 0' }}>
-                  {/* Read off the bars drawn FIRST, before the current score:
-                      each hour carries its own source, an evening hour the
-                      nowcast had no reading for must not be credited to one,
-                      and with the venue's pattern served the current hour can
-                      be a rule-engine hour (no model version) while every
-                      later bar is the pattern's. */}
-                  {hourlySourcePhrase(hourly)
-                    ? `Today hour by hour, our estimate from ${hourlySourcePhrase(hourly)}.`
-                    : intel?.model
-                      ? `Today hour by hour, our estimate. Flock crowd model v${intel.model}.`
-                      : 'Today hour by hour. Flock rule engine: typical for a venue like yours, not measured here yet.'}
-                  {hourlyWindowed ? ' Shown across your listed hours.' : ''}
-                </p>
               </div>
             )}
             {!heroCoversActiveDay && activeEvent && <EntryRow entry={activeEvent} navy={navy} />}

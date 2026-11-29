@@ -148,20 +148,19 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-describe('Roost: served facts render verbatim with their provenance', () => {
-  test('labels, sources, and dates come through untouched', async () => {
+// The source and date line and the note under each fact went with the
+// dashboard's fine print (2026-11-28). The server's label is printed verbatim
+// and carries its own qualifier ("This is an estimate", "you told us").
+describe('Roost: served facts render verbatim, with nothing printed under them', () => {
+  test('labels come through untouched, and no source, date or note line follows them', async () => {
     mount();
     expect(await screen.findByText('Roost')).toBeInTheDocument();
     expect(screen.getByText('You told us the kitchen takes last orders at 21:00.')).toBeInTheDocument();
-    // Owner-asserted facts say so in plain words, with the owner's own
-    // non-date asOf phrase kept verbatim.
-    expect(screen.getByText('you told us, owner-set 2026-08-18.')).toBeInTheDocument();
-    // The frozen corpus keeps its parenthetical; Date.parse never sees it.
-    expect(screen.getByText("Google's pattern, 2026-05-18 (corpus frozen, collected spring 2026).")).toBeInTheDocument();
-    // Model facts carry the estimate chip with a real formatted date.
-    expect(screen.getAllByText(/our estimate, as of Aug 19\./).length).toBeGreaterThan(0);
-    // Event facts keep their hedging note.
-    expect(screen.getAllByText(/Whether an event night feeds your room or drains it/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('you told us, owner-set 2026-08-18.')).toBeNull();
+    expect(screen.queryByText(/corpus frozen/)).toBeNull();
+    expect(screen.queryByText(/our estimate, as of/)).toBeNull();
+    expect(screen.queryByText(/Whether an event night feeds your room or drains it/)).toBeNull();
+    expect(screen.queryByText(/every line names its source/)).toBeNull();
   });
 
   test('refusals show the reason and the path, with no upsell and no button', async () => {
@@ -170,8 +169,8 @@ describe('Roost: served facts render verbatim with their provenance', () => {
     expect(screen.getByText(/Add it in venue settings/)).toBeInTheDocument();
     expect(screen.getByText(/Flock has not served predictions/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/upgrade/i);
-    // The only buttons on a served screen are the day chips and the
-    // first-run dismissal. None of them sells anything.
+    // The only buttons on a served screen are the day chips. None of them
+    // sells anything.
     for (const b of document.querySelectorAll('button')) {
       expect(b.textContent).not.toMatch(/upgrade|plan|pro|premium/i);
     }
@@ -227,9 +226,9 @@ describe('Roost: the week scrubber', () => {
 //
 // SAID ONCE (2026-11-04). Each day said it three times: its label, a note
 // under it, and the sources line. The note is gone (backend
-// advisorFacts.projectionFacts); the label says it where the owner reads first
-// and the sources line attributes it. A small-hours peak keeps the note that
-// names its night, which says something else.
+// advisorFacts.projectionFacts), and since 2026-11-28 the sources line and
+// every note under a fact are too: the label says it, once, where the owner
+// reads first.
 // ---------------------------------------------------------------------------
 describe('Roost: a no-history venue\'s Week ahead is the dashboard\'s, said whose it is', () => {
   const OLD_NOTE = /This is Flock's forecast for places like this one|not this venue's own forecast/;
@@ -257,7 +256,7 @@ describe('Roost: a no-history venue\'s Week ahead is the dashboard\'s, said whos
   // How many times the Week ahead card says whose forecast it is.
   const saidOnCard = () => (screen.getByText('Week ahead').parentElement.textContent.match(/forecast for places like yours/g) || []).length;
 
-  test('the scrubber opens on the card\'s first day, and each day says whose forecast it is once, with its source line', async () => {
+  test('the scrubber opens on the card\'s first day, and each day says whose forecast it is once, in its label', async () => {
     mount({ fetchCards: kindPayload });
     await screen.findByText('Week ahead');
     const group = screen.getByRole('group', { name: 'Pick a day' });
@@ -268,19 +267,19 @@ describe('Roost: a no-history venue\'s Week ahead is the dashboard\'s, said whos
     expect(pressed.length).toBe(1);
     expect(pressed[0].textContent).toContain('20');
     expect(screen.getByText(KIND_WEEK[0].label)).toBeInTheDocument();
-    expect(screen.getByText("Flock's forecast for places like yours, as of Aug 19.")).toBeInTheDocument();
-    // The label and the sources line, and nothing a third time.
-    expect(saidOnCard()).toBe(2);
+    // The label, and nothing a second time.
+    expect(saidOnCard()).toBe(1);
     // Any other day reads the same way, every number still on it.
     fireEvent.click(chips.find((c) => c.textContent.includes('23')));
     expect(screen.getByText(KIND_WEEK[3].label)).toBeInTheDocument();
     expect(screen.getByText(KIND_WEEK[3].label).textContent).toMatch(/around 8 PM, at 45 on our 0 to 100 index/);
-    expect(screen.getByText("Flock's forecast for places like yours, as of Aug 19.")).toBeInTheDocument();
-    expect(saidOnCard()).toBe(2);
-    // A small-hours peak keeps the note that names its night, and no more.
+    expect(saidOnCard()).toBe(1);
+    // A small-hours peak's label names its night ("night projects busiest
+    // around 1 AM"); the note under it went with the rest.
     fireEvent.click(chips.find((c) => c.textContent.includes('21')));
-    expect(screen.getByText(NIGHT_NOTE)).toBeInTheDocument();
-    expect(saidOnCard()).toBe(2);
+    expect(screen.getByText(KIND_WEEK[1].label).textContent).toMatch(/ night projects busiest around 1 AM/);
+    expect(screen.queryByText(NIGHT_NOTE)).toBeNull();
+    expect(saidOnCard()).toBe(1);
     // The note that said it a third time is nowhere, the key never reaches
     // the screen, and nothing calls it the venue's own.
     expect(document.body.textContent).not.toMatch(OLD_NOTE);
@@ -305,10 +304,11 @@ describe('Roost: nothing prints twice on one screen', () => {
     await screen.findByText('Week ahead');
     // Today is the lead card's day AND the scrubber's default day.
     expect(screen.getAllByText(/a listed event about 0.4 km away/).length).toBe(1);
-    // The forecast sentence for that same day is printed once too.
+    // The forecast sentence for that same day is printed once too: the
+    // scrubber leaves those lines to the lead card, and says nothing in their
+    // place.
     expect(screen.getAllByText(peakFact(19, 21, 64).label).length).toBe(1);
-    // The scrubber says where those lines are rather than setting them out again.
-    expect(screen.getByText('Shown in the card above.')).toBeInTheDocument();
+    expect(screen.queryByText('Shown in the card above.')).toBeNull();
   });
 
   test('the scrubber fills normally on any day the lead card does not hold', async () => {
@@ -407,8 +407,10 @@ describe('Roost: the daypart-aware lead card', () => {
   test('a venue closed by its own listed hours leads with its next opening', async () => {
     // A lunch spot at 9 PM: closed now, next open tomorrow morning.
     mount({ now: NOW, operatingHours: [{ days: 'Mon-Fri', open: '7am', close: '2 PM' }] });
-    expect(await screen.findByRole('heading', { name: 'When you open next' })).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`Next up: ${wd(20)}\\.`))).toBeInTheDocument();
+    // The day it leads with is in the title (the line under it went with the
+    // fine print, 2026-11-28).
+    expect(await screen.findByRole('heading', { name: `When you open next: ${wd(20)}` })).toBeInTheDocument();
+    expect(screen.queryByText(/Closed right now/)).toBeNull();
     // And it leads with that day's outlook, not tonight's.
     expect(screen.getAllByText(peakFact(20, 22, 41).label).length).toBeGreaterThan(0);
   });
@@ -416,6 +418,7 @@ describe('Roost: the daypart-aware lead card', () => {
   test('unparseable hours make no open or closed claims', async () => {
     mount({ now: NOW, operatingHours: [{ days: 'ask us', open: 'varies', close: 'late' }] });
     expect(await screen.findByRole('heading', { name: 'Tonight' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /When you open next/ })).toBeNull();
     expect(screen.queryByText(/Closed right now/)).toBeNull();
   });
 });
@@ -431,22 +434,20 @@ describe('Roost: the slider reflects instantly', () => {
     }));
     const rows = await screen.findAllByText('Users currently see 62% full, set by you.');
     expect(rows.length).toBeGreaterThan(0);
-    expect(screen.getAllByText('your reading, showing now.').length).toBe(rows.length);
+    // The row says whose number it is itself; the chip under it went with
+    // the fine print (2026-11-28).
+    expect(screen.queryByText('your reading, showing now.')).toBeNull();
   });
 });
 
-describe('Roost: the first-run note', () => {
-  test('explains refusals once, then stays dismissed', async () => {
-    const view = mount();
-    expect(await screen.findByText(/instead of guessing/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Got it'));
-    expect(screen.queryByText(/instead of guessing/)).toBeNull();
-    expect(window.localStorage.getItem('flock_advisor_refusal_note_seen')).toBe('1');
-
-    view.unmount();
+// The first-run note on why some cards decline, and its Got it, went with the
+// fine print (2026-11-28): each refusal says what is missing in its own words.
+describe('Roost: no first-run note', () => {
+  test('a payload with refusals draws no explainer and no dismissal', async () => {
     mount();
-    await screen.findByText('Roost');
+    expect(await screen.findByText('You have not told us your capacity.')).toBeInTheDocument();
     expect(screen.queryByText(/instead of guessing/)).toBeNull();
+    expect(screen.queryByText('Got it')).toBeNull();
   });
 });
 
@@ -594,7 +595,10 @@ describe('Roost: the verdict card leads', () => {
   });
 });
 
-describe('the hourly caption comes from the bars drawn, before the current score', () => {
+// The caption under the strip went with the fine print (2026-11-28). Its one
+// qualifier, whether the bars are this venue's or what is typical for its
+// category, is in the strip's title, still read off the bars drawn first.
+describe('the hourly title comes from the bars drawn, before the current score', () => {
   // With the venue's pattern served (CROWD_SERVE_MODE=curve_offset) the
   // current hour can lack a baseline, so the rule engine answers it and
   // /intelligence carries no model version, while every later bar is the
@@ -606,22 +610,29 @@ describe('the hourly caption comes from the bars drawn, before the current score
     bar('11 PM', { predictionMethod: 'ml', numberSource: 'venue_pattern', liveReadings: false }),
   ];
 
-  test('pattern bars under a rule-engine current hour are captioned as the pattern', async () => {
+  test('pattern bars under a rule-engine current hour say only that hour is typical, not every bar', async () => {
     mount({ intel: { model: null, todayHourly: patternDay } });
-    const caption = await screen.findByText(/^Today hour by hour, our estimate from /);
-    expect(caption.textContent).toBe(
-      "Today hour by hour, our estimate from this venue's usual pattern, with this venue's readings from the last four weeks in some hours, and in hours not measured here yet, what is typical for a venue like yours."
-    );
-    expect(document.body.textContent).not.toMatch(/Flock rule engine/);
+    expect(await screen.findByText('Today hour by hour (some hours typical for your category)')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Flock rule engine|our estimate from/);
   });
 
-  test('with no source on any bar the old captions stand (both switches off)', async () => {
+  test('every bar the category\'s is titled so', async () => {
+    const typical = [
+      bar('9 PM', { predictionMethod: 'ml', numberSource: 'category_typical', liveReadings: false }),
+      bar('10 PM', { predictionMethod: 'ml', numberSource: 'category_typical', liveReadings: false }),
+    ];
+    mount({ intel: { model: '2.6.0-starling', todayHourly: typical } });
+    expect(await screen.findByText('Today hour by hour (typical for your category)')).toBeInTheDocument();
+  });
+
+  test('with no source on any bar the model version decides (both switches off)', async () => {
     const plain = [bar('9 PM', { predictionMethod: 'ml' }), bar('10 PM', { predictionMethod: 'ml' })];
     const first = mount({ intel: { model: '2.6.0-starling', todayHourly: plain } });
-    expect(await screen.findByText(/Today hour by hour, our estimate\. Flock crowd model v2\.6\.0-starling\./)).toBeInTheDocument();
+    expect(await screen.findByText('Today hour by hour (projected)')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/2\.6\.0-starling/);
     first.unmount();
     const rules = [bar('9 PM', { predictionMethod: 'rule_engine_no_baseline' }), bar('10 PM', { predictionMethod: 'rule_engine_no_baseline' })];
     mount({ intel: { model: null, todayHourly: rules } });
-    expect(await screen.findByText(/Today hour by hour\. Flock rule engine: typical for a venue like yours, not measured here yet\./)).toBeInTheDocument();
+    expect(await screen.findByText('Today hour by hour (typical for your category)')).toBeInTheDocument();
   });
 });

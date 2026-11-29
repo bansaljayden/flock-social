@@ -25,11 +25,11 @@ const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8').replace(/\
 const DASH = read('frontend', 'src', 'screens', 'VenueDashboard.js');
 const ROUTE = read('backend', 'routes', 'venueDashboard.js');
 
-/** The strip card, from its heading to the note under it. */
+/** The strip card, from its opening line to the card after it. */
 function stripCard() {
   const start = DASH.indexOf('{venueStrip?.available && (');
   expect(start).toBeGreaterThan(-1);
-  const end = DASH.indexOf('points are too close to rank', start);
+  const end = DASH.indexOf('{/* Embeddable crowd badge', start);
   expect(end).toBeGreaterThan(start);
   return DASH.slice(start, end);
 }
@@ -39,8 +39,10 @@ describe('the card reads the window the server ranked on', () => {
     expect(DASH).toMatch(/const stripAllDay = venueStrip\?\.peakWindow === 'day';/);
   });
 
-  test('the heading says today for a whole-day strip and tonight otherwise', () => {
-    expect(stripCard()).toMatch(/\{stripAllDay \? 'Your Strip Today' : 'Your Strip Tonight'\}<\/h3>/);
+  // The note under the card went with the fine print (2026-11-28); its
+  // "projected" moved into the heading, which follows the window too.
+  test('the heading says today for a whole-day strip and tonight otherwise, and that the peaks are projected', () => {
+    expect(stripCard()).toMatch(/\{stripAllDay \? 'Your Strip Today \(projected peak\)' : 'Your Strip Tonight \(projected evening peak\)'\}<\/h3>/);
   });
 
   test('the ranking sentence under a row says the same', () => {
@@ -48,11 +50,10 @@ describe('the card reads the window the server ranked on', () => {
     expect(stripCard()).not.toMatch(/than you tonight\n/);
   });
 
-  test('and so does the note under the card, whoever made the peaks', () => {
+  test('no other words on the card name the evening whatever the window', () => {
     const card = stripCard();
-    const lines = card.match(/`Projected \$\{stripAllDay \? 'peaks today' : 'evening peaks'\} within 1\.5 km, from /g) || [];
-    expect(lines).toHaveLength(2);
     expect(card).not.toMatch(/Projected evening peaks within/);
+    expect(card.match(/evening/g) || []).toHaveLength(1);
   });
 });
 
