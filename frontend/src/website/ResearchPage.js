@@ -157,10 +157,11 @@ export default function ResearchPage() {
                 off the same day, his call ("I don't like those 3 blocks"); the
                 figures live in the lead and the charts below. */}
             <p className="lp-lead rs-hero-lead">
-              With live readings coming in, Flock named the right crowd level
-              54.9% of the time, against 30.2% for the popular-times chart, on
-              119,939 real readings. With a reading from the hour before, it was
-              within 10 points 80.5% of the time. Our second question: can a
+              <strong>With live readings coming in, Flock named the right crowd
+              level almost twice as often as the popular-times chart:</strong>{' '}
+              54.9% of the time against 30.2%, on 119,939 real readings.{' '}
+              <strong>With a reading from the hour before, it was within 10
+              points 80.5% of the time.</strong> Our second question: can a
               computer the size of a credit card count the people in a room from
               their heat alone?
             </p>
