@@ -50,11 +50,13 @@ const db = {
   claims: new Set(),
   cities: [{ city: 'lehigh' }],
   down: false,
+  eventWriteFailures: 0,
   reset() {
     this.log = [];
     this.claims.clear();
     this.cities = [{ city: 'lehigh' }];
     this.down = false;
+    this.eventWriteFailures = 0;
   },
   rows(re) {
     return this.log.filter((q) => re.test(q.sql));
@@ -65,6 +67,10 @@ pool.query = (sql, params) => {
   const flat = String(sql).replace(/\s+/g, ' ').trim();
   if (db.down) return Promise.reject(new Error('connection terminated'));
   db.log.push({ sql: flat, params: params || [] });
+  if (/INSERT INTO ml_events/.test(flat) && db.eventWriteFailures > 0) {
+    db.eventWriteFailures--;
+    return Promise.reject(new Error('connection terminated during event write'));
+  }
   if (/FROM venue_profiles vp/.test(flat)) {
     return Promise.resolve({ rows: db.cities, rowCount: db.cities.length });
   }
@@ -88,11 +94,15 @@ pool.query = (sql, params) => {
 const upstream = {
   owmCalls: 0,
   tmCalls: 0,
+  tmUrls: [],
+  tmEvents: null,
   owmFail: false,
   tmFail: false,
   reset() {
     this.owmCalls = 0;
     this.tmCalls = 0;
+    this.tmUrls = [];
+    this.tmEvents = null;
     this.owmFail = false;
     this.tmFail = false;
   },
@@ -125,11 +135,12 @@ global.fetch = async (url) => {
   }
   if (u.includes('ticketmaster.com')) {
     upstream.tmCalls++;
+    upstream.tmUrls.push(new URL(u));
     if (upstream.tmFail) throw new Error('socket hang up');
     return {
       ok: true,
       status: 200,
-      json: async () => ({ _embedded: { events: [tmEvent] }, page: { totalPages: 1 } }),
+      json: async () => ({ _embedded: { events: upstream.tmEvents || [tmEvent] }, page: { totalPages: 1 } }),
     };
   }
   throw new Error(`unexpected fetch: ${u}`);
@@ -245,6 +256,49 @@ test('a Ticketmaster failure releases the claim, spares the weather half, and th
   await runNightContextSweep(new Date(FRIDAY_EVENING.getTime() + 30 * 60 * 1000));
   assert.strictEqual(db.rows(/INSERT INTO ml_events/).length, 1);
   assert.strictEqual(db.rows(/UPDATE night_context_runs SET ok = true/).length, 1);
+});
+
+test('an event write failure leaves the day retryable and does not suppress weather', async () => {
+  freshStart();
+  db.eventWriteFailures = 1;
+  upstream.tmEvents = [tmEvent, { ...tmEvent, id: 'tmEvt2' }];
+
+  await assert.doesNotReject(runNightContextSweep(FRIDAY_EVENING));
+  assert.strictEqual(db.rows(/UPDATE night_context_runs SET ok = true/).length, 0,
+    'a fetched event is not a completed snapshot until it is stored');
+  assert.strictEqual(db.claims.size, 0, 'the next sweep must be able to reclaim the failed day');
+  assert.strictEqual(db.rows(/INSERT INTO ml_events/)[1].params[0], 'tmEvt2',
+    'one failed event must not prevent the remaining events from being stored');
+  assert.strictEqual(db.rows(/INSERT INTO night_context \(/).length, 1);
+
+  await runNightContextSweep(new Date(FRIDAY_EVENING.getTime() + 30 * 60 * 1000));
+  assert.strictEqual(upstream.tmCalls, 2, 'retry the event snapshot after storage recovers');
+  assert.strictEqual(db.rows(/INSERT INTO ml_events/).length, 4);
+  assert.strictEqual(db.rows(/UPDATE night_context_runs SET ok = true/).length, 1);
+  assert.strictEqual(db.claims.size, 1);
+
+  await runNightContextSweep(new Date(FRIDAY_EVENING.getTime() + 60 * 60 * 1000));
+  assert.strictEqual(upstream.tmCalls, 2, 'a successful retry restores once-per-day fetching');
+});
+
+test('event fetches use eight local calendar days across clock changes', async () => {
+  const cases = [
+    ['lehigh', '2027-03-14T20:00:00Z', '2027-03-14T05:00:00Z', '2027-03-22T04:00:00Z'],
+    ['lehigh', '2026-11-01T21:00:00Z', '2026-11-01T04:00:00Z', '2026-11-09T05:00:00Z'],
+    ['lehigh', '2027-03-10T17:00:00Z', '2027-03-10T05:00:00Z', '2027-03-18T04:00:00Z'],
+    ['lehigh', '2026-10-29T16:00:00Z', '2026-10-29T04:00:00Z', '2026-11-06T05:00:00Z'],
+    ['sydney', '2026-10-04T10:00:00Z', '2026-10-03T14:00:00Z', '2026-10-11T13:00:00Z'],
+    ['delhi', '2026-12-28T12:00:00Z', '2026-12-27T18:30:00Z', '2027-01-04T18:30:00Z'],
+  ];
+  for (const [city, now, expectedStart, expectedEnd] of cases) {
+    freshStart();
+    db.cities = [{ city }];
+    await runNightContextSweep(new Date(now));
+    assert.strictEqual(upstream.tmUrls.length, 1, `${city} at ${now}`);
+    const params = upstream.tmUrls[0].searchParams;
+    assert.strictEqual(params.get('startDateTime'), expectedStart, `${city} midnight at ${now}`);
+    assert.strictEqual(params.get('endDateTime'), expectedEnd, `${city} eighth midnight at ${now}`);
+  }
 });
 
 // ---------------------------------------------------------------------------

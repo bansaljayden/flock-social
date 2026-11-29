@@ -35,8 +35,8 @@
 //   * the once-per-day event fetch is claimed in night_context_runs with
 //     INSERT ... ON CONFLICT DO NOTHING before any paid call (the
 //     crowd_alert_sends idiom, migration 007), so a second instance or a
-//     mid-evening deploy cannot double-spend. On a failed fetch the claim is
-//     deleted so the next tick retries; a crash between claim and completion
+//     mid-evening deploy cannot double-spend. A failed fetch or write releases
+//     the claim so the next tick retries; a crash between claim and completion
 //     loses at most one day's fetch for one city, which the 8-day window has
 //     already covered from the day before.
 //
@@ -59,6 +59,7 @@
 const pool = require('../config/database');
 const { getWeather } = require('./weatherService');
 const { CITIES } = require('../scripts/ml/config');
+const { instantForWallClock } = require('../utils/venueZone');
 
 const NIGHT_CONTEXT_INTERVAL_MS = 30 * 60 * 1000;
 // The snapshot window is the full service day — Roost serves any venue type,
@@ -121,27 +122,6 @@ function cityWallClock(timeZone, at) {
     const hour = parseInt(f.hour, 10);
     if (!f.year || !f.month || !f.day || Number.isNaN(hour)) return null;
     return { night: `${f.year}-${f.month}-${f.day}`, hour: hour === 24 ? 0 : hour };
-  } catch {
-    return null;
-  }
-}
-
-// Minutes to ADD to UTC to reach local time — the offsetMinutesForZone shape
-// from services/crowdAlerts.js, used here to find local midnight in UTC so the
-// event window starts at the top of the city's day, not the server's.
-function offsetMinutesForZone(timeZone, at) {
-  try {
-    const dtf = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-    });
-    const f = {};
-    for (const p of dtf.formatToParts(at)) f[p.type] = p.value;
-    const asUTC = Date.UTC(+f.year, +f.month - 1, +f.day, +f.hour, +f.minute, +f.second);
-    if (Number.isNaN(asUTC)) return null;
-    return Math.round((asUTC - at.getTime()) / 60000);
   } catch {
     return null;
   }
@@ -314,6 +294,7 @@ async function fetchEventPage(lat, lon, startDt, endDt, page) {
 
 async function upsertEvents(events, cityKey) {
   let written = 0;
+  let writeError;
   for (const e of events) {
     const venueLat = parseFloat(e._embedded?.venues?.[0]?.location?.latitude) || null;
     const venueLng = parseFloat(e._embedded?.venues?.[0]?.location?.longitude) || null;
@@ -361,12 +342,16 @@ async function upsertEvents(events, cityKey) {
       written++;
     } catch (err) {
       console.error(`[NightContext] ml_events upsert failed for ${e.id}:`, err.message);
+      writeError ||= err;
     }
   }
+  // Keep the successful upserts, but release the day's claim if any write
+  // failed. Otherwise a transient database error suppresses retries all day.
+  if (writeError) throw writeError;
   return written;
 }
 
-async function snapshotEvents(cityKey, clock, at) {
+async function snapshotEvents(cityKey, clock) {
   // Key check BEFORE the claim: claiming a run we cannot make would mark the
   // night done and silence tomorrow's retry.
   if (!process.env.TICKETMASTER_API_KEY) {
@@ -387,11 +372,15 @@ async function snapshotEvents(cityKey, clock, at) {
 
   try {
     const { lat, lon, tz } = CITIES[cityKey];
-    // Window opens at the CITY's midnight so events earlier tonight are
-    // included even when the sweep first fires late in the local day.
-    const offsetMin = offsetMinutesForZone(tz, at) ?? 0;
-    const windowStart = new Date(Date.parse(`${clock.night}T00:00:00Z`) - offsetMin * 60000);
-    const windowEnd = new Date(windowStart.getTime() + EVENTS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    // Resolve each midnight on its own clock: today's offset need not be
+    // midnight's, and eight local days can span 191 or 193 elapsed hours.
+    // Choose the first showing if a zone repeats midnight.
+    const [year, month, day] = clock.night.split('-').map(Number);
+    const startMs = instantForWallClock({ year, month, day, hour: 0 }, tz, -Infinity);
+    const endMs = instantForWallClock({ year, month, day: day + EVENTS_WINDOW_DAYS, hour: 0 }, tz, -Infinity);
+    if (startMs == null || endMs == null) throw new Error(`no event window for ${cityKey}`);
+    const windowStart = new Date(startMs);
+    const windowEnd = new Date(endMs);
 
     let written = 0;
     let page = 0;
@@ -450,7 +439,7 @@ async function runNightContextSweep(now) {
         continue;
       }
       try {
-        await snapshotEvents(cityKey, clock, at);
+        await snapshotEvents(cityKey, clock);
       } catch (err) {
         console.error(`[NightContext] events sweep error for ${cityKey}:`, err.message);
       }
@@ -502,7 +491,6 @@ module.exports.__test = {
   forceTmLedger(dayKey, count) { ncTmDayKey = dayKey; ncTmDayCount = count; },
   tmSpent: () => ncTmDayCount,
   cityWallClock,
-  offsetMinutesForZone,
   SNAPSHOT_START_HOUR,
   SNAPSHOT_END_HOUR,
   NC_TM_DAILY,
