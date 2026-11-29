@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import PhoneDevice from './PhoneDevice';
 
 /* The hero's reel: real screens of the web app (and the Flux sensor's own
@@ -125,8 +125,76 @@ const untilt = (e) => {
 };
 const turn = (e) => e.currentTarget.classList.toggle('is-turned');
 
+/* THE ARROWS (2026-11-29, his ask: "add an arrow button so I can flip through
+   all the screens"). A tap stops the drift where it is and slides the strip
+   one screen, to the next card's left edge (or the previous one's); the strip
+   is drawn twice, so stepping past either end moves to the same place in the
+   other copy first, unseen, and the loop has no end either way. Play picks the
+   drift up from wherever the arrows left it. With "reduce motion" on the strip
+   already scrolls by hand, so the arrows scroll it one screen, no slide. */
+const SLIDE = 'transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1)';
+
+function currentX(track) {
+  const t = getComputedStyle(track).transform;
+  if (!t || t === 'none') return 0;
+  const m = /matrix(?:3d)?\(([^)]+)\)/.exec(t);
+  if (!m) return 0;
+  const v = m[1].split(',').map(Number);
+  return v.length === 16 ? v[12] : v[4];
+}
+
 export default function HeroReel({ shots }) {
   const [paused, setPaused] = useState(false);
+  const reelRef = useRef(null);
+  const trackRef = useRef(null);
+  const offset = useRef(null);
+
+  const step = (dir) => {
+    const reel = reelRef.current;
+    const track = trackRef.current;
+    if (!reel || !track) return;
+    const items = [...track.children];
+    if (!items.length) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const w = items[0].getBoundingClientRect().width;
+      reel.scrollBy({ left: dir * w, behavior: 'auto' });
+      return;
+    }
+    const half = track.scrollWidth / 2;
+    let x = offset.current === null ? currentX(track) : offset.current;
+    // Stay inside one copy's width, so there is always a card on either side.
+    if (dir > 0 && -x >= half - 1) x += half;
+    if (dir < 0 && -x <= 1) x -= half;
+    const edges = items.map((li) => li.offsetLeft);
+    const at = -x;
+    const target = dir > 0 ? edges.find((e) => e > at + 2) : [...edges].reverse().find((e) => e < at - 2);
+    if (target === undefined) return;
+    track.style.animation = 'none';
+    track.style.transition = 'none';
+    track.style.transform = `translateX(${x}px)`;
+    void track.offsetWidth; // apply the jump before the slide starts
+    track.style.transition = SLIDE;
+    track.style.transform = `translateX(${-target}px)`;
+    offset.current = -target;
+    setPaused(true);
+  };
+
+  const togglePlay = () => {
+    const track = trackRef.current;
+    if (paused && track && offset.current !== null) {
+      // Pick the drift up where the arrows left the strip.
+      const half = track.scrollWidth / 2;
+      const seconds = parseFloat(getComputedStyle(track).animationDuration) || 52;
+      const from = ((-offset.current % half) + half) % half;
+      track.style.transition = '';
+      track.style.transform = '';
+      track.style.animation = '';
+      track.style.animationDelay = `-${((from / half) * seconds).toFixed(2)}s`;
+      offset.current = null;
+    }
+    setPaused((p) => !p);
+  };
+
   const strip = (copy) => shots.map((shot, i) => (
     <li
       key={`${copy ? 'b' : 'a'}-${shot.name}`}
@@ -142,16 +210,26 @@ export default function HeroReel({ shots }) {
     </li>
   ));
   return (
-    <div className={`lp-reel${paused ? ' is-paused' : ''}`}>
-      <ul className="lp-reel-track" aria-label="Screens from the app">
+    <div className={`lp-reel${paused ? ' is-paused' : ''}`} ref={reelRef}>
+      <ul className="lp-reel-track" aria-label="Screens from the app" ref={trackRef}>
         {strip(false)}
         {strip(true)}
       </ul>
+      <button type="button" className="lp-reel-arrow is-prev" aria-label="Previous screen" onClick={() => step(-1)}>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <button type="button" className="lp-reel-arrow is-next" aria-label="Next screen" onClick={() => step(1)}>
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
       <button
         type="button"
         className="lp-reel-pause"
         aria-pressed={paused}
-        onClick={() => setPaused((p) => !p)}
+        onClick={togglePlay}
       >
         {paused ? 'Play' : 'Pause'}
       </button>
