@@ -11,9 +11,16 @@
 // api/marketing-page.js already gives the AI crawlers, and og:url names the
 // page's canonical address whatever URL was pasted.
 //
+// Since 2026-11-29 the card also carries the page's own picture
+// (public/cards/<page>.png, made with its ?v= hash in shareCards.json by
+// scripts/make-page-cards.mjs). Before that every page showed og-image.png, the
+// homepage's tagline card, so a link to /research looked like the homepage.
+//
 // The returned cleanup puts index.html's card back and removes og:url, so a
 // page reached by navigating inside the app never carries the previous page's
 // card. index.html explains why it ships no og:url of its own.
+
+import CARDS from './shareCards.json';
 
 const ORIGIN = 'https://www.flockcorp.com';
 
@@ -21,8 +28,12 @@ const ORIGIN = 'https://www.flockcorp.com';
 // out of that file and holds these equal.
 export const DEFAULT_CARD = {
   title: 'Flock | Nurturing friendship, one flock at a time',
-  description: 'Everyone gets a vote, and nobody has to say their budget out loud.',
+  description: 'Plan nights out with friends and see how busy each place will be before you go. On iPhone and the web.',
+  image: 'https://www.flockcorp.com/og-image.png?v=a71b92de',
+  imageAlt: 'Flock. Nurturing friendship, one flock at a time.',
 };
+
+export const PAGE_CARDS = CARDS;
 
 function setMeta(attribute, key, value) {
   let tag = document.head.querySelector(`meta[${attribute}="${key}"]`);
@@ -38,18 +49,36 @@ function setMeta(attribute, key, value) {
   tag.setAttribute('content', value);
 }
 
-function writeCard(title, description, url) {
+function writeCard({ title, description, url, image, imageAlt }) {
   setMeta('property', 'og:title', title);
   setMeta('property', 'og:description', description);
   setMeta('property', 'og:url', url);
+  setMeta('property', 'og:image', image);
+  setMeta('property', 'og:image:alt', imageAlt);
   setMeta('name', 'twitter:title', title);
   setMeta('name', 'twitter:description', description);
+  setMeta('name', 'twitter:image', image);
+  setMeta('name', 'twitter:image:alt', imageAlt);
 }
 
 // Copies the title and description the page has just written into the card,
-// with the page's canonical URL, and returns the effect's cleanup.
+// with the page's canonical URL and its own picture, and returns the effect's
+// cleanup.
 export function shareThisPage(path) {
   const meta = document.querySelector('meta[name="description"]');
-  writeCard(document.title, meta ? meta.getAttribute('content') : DEFAULT_CARD.description, ORIGIN + path);
-  return () => writeCard(DEFAULT_CARD.title, DEFAULT_CARD.description, null);
+  const own = CARDS[path];
+  writeCard({
+    title: document.title,
+    description: meta ? meta.getAttribute('content') : DEFAULT_CARD.description,
+    url: ORIGIN + path,
+    image: own ? own.image : DEFAULT_CARD.image,
+    imageAlt: own ? own.alt : DEFAULT_CARD.imageAlt,
+  });
+  return () => writeCard({
+    title: DEFAULT_CARD.title,
+    description: DEFAULT_CARD.description,
+    url: null,
+    image: DEFAULT_CARD.image,
+    imageAlt: DEFAULT_CARD.imageAlt,
+  });
 }
