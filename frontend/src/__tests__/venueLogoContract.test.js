@@ -89,7 +89,9 @@ describe('the venue logo is picked from the listing photos the server vouches fo
 });
 
 describe('the 2026-08-14 price sweep holds in the docs', () => {
-  const readme = read('README.md');
+  // The README's docs table, with the price beside VENUE-BILLING.md, moved to
+  // HOW-IT-WORKS.md on 2026-11-29, so the two are read as one document.
+  const readme = [read('README.md'), read('HOW-IT-WORKS.md')].join('\n');
   const money = read('MONEY-MODEL.md');
   const checklist = read('SUBMIT-CHECKLIST.md');
 
