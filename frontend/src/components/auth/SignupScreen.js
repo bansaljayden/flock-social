@@ -338,19 +338,10 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
     }
   };
 
-  // The subline describes the layout under it. "Four fields, then one link
-  // in your inbox" is true of the email form and of nothing else, and on iOS
-  // the first thing under it is now Apple, which has no fields and sends no
-  // link.
   const hero = (
     <>
       <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
       <h1 className="auth-h1">Create your account</h1>
-      <p className="auth-sub">
-        {providersFirst
-          ? (isGoogleSignInAvailable() ? 'Use Apple or Google, or sign up with your email.' : 'Use Apple, or sign up with your email.')
-          : (askAge ? 'Four fields, then one link in your inbox.' : 'Three fields, then one link in your inbox.')}
-      </p>
     </>
   );
 
@@ -376,11 +367,6 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
           </button>
         )}
       >
-        <p className="auth-sub" style={{ margin: '0 0 18px' }}>
-          {linkSent
-            ? withSupportAddress('Your account exists. Clicking the link is what lets you start a flock, add friends and save a pay-back handle. It comes from social@flockcorp.com. If it has not landed in a minute, check your spam folder.', { link: false })
-            : 'Your account exists and your password works. Our mail did not leave, so there is nothing in your inbox to look for yet. Ask for the link below, and check your spam folder once it arrives.'}
-        </p>
         {resendNote && <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress(resendNote)}</p>}
         {/* The second thing this screen offers, outlined. The filled button
             in the actions bar is the way forward, I opened the link. */}
@@ -397,10 +383,10 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
             ? `Try again in ${resendCooldown}s`
             : (linkSent ? 'Send the link again' : 'Send the link')}
         </button>
-        {/* The forward door. What an unverified account cannot do is said
-            above and enforced by the server (UNVERIFIED_DENY), and each of
-            those refusals opens the verify sheet inside the app, so holding
-            the person here bought nothing and cost a reviewer the session. */}
+        {/* The forward door. What an unverified account cannot do is enforced
+            by the server (UNVERIFIED_DENY), and each of those refusals opens
+            the verify sheet inside the app, so holding the person here bought
+            nothing and cost a reviewer the session. */}
         {pendingUser && (
           <button
             type="button"

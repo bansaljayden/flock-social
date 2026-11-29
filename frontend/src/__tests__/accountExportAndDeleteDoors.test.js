@@ -20,8 +20,14 @@ test('an uploaded profile photo no longer breaks the export', () => {
 
 test('an Apple or Google account is not asked for a password it does not have', () => {
   expect(auth).toMatch(/user\.sign_in_method = provider \|\| 'password';/);
-  expect(profile).toMatch(/You sign in with \{authUser\.sign_in_method === 'apple' \? 'Apple' : 'Google'\}\. If it has been more than five minutes since you signed in, Flock will ask you to sign in again first\./);
-  expect((profile.match(/authUser\.sign_in_method !== 'password'/g) || []).length).toBe(4);
+  // The "You sign in with Apple. If it has been more than five minutes..."
+  // line went with the dialogs' fine print (2026-11-28); the server's reauth
+  // answer still raises the confirm-it's-you panel when it is needed. What
+  // stays is the gate: the password box, in both dialogs, only for an account
+  // that signs in with a password (or an older payload that does not say).
+  expect(profile).not.toMatch(/If it has been more than five minutes since you signed in/);
+  expect((profile.match(/!\(authUser\?\.sign_in_method && authUser\.sign_in_method !== 'password'\)/g) || []).length).toBe(2);
+  expect((profile.match(/authUser\.sign_in_method !== 'password'/g) || []).length).toBe(2);
 });
 
 test('a lockout is not a wrong password, and a cancelled share is not a saved file', () => {

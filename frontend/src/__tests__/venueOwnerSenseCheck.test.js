@@ -94,49 +94,58 @@ const mountVenueLogin = () => render(React.createElement(VenueLoginScreen, {
   onLoginSuccess: jest.fn(), onSwitchToUserLogin: jest.fn(),
 }));
 
-describe('the sign-in hint names only buttons the screen has', () => {
-  test('a page without the Apple button names only Google, and no app', () => {
+// The standing "Signed up with ... ? Use that button." line was fine print and
+// is gone from both sign-in screens. What still holds is that neither screen
+// names a button it does not have, or an app.
+describe('the sign-in screens name no button they do not have', () => {
+  test('a page without the Apple button names no Apple, and no app', () => {
     for (const mount of [mountLogin, mountVenueLogin]) {
       const { container, unmount } = mount();
-      expect(container.textContent).toContain(WEB_HINT);
+      expect(container.textContent).not.toContain(WEB_HINT);
       expect(container.textContent).not.toContain(IOS_HINT);
+      expect(container.textContent).not.toMatch(/Google or Apple/);
       expect(container.textContent).not.toMatch(/iPhone app/);
       unmount();
     }
   });
 
-  test('the iPhone app: both buttons are there, so the line names both', () => {
+  test('the iPhone app: both buttons are there, and no hint line under them', () => {
     asNativeIos();
     for (const mount of [mountLogin, mountVenueLogin]) {
       const { container, unmount } = mount();
-      expect(container.textContent).toContain(IOS_HINT);
+      expect(container.textContent).not.toContain(IOS_HINT);
       expect(container.textContent).not.toContain(WEB_HINT);
       unmount();
     }
   });
 });
 
+// The explainer lines under these headings went with the fine print
+// (2026-11-28). What stays is what the owner needs to read the screen right.
 describe('the dashboard says what its words mean', () => {
-  test('the Events tab explains "flock" right under the heading that uses it', () => {
+  test('the Events tab heads the flocks list in plain words, with no explainer under it', () => {
     const at = DASH.indexOf('Flocks with you in their vote</h3>');
     expect(at).toBeGreaterThan(-1);
-    expect(DASH.slice(at, at + 400)).toContain('A flock is a group of friends planning a night out in the Flock app.');
+    expect(DASH).not.toContain('A flock is a group of friends planning a night out in the Flock app.');
   });
 
   test('the Events tab says who sees an event, and still no cheer', () => {
     // "Only you can see these" was true until GET /public-events shipped
-    // (2026-10-20). The line now says who does, and an unverified venue is
-    // told what it is waiting on.
+    // (2026-10-20). A verified venue's rows each say whether they are showing
+    // (EVENT_STATUS_LINE), and an unverified venue, whose rows carry no line,
+    // is told once above the list what it is waiting on.
     expect(DASH).not.toContain('Only you can see these. We are not showing them to Flock users yet.');
-    expect(DASH).toContain("'People signed in to Flock see your upcoming events on your venue page, soonest first, until the morning after each one.'");
-    expect(DASH).toContain("'Your events show on your venue page in Flock once your venue is verified. Until then only you can see them.'");
+    expect(DASH).not.toContain('soonest first, until the morning after each one');
+    expect(DASH).toMatch(/\{!venueIsVerified && \(\s*<p [^>]*>\s*Your events show on your venue page in Flock once your venue is verified\.\s*<\/p>\s*\)\}/);
+    expect(DASH).toContain('const statusLine = hidden ? null : (EVENT_STATUS_LINE[event.public_status] || null);');
     expect(DASH).not.toContain('No events yet. Create your first one!');
     expect(DASH).toContain('>No events yet.</p>');
   });
 
-  test('the check-in line says what the tag is', () => {
+  test('the check-in count is labelled, with no line explaining the tag', () => {
     expect(DASH).not.toContain('People who tapped your tag');
-    expect(DASH).toContain('People who checked in from the app or tapped a Flock tag at your venue.');
+    expect(DASH).not.toContain('People who checked in from the app or tapped a Flock tag at your venue.');
+    expect(DASH).toContain('>Last hour check-ins</p>');
   });
 
   test('the logo tile skips a leading "The"', () => {

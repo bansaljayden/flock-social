@@ -389,14 +389,17 @@ describe('a new account from the website', () => {
 describe('the order of the ways in', () => {
   const emailField = (utils) => utils.container.querySelector('input[type="email"]');
 
-  it('the sign-in screen offers Apple, then Google, then email, and names Apple in its hint', () => {
+  // The standing "Signed up with Google or Apple? Use that button." hint was
+  // fine print and is gone; what these still hold is that no line on the
+  // screen names a button or an app that is not there.
+  it('the sign-in screen offers Apple, then Google, then email, with no hint line under them', () => {
     const utils = render(React.createElement(LoginScreen, {
       onLoginSuccess: jest.fn(), onSwitchToSignup: jest.fn(), onSwitchToVenueLogin: jest.fn(),
     }));
     expect(before(appleButton(utils), googleButton(utils))).toBe(true);
     expect(before(googleButton(utils), emailField(utils))).toBe(true);
     expect(utils.getByText('or sign in with email')).toBeTruthy();
-    expect(utils.getByText('Signed up with Google or Apple? Use that button.')).toBeTruthy();
+    expect(utils.container.textContent).not.toMatch(/Use that button/);
     expect(utils.container.textContent).not.toMatch(/iPhone app/);
   });
 
@@ -411,7 +414,7 @@ describe('the order of the ways in', () => {
     const utils = render(React.createElement(VenueLoginScreen, { onLoginSuccess: jest.fn(), onSwitchToUserLogin: jest.fn() }));
     expect(before(appleButton(utils), googleButton(utils))).toBe(true);
     expect(before(googleButton(utils), emailField(utils))).toBe(true);
-    expect(utils.getByText('Signed up with Google or Apple? Use that button.')).toBeTruthy();
+    expect(utils.container.textContent).not.toMatch(/Use that button/);
     expect(utils.container.textContent).not.toMatch(/iPhone app/);
 
     fireEvent.click(utils.getByRole('button', { name: 'Create an account' }));
@@ -428,20 +431,19 @@ describe('the order of the ways in', () => {
     }));
     await toYearStep(utils);
     expect(emailField(utils)).toBeNull();
-    expect(utils.queryByText('Signed up with Google or Apple? Use that button.')).toBeNull();
     fireEvent.click(utils.getByRole('button', { name: 'Sign in with email instead' }));
     expect(emailField(utils)).not.toBeNull();
     expect(appleButton(utils)).not.toBeNull();
   });
 
-  it('off the registered hosts the screens keep the layout they had, and the hint names no app', () => {
+  it('off the registered hosts the screens keep the layout they had, and nothing names Apple or an app', () => {
     onHost('localhost');
     const utils = render(React.createElement(LoginScreen, {
       onLoginSuccess: jest.fn(), onSwitchToSignup: jest.fn(), onSwitchToVenueLogin: jest.fn(),
     }));
     expect(appleButton(utils)).toBeNull();
     expect(before(emailField(utils), googleButton(utils))).toBe(true);
-    expect(utils.getByText('Signed up with Google? Use that button.')).toBeTruthy();
+    expect(utils.container.textContent).not.toMatch(/Google or Apple|Use that button/);
     expect(utils.container.textContent).not.toMatch(/iPhone app/);
   });
 });
@@ -474,16 +476,19 @@ describe('registration says what it needs before it needs it', () => {
       .toMatch(/at least 8 characters, with one uppercase letter and one number/);
   });
 
-  it('the confirm-your-email screens name the address the server really sends from', () => {
-    // sendVerificationEmail takes sendEmail's default sender; if either moves,
-    // the sentence on the screen sends people looking for the wrong address.
+  it('the confirm-your-email screens name no address but the one the server really uses', () => {
+    // sendVerificationEmail takes sendEmail's default sender. The "It comes
+    // from" line on the confirm screens went with the rest of their fine
+    // print; any address they still name (the do-not-mail line) must be that
+    // one, so nobody is sent looking for mail from the wrong address.
     const backend = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'services', 'emailService.js'), 'utf8');
     expect(backend).toMatch(/from = 'Flock <social@flockcorp\.com>'/);
     const verification = backend.slice(backend.indexOf('async function sendVerificationEmail'));
     expect(verification.slice(0, verification.indexOf('\n}\n'))).not.toMatch(/\bfrom:/);
     for (const screen of ['SignupScreen.js', 'VenueLoginScreen.js']) {
       const src = fs.readFileSync(path.join(__dirname, '..', 'components', 'auth', screen), 'utf8');
-      expect([screen, src.includes('It comes from social@flockcorp.com.')]).toEqual([screen, true]);
+      const named = src.match(/[\w.+-]+@flockcorp\.com/g) || [];
+      expect([screen, named.length > 0, named.every((a) => a === 'social@flockcorp.com')]).toEqual([screen, true, true]);
     }
   });
 

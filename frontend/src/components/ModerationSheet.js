@@ -269,12 +269,10 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
 
         {mode === 'report' && (
           <div style={{ padding: '4px 16px 20px' }}>
-            <h3 style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: 'var(--text-primary)', margin: '6px 0 4px' }}>Why are you reporting this?</h3>
-            {/* "Your report is anonymous" was not true: content_reports stores
-                reporter_id and the admin queue shows it. What is true, and what
-                the user is actually worried about, is that the other person is
-                never told. Say that instead. */}
-            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 14px' }}>We never tell them who reported. Every report is reviewed.</p>
+            {/* No line under the question. Calling a report anonymous was
+                never true here: content_reports stores reporter_id and the
+                admin queue shows it, so nothing on this step may say so. */}
+            <h3 style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: 'var(--text-primary)', margin: '6px 0 14px' }}>Why are you reporting this?</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
               {REASONS.map(r => (
                 <button key={r.value} aria-pressed={reason === r.value} onClick={() => setReason(r.value)} style={{ width: '100%', padding: '12px 14px', textAlign: 'left', borderRadius: 'var(--r-md)', border: reason === r.value ? '2px solid var(--text-primary)' : '1px solid var(--border-default)', backgroundColor: reason === r.value ? 'var(--bg-hover)' : 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', fontFamily: FONT }}>{r.label}</button>
