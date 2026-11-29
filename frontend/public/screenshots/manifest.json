@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-11-07T13:30:39.000Z",
+  "generatedAt": "2026-11-29T17:40:00.000Z",
   "generator": "frontend/scripts/capture-screenshots.mjs",
   "note": "See WIRING.md for what the shipped captures show and where each one is used.",
   "captures": [
     {
-      "file": "screenshots/bill-chat-dark-v3-480w.webp",
+      "file": "screenshots/bill-chat-dark-v4-480w.webp",
       "screen": "bill-chat",
       "title": "Thursday Dinner's chat: the $142.60 bill, three of five settled",
       "mode": "dark",
@@ -12,7 +12,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/bill-chat-dark-v3@2x.webp",
+      "file": "screenshots/bill-chat-dark-v4@2x.webp",
       "screen": "bill-chat",
       "title": "Thursday Dinner's chat: the $142.60 bill, three of five settled",
       "mode": "dark",
@@ -20,7 +20,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/bill-split-dark-v3-480w.webp",
+      "file": "screenshots/bill-split-dark-v4-480w.webp",
       "screen": "bill-split",
       "title": "Split the bill: $142.60 with an 18% tip, $28.52 each",
       "mode": "dark",
@@ -28,7 +28,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/bill-split-dark-v3-sheet-480w.webp",
+      "file": "screenshots/bill-split-dark-v4-sheet-480w.webp",
       "screen": "bill-split",
       "title": "Split the bill, the sheet alone: $142.60 with an 18% tip, $28.52 each",
       "mode": "dark",
@@ -36,7 +36,7 @@
       "height": 577
     },
     {
-      "file": "screenshots/bill-split-dark-v3-sheet@2x.webp",
+      "file": "screenshots/bill-split-dark-v4-sheet@2x.webp",
       "screen": "bill-split",
       "title": "Split the bill, the sheet alone: $142.60 with an 18% tip, $28.52 each",
       "mode": "dark",
@@ -44,7 +44,7 @@
       "height": 938
     },
     {
-      "file": "screenshots/bill-split-dark-v3@2x.webp",
+      "file": "screenshots/bill-split-dark-v4@2x.webp",
       "screen": "bill-split",
       "title": "Split the bill: $142.60 with an 18% tip, $28.52 each",
       "mode": "dark",
@@ -52,7 +52,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/birdie-pick-dark-v3-480w.webp",
+      "file": "screenshots/birdie-pick-dark-v4-480w.webp",
       "screen": "birdie-pick",
       "title": "Birdie, asked for somewhere cheaper for five, answers with Bluewing Diner",
       "mode": "dark",
@@ -60,7 +60,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/birdie-pick-dark-v3@2x.webp",
+      "file": "screenshots/birdie-pick-dark-v4@2x.webp",
       "screen": "birdie-pick",
       "title": "Birdie, asked for somewhere cheaper for five, answers with Bluewing Diner",
       "mode": "dark",
@@ -68,7 +68,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/budget-dark-v3-480w.webp",
+      "file": "screenshots/budget-dark-v4-480w.webp",
       "screen": "budget",
       "title": "Private budget: $35 typed in, and the note that nobody sees it",
       "mode": "dark",
@@ -76,7 +76,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/budget-dark-v3-sheet-480w.webp",
+      "file": "screenshots/budget-dark-v4-sheet-480w.webp",
       "screen": "budget",
       "title": "Private budget, the sheet alone: $35 typed in, and the note that nobody sees it",
       "mode": "dark",
@@ -84,7 +84,7 @@
       "height": 663
     },
     {
-      "file": "screenshots/budget-dark-v3-sheet@2x.webp",
+      "file": "screenshots/budget-dark-v4-sheet@2x.webp",
       "screen": "budget",
       "title": "Private budget, the sheet alone: $35 typed in, and the note that nobody sees it",
       "mode": "dark",
@@ -92,7 +92,7 @@
       "height": 1078
     },
     {
-      "file": "screenshots/budget-dark-v3@2x.webp",
+      "file": "screenshots/budget-dark-v4@2x.webp",
       "screen": "budget",
       "title": "Private budget: $35 typed in, and the note that nobody sees it",
       "mode": "dark",
@@ -100,7 +100,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/chat-dark-v3-480w.webp",
+      "file": "screenshots/chat-dark-v4-480w.webp",
       "screen": "chat",
       "title": "Friday Night Crew: The Copper Finch pinned, four of five budgets in, five of five voted",
       "mode": "dark",
@@ -108,7 +108,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/chat-dark-v3@2x.webp",
+      "file": "screenshots/chat-dark-v4@2x.webp",
       "screen": "chat",
       "title": "Friday Night Crew: The Copper Finch pinned, four of five budgets in, five of five voted",
       "mode": "dark",
@@ -116,7 +116,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/create-dark-v3-480w.webp",
+      "file": "screenshots/create-dark-v4-480w.webp",
       "screen": "create",
       "title": "Start a flock: Burger night tomorrow at 8, four friends invited",
       "mode": "dark",
@@ -124,7 +124,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/create-dark-v3@2x.webp",
+      "file": "screenshots/create-dark-v4@2x.webp",
       "screen": "create",
       "title": "Start a flock: Burger night tomorrow at 8, four friends invited",
       "mode": "dark",
@@ -132,7 +132,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/crowd-dial-dark-v3-480w.webp",
+      "file": "screenshots/crowd-dial-dark-v4-480w.webp",
       "screen": "crowd-dial",
       "title": "The Copper Finch's crowd forecast: usually busy at 78, quietest at 11 PM, hour by hour until it closes",
       "mode": "dark",
@@ -140,7 +140,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/crowd-dial-dark-v3@2x.webp",
+      "file": "screenshots/crowd-dial-dark-v4@2x.webp",
       "screen": "crowd-dial",
       "title": "The Copper Finch's crowd forecast: usually busy at 78, quietest at 11 PM, hour by hour until it closes",
       "mode": "dark",
@@ -148,7 +148,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/crowd-list-dark-v3-480w.webp",
+      "file": "screenshots/crowd-list-dark-v4-480w.webp",
       "screen": "crowd-list",
       "title": "Discover, searched for dinner: places nearby with their crowd figures",
       "mode": "dark",
@@ -156,7 +156,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/crowd-list-dark-v3@2x.webp",
+      "file": "screenshots/crowd-list-dark-v4@2x.webp",
       "screen": "crowd-list",
       "title": "Discover, searched for dinner: places nearby with their crowd figures",
       "mode": "dark",
@@ -164,7 +164,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/home-reel-v3.avif",
+      "file": "screenshots/home-reel-v4.avif",
       "screen": "nest",
       "title": "The Nest: tonight's plan, what needs you, who is out tonight",
       "mode": "dark",
@@ -172,7 +172,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/messages-dark-v3-480w.webp",
+      "file": "screenshots/messages-dark-v4-480w.webp",
       "screen": "messages",
       "title": "The Messages tab: Asad's message and four flock chats",
       "mode": "dark",
@@ -180,7 +180,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/messages-dark-v3@2x.webp",
+      "file": "screenshots/messages-dark-v4@2x.webp",
       "screen": "messages",
       "title": "The Messages tab: Asad's message and four flock chats",
       "mode": "dark",
@@ -188,7 +188,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/nest-dark-v3-480w.webp",
+      "file": "screenshots/nest-dark-v4-480w.webp",
       "screen": "nest",
       "title": "The Nest: tonight's plan, what needs you, who is out tonight",
       "mode": "dark",
@@ -196,7 +196,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/nest-dark-v3@2x.png",
+      "file": "screenshots/nest-dark-v4@2x.png",
       "screen": "nest",
       "title": "The Nest: tonight's plan, what needs you, who is out tonight",
       "mode": "dark",
@@ -204,7 +204,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/nest-dark-v3@2x.webp",
+      "file": "screenshots/nest-dark-v4@2x.webp",
       "screen": "nest",
       "title": "The Nest: tonight's plan, what needs you, who is out tonight",
       "mode": "dark",
@@ -212,7 +212,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/owner-dashboard-dark-v3-480w.webp",
+      "file": "screenshots/owner-dashboard-dark-v4-480w.webp",
       "screen": "owner-dashboard",
       "title": "The Copper Finch's dashboard: the flocks with it in their vote, and its events",
       "mode": "dark",
@@ -220,7 +220,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/owner-dashboard-dark-v3@2x.webp",
+      "file": "screenshots/owner-dashboard-dark-v4@2x.webp",
       "screen": "owner-dashboard",
       "title": "The Copper Finch's dashboard: the flocks with it in their vote, and its events",
       "mode": "dark",
@@ -228,7 +228,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/plans-tab-dark-v3-480w.webp",
+      "file": "screenshots/plans-tab-dark-v4-480w.webp",
       "screen": "plans-tab",
       "title": "The Plans tab: this month, tonight's weather and tonight's trivia",
       "mode": "dark",
@@ -236,7 +236,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/plans-tab-dark-v3@2x.webp",
+      "file": "screenshots/plans-tab-dark-v4@2x.webp",
       "screen": "plans-tab",
       "title": "The Plans tab: this month, tonight's weather and tonight's trivia",
       "mode": "dark",
@@ -244,7 +244,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/profile-dark-v3-480w.webp",
+      "file": "screenshots/profile-dark-v4-480w.webp",
       "screen": "profile",
       "title": "Jayden Bansal's profile: four flocks, four friends, 92% reliable",
       "mode": "dark",
@@ -252,7 +252,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/profile-dark-v3@2x.webp",
+      "file": "screenshots/profile-dark-v4@2x.webp",
       "screen": "profile",
       "title": "Jayden Bansal's profile: four flocks, four friends, 92% reliable",
       "mode": "dark",
@@ -260,7 +260,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/sos-dark-v3-480w.webp",
+      "file": "screenshots/sos-dark-v4-480w.webp",
       "screen": "sos",
       "title": "Safety: the SOS sheet over the Nest",
       "mode": "dark",
@@ -268,7 +268,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/sos-dark-v3@2x.webp",
+      "file": "screenshots/sos-dark-v4@2x.webp",
       "screen": "sos",
       "title": "Safety: the SOS sheet over the Nest",
       "mode": "dark",
@@ -276,7 +276,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/still-in-dark-v3-480w.webp",
+      "file": "screenshots/still-in-dark-v4-480w.webp",
       "screen": "still-in",
       "title": "Trivia Night on the night: two of three already still in",
       "mode": "dark",
@@ -284,7 +284,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/still-in-dark-v3@2x.webp",
+      "file": "screenshots/still-in-dark-v4@2x.webp",
       "screen": "still-in",
       "title": "Trivia Night on the night: two of three already still in",
       "mode": "dark",
@@ -292,7 +292,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/venue-card-events-dark-v3-480w.webp",
+      "file": "screenshots/venue-card-events-dark-v4-480w.webp",
       "screen": "venue-card-events",
       "title": "The Copper Finch's card: three events under Happening here",
       "mode": "dark",
@@ -300,7 +300,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/venue-card-events-dark-v3@2x.webp",
+      "file": "screenshots/venue-card-events-dark-v4@2x.webp",
       "screen": "venue-card-events",
       "title": "The Copper Finch's card: three events under Happening here",
       "mode": "dark",
@@ -308,7 +308,7 @@
       "height": 1688
     },
     {
-      "file": "screenshots/vote-dark-v3-480w.webp",
+      "file": "screenshots/vote-dark-v4-480w.webp",
       "screen": "vote",
       "title": "Vote for a venue: The Copper Finch ahead with three",
       "mode": "dark",
@@ -316,7 +316,7 @@
       "height": 1039
     },
     {
-      "file": "screenshots/vote-dark-v3@2x.webp",
+      "file": "screenshots/vote-dark-v4@2x.webp",
       "screen": "vote",
       "title": "Vote for a venue: The Copper Finch ahead with three",
       "mode": "dark",

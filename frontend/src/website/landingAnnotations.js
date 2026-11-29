@@ -32,8 +32,8 @@ export const ANNOTATIONS = {
   vote: {
     layout: 'right',
     shot: {
-      src: '/screenshots/chat-dark-v3@2x.webp',
-      srcSet: '/screenshots/chat-dark-v3-480w.webp 480w, /screenshots/chat-dark-v3@2x.webp 780w',
+      src: '/screenshots/chat-dark-v4@2x.webp',
+      srcSet: '/screenshots/chat-dark-v4-480w.webp 480w, /screenshots/chat-dark-v4@2x.webp 780w',
       alt: 'The Friday Night Crew chat: a vote on three places with The Copper Finch ahead, and four of five budgets in.',
     },
     notes: [
@@ -60,8 +60,8 @@ export const ANNOTATIONS = {
   budget: {
     layout: 'left',
     shot: {
-      src: '/screenshots/budget-dark-v3-sheet@2x.webp',
-      srcSet: '/screenshots/budget-dark-v3-sheet-480w.webp 480w, /screenshots/budget-dark-v3-sheet@2x.webp 780w',
+      src: '/screenshots/budget-dark-v4-sheet@2x.webp',
+      srcSet: '/screenshots/budget-dark-v4-sheet-480w.webp 480w, /screenshots/budget-dark-v4-sheet@2x.webp 780w',
       alt: 'The budget sheet: preset amounts, a custom $35, and a note that no one else sees the answer.',
       crop: 36.14,
     },
@@ -87,8 +87,8 @@ export const ANNOTATIONS = {
   bill: {
     layout: 'left',
     shot: {
-      src: '/screenshots/bill-split-dark-v3-sheet@2x.webp',
-      srcSet: '/screenshots/bill-split-dark-v3-sheet-480w.webp 480w, /screenshots/bill-split-dark-v3-sheet@2x.webp 780w',
+      src: '/screenshots/bill-split-dark-v4-sheet@2x.webp',
+      srcSet: '/screenshots/bill-split-dark-v4-sheet-480w.webp 480w, /screenshots/bill-split-dark-v4-sheet@2x.webp 780w',
       alt: 'Split the Bill: $142.60 with an 18% tip, paid by Asad Ali, $28.52 each for five people.',
       crop: 44.43,
     },
@@ -112,8 +112,8 @@ export const ANNOTATIONS = {
   sos: {
     layout: 'left',
     shot: {
-      src: '/screenshots/sos-dark-v3@2x.webp',
-      srcSet: '/screenshots/sos-dark-v3-480w.webp 480w, /screenshots/sos-dark-v3@2x.webp 780w',
+      src: '/screenshots/sos-dark-v4@2x.webp',
+      srcSet: '/screenshots/sos-dark-v4-480w.webp 480w, /screenshots/sos-dark-v4@2x.webp 780w',
       alt: 'The SOS sheet: Call 911 first, then Alert Contacts for two trusted contacts, Share Location, and Cancel.',
     },
     notes: [
@@ -134,8 +134,8 @@ export const ANNOTATIONS = {
   venue: {
     layout: 'right',
     shot: {
-      src: '/screenshots/owner-dashboard-dark-v3@2x.webp',
-      srcSet: '/screenshots/owner-dashboard-dark-v3-480w.webp 480w, /screenshots/owner-dashboard-dark-v3@2x.webp 780w',
+      src: '/screenshots/owner-dashboard-dark-v4@2x.webp',
+      srcSet: '/screenshots/owner-dashboard-dark-v4-480w.webp 480w, /screenshots/owner-dashboard-dark-v4@2x.webp 780w',
       alt: 'The Copper Finch’s venue dashboard: the flocks with it in their vote, and the events showing on its verified card.',
     },
     notes: [
