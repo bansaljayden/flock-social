@@ -12,8 +12,7 @@
  *   - The table likely to free up next (nextFreePick in lib/venueTables.js),
  *     with the server's estimate of when ("likely free around 8:10 PM") when
  *     the table carries one, else how long its party has sat. The time is on
- *     the venue's clock when the dashboard has its zone, else this device's,
- *     and a line under the tiles says which whenever a time is printed.
+ *     the venue's clock when the dashboard has its zone, else this device's.
  *   - One tile per table, in number order, with its state in words, so no
  *     state rests on colour alone: free is green, seated red, needs clearing a
  *     pale yellow with a dashed edge, and a party nobody has stopped by for is
@@ -45,7 +44,6 @@ import TablesSection, { STALE_OPACITY } from './TablesSection';
 import {
   TABLE_STATE_WORDS,
   clockIn,
-  clockWords,
   freeSummary,
   nextFreeLine,
   peopleText,
@@ -250,9 +248,6 @@ export default function TablesBoard({ data, colors, now, timeZone }) {
           ))}
         </ul>
       </div>
-      {nextFree && nextFree.timed && (
-        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.45 }}>{`Times on ${clockWords(clock.venue)}.`}</p>
-      )}
     </TablesSection>
   );
 }

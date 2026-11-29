@@ -41,9 +41,10 @@
  *
  * TWO FORMS. The compact form is one truncating line for lists, under a
  * venue's name. The full form, for the venue sheet and the plan, adds the
- * busy hours under the live line and a caption saying where the figure came
- * from, "From the venue's Flux sensor", because a figure with no source
- * is the thing App Review rejects and DESIGN-STANDARD rule 5 forbids.
+ * busy hours under the live line. The caption that named the Flux sensor
+ * under them went on 2026-11-28 with the app's other fine print: the live
+ * line says only what the sensor sees now, and a stale sensor's line is the
+ * "Usually full" pattern, which says it is a pattern.
  *
  * NOTHING IS GUESSED. A summary with none of the figures draws nothing, and
  * nothing here says "about" or "likely" of anything the server did not send.
@@ -240,9 +241,6 @@ export default function TableAvailability({ summary, party = TABLE_PARTY_DEFAULT
       {busy && (
         <p style={{ margin: live ? '3px 0 0' : 0, fontSize: 'var(--t-meta)', fontWeight: 500, color: 'var(--text-secondary)', lineHeight: 1.35 }}>{busy}</p>
       )}
-      <p style={{ margin: '4px 0 0', fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)' }}>
-        {live ? "From the venue's Flux sensor" : "From the venue's Flux sensor. Not live right now."}
-      </p>
     </div>
   );
 }

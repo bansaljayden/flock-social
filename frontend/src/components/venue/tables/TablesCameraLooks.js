@@ -9,13 +9,13 @@
  * picture: the unit keeps none and the server has none to send.
  *
  * The day is the venue's when the server knows its zone and UTC otherwise,
- * and the times are printed on the same clock the other sections use; the
- * line under the list says which. A look taken while the unit's clock was
- * unsynced is placed by when it arrived, with "about" in front.
+ * which the title then says, and the times are printed on the same clock the
+ * other sections use. A look taken while the unit's clock was unsynced is
+ * placed by when it arrived, with "about" in front.
  */
 import React from 'react';
 import TablesSection, { SectionLine, SectionSkeleton } from './TablesSection';
-import { cameraLookRows, clockIn, clockWords } from '../../../lib/venueTables';
+import { cameraLookRows, clockIn } from '../../../lib/venueTables';
 
 const TITLE = 'Camera looks today';
 
@@ -31,8 +31,9 @@ export default function TablesCameraLooks({ looks, colors, timeZone }) {
   const clock = clockIn(looks.timeZone || timeZone);
   const rows = cameraLookRows(looks, clock);
   const count = Number.isFinite(looks.count) ? looks.count : rows.length;
+  // With no zone on the listing the server's "today" is a UTC day.
   return (
-    <TablesSection title={`${TITLE}: ${count}`} colors={colors}>
+    <TablesSection title={`${TITLE}${looks.timeZone ? '' : ' (UTC)'}: ${count}`} colors={colors}>
       {rows.length === 0 ? (
         <SectionLine>The camera hasn't looked yet today.</SectionLine>
       ) : (
@@ -49,11 +50,6 @@ export default function TablesCameraLooks({ looks, colors, timeZone }) {
       {rows.length < count && (
         <SectionLine>{`Showing the latest ${rows.length}.`}</SectionLine>
       )}
-      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.45 }}>
-        {looks.timeZone
-          ? `Every time the camera opened, failures included. No picture is kept. Times on ${clockWords(clock.venue)}.`
-          : `Every time the camera opened, failures included. No picture is kept. The day is in UTC, since your listing has no time zone; times on ${clockWords(clock.venue)}.`}
-      </p>
     </TablesSection>
   );
 }

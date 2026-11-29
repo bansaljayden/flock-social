@@ -104,14 +104,16 @@ describe('the section', () => {
       '7:40 PMTable 2Didn\'t work',
       '9:00 AMWhole roomFound 11 tables',
     ]);
-    expect(screen.getByText(/No picture is kept\. Times on your venue's clock\./)).toBeInTheDocument();
+    // No note under the list (the fine print went 2026-11-28), and still no
+    // picture anywhere.
+    expect(screen.queryByText(/No picture is kept/)).toBeNull();
     expect(document.querySelector('img')).toBeNull();
   });
 
-  test('a day longer than the list says only the latest are shown; a UTC day says so', () => {
+  // A UTC day is said in the title, so the count never reads as the venue's day.
+  test('a day longer than the list says only the latest are shown; a UTC day says so in the title', () => {
     render(<TablesCameraLooks looks={{ ...LOOKS, timeZone: null, count: 640 }} colors={COLORS} timeZone={null} />);
-    expect(screen.getByRole('heading').textContent).toBe('Camera looks today: 640');
+    expect(screen.getByRole('heading').textContent).toBe('Camera looks today (UTC): 640');
     expect(screen.getByText('Showing the latest 3.')).toBeInTheDocument();
-    expect(screen.getByText(/The day is in UTC, since your listing has no time zone/)).toBeInTheDocument();
   });
 });

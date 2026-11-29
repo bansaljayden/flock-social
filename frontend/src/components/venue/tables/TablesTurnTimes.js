@@ -28,12 +28,12 @@
  *
  * The server folds the hours in the venue's zone when the listing has one
  * and in UTC when it does not; a grid of day-by-hour cells cannot be
- * refolded here, so the line under it says which clock the hours are on,
- * and UTC is never called the venue's clock.
+ * refolded here, so the title says the days it covers and, for UTC, that
+ * the hours are UTC. UTC is never called the venue's clock.
  */
 import React from 'react';
 import TablesSection, { SectionLine, SectionSkeleton } from './TablesSection';
-import { TURN_GRID_KEY, clearedText, hourLabel, longestTurnText, medianTurnText, turnCellLabel, turnTimes, turnTimesFooter, waitedShareText } from '../../../lib/venueTables';
+import { TURN_GRID_KEY, clearedText, hourLabel, longestTurnText, medianTurnText, turnCellLabel, turnTimes, waitedShareText } from '../../../lib/venueTables';
 
 // At most this many hour labels under the grid, the hours chart's rule.
 const MAX_HOUR_LABELS = 5;
@@ -67,7 +67,7 @@ export default function TablesTurnTimes({ stats, colors }) {
   const step = grid ? Math.max(1, Math.ceil(grid.hours.length / MAX_HOUR_LABELS)) : 1;
   const cellStyle = { flex: '1 1 0', minWidth: `${CELL_MIN_PX}px` };
   return (
-    <TablesSection title="Turn times" colors={colors}>
+    <TablesSection title={`Turn times (last ${t.days} days${t.timeZone ? '' : ', hours in UTC'})`} colors={colors}>
       {t.median !== null && (
         <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: '0 0 4px', lineHeight: 1.4 }}>{medianTurnText(t.median)}</p>
       )}
@@ -119,7 +119,6 @@ export default function TablesTurnTimes({ stats, colors }) {
       {t.waited !== null && <p style={lineStyle}>{waitedShareText(t.waited)}</p>}
       {t.cleared !== null && <p style={lineStyle}>{clearedText(t.cleared)}</p>}
       {t.full && <p style={lineStyle}>{`Usually full: ${t.full}`}</p>}
-      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.45 }}>{turnTimesFooter(t.days, t.timeZone)}</p>
     </TablesSection>
   );
 }

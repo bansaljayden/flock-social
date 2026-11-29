@@ -10,12 +10,11 @@
  * sends no names and this draws none.
  *
  * The server's window is the last 12 hours to 7 days ahead, so the list is
- * not tonight's: it is read in time order, each row leads with its day
+ * not tonight's: it is read in time order, and each row leads with its day
  * ("Today 8:00 PM", "Earlier today 7:00 PM", "Sat 8:00 PM", and with the
- * date from six days out), and the line under the list says the window and
- * whose clock the times are on. An estimate of when a table is up is
- * printed only while it is ahead of the clock and on the plan's own day
- * (suggestionText in lib/venueTables.js).
+ * date from six days out). An estimate of when a table is up is printed only
+ * while it is ahead of the clock and on the plan's own day (suggestionText in
+ * lib/venueTables.js).
  *
  * Read once a minute while the tab is open (App.js). The card exists only
  * when there is something on it: most nights at most venues no flock has a
@@ -26,11 +25,11 @@
  * absent card reads as "nobody is coming" when the truth is "not loaded";
  * one that failed after a list keeps the list, dimmed, with its age. Times
  * are on the venue's clock when the dashboard has its zone, else this
- * device's, and the line under the list says which.
+ * device's.
  */
 import React from 'react';
 import TablesSection, { STALE_OPACITY, SectionLine, SectionNotice } from './TablesSection';
-import { clockIn, clockWords, incomingRows, refreshLines } from '../../../lib/venueTables';
+import { clockIn, incomingRows, refreshLines } from '../../../lib/venueTables';
 
 export default function TablesIncoming({ incoming, colors, now, timeZone }) {
   if (incoming === undefined) return null;
@@ -48,11 +47,6 @@ export default function TablesIncoming({ incoming, colors, now, timeZone }) {
   const lines = unrefreshed ? refreshLines(incoming.readAt, now, 'the last list') : null;
   return (
     <TablesSection title="Coming up" colors={colors}>
-      {/* An owner new to the app has no reason to know the word, the same
-          line the Events tab's card opens with. */}
-      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 8px', lineHeight: 1.45 }}>
-        A flock is a group of friends planning a night out in the Flock app. Each row is a party size and a time, never who.
-      </p>
       {lines && <SectionNotice lines={lines} />}
       <ul aria-label="Coming up" data-testid="tables-incoming-live" style={{ listStyle: 'none', margin: 0, padding: 0, opacity: lines ? STALE_OPACITY : 1 }}>
         {rows.map((r, i) => (
@@ -62,7 +56,6 @@ export default function TablesIncoming({ incoming, colors, now, timeZone }) {
           </li>
         ))}
       </ul>
-      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.45 }}>{`Plans from the last 12 hours to 7 days ahead. Times on ${clockWords(clock.venue)}.`}</p>
     </TablesSection>
   );
 }

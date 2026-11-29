@@ -689,19 +689,21 @@ describe('tables in use by hour', () => {
       expect(hourOfIn('America/New_York')).not.toBe(localHourOf);
     });
 
-    test('the chart is drawn on the venue\'s clock and says so; without a zone it says it is this device\'s', () => {
+    // The title says the bars are a 7-day average; the clock note that sat
+    // under the chart went with the fine print (2026-11-28).
+    test('the chart is drawn on the venue\'s clock; without a zone on this device\'s', () => {
       // Three nights of the same UTC hour: 7 PM in New York, 4 PM in Los Angeles.
       const rows = [19, 20, 21].map((day) => ({ hour: `2026-10-${day}T23:00:00.000Z`, occupied: 4, total: 8 }));
       const { unmount } = renderTab({ hours: rows, timeZone: 'America/Los_Angeles' });
       expect(screen.getByText('Busiest around 4 PM, with 4 of 8 tables in use on average.')).toBeTruthy();
-      expect(screen.getByText("Averages for each hour of the day over the last 7 days, on your venue's clock.")).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Tables in use by hour (7-day average)' })).toBeTruthy();
+      expect(screen.queryByText(/Averages for each hour/)).toBeNull();
       unmount();
       renderTab({ hours: rows, timeZone: 'America/New_York' });
       expect(screen.getByText('Busiest around 7 PM, with 4 of 8 tables in use on average.')).toBeTruthy();
       cleanup();
       renderTab({ hours: rows });
       expect(screen.getByText(`Busiest around ${hourLabel(localHourOf(rows[0].hour))}, with 4 of 8 tables in use on average.`)).toBeTruthy();
-      expect(screen.getByText("Averages for each hour of the day over the last 7 days, on this device's clock.")).toBeTruthy();
     });
   });
 
@@ -719,7 +721,7 @@ describe('tables in use by hour', () => {
   test('is its own section under the board, with the open hours, the gap inside them empty, and the busy stretch marked', () => {
     renderTab({ hours: HOURS });
     const board = screen.getByRole('heading', { name: 'Right now' });
-    const hoursHeading = screen.getByRole('heading', { name: 'Tables in use by hour' });
+    const hoursHeading = screen.getByRole('heading', { name: 'Tables in use by hour (7-day average)' });
     // eslint-disable-next-line no-bitwise
     expect(board.compareDocumentPosition(hoursHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const chart = screen.getByTestId('tables-hours-chart');
@@ -730,7 +732,6 @@ describe('tables in use by hour', () => {
     // 8 PM's 5.5 is the peak; 7 PM's 3 is not within a fifth of it.
     expect(bars.filter((b) => b.getAttribute('data-busy') === 'true').map((b) => Number(b.getAttribute('data-hour')))).toEqual([20]);
     expect(screen.getByText('Busiest around 8 PM, with 5.5 of 8 tables in use on average.')).toBeTruthy();
-    expect(screen.getByText("Averages for each hour of the day over the last 7 days, on this device's clock.")).toBeTruthy();
   });
 
   test('a late bar reads in one run across midnight', () => {
@@ -816,7 +817,7 @@ describe('tables in use by hour', () => {
     renderTab({ hours });
     expect(screen.queryByTestId('tables-hours-chart')).toBeNull();
     expect(screen.queryByTestId('tables-hours-loading')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Tables in use by hour' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Tables in use by hour (7-day average)' })).toBeNull();
     // The board is still there.
     expect(screen.getByRole('heading', { name: 'Right now' })).toBeTruthy();
   });
@@ -824,7 +825,7 @@ describe('tables in use by hour', () => {
   test('a failed hours read is said in the card, not hidden', () => {
     // Absent, the chart read as "no data" when the truth was "not loaded".
     const { rerender } = renderTab({ hours: null });
-    expect(screen.getByRole('heading', { name: 'Tables in use by hour' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tables in use by hour (7-day average)' })).toBeTruthy();
     expect(screen.getByText("Tables by hour couldn't load.")).toBeTruthy();
     expect(screen.queryByTestId('tables-hours-chart')).toBeNull();
     expect(screen.queryByTestId('tables-hours-loading')).toBeNull();
@@ -1436,7 +1437,7 @@ describe('the Tables tab', () => {
     await settle();
     expect(screen.getByRole('heading', { name: 'Right now' })).toBeTruthy();
     expect(screen.getByText('1 of 5 free')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Tables in use by hour' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tables in use by hour (7-day average)' })).toBeTruthy();
     // The tab is the tables and nothing else: the sensor card stays on Analytics.
     expect(screen.queryByRole('heading', { name: 'Your sensor' })).toBeNull();
     expect(screen.queryByText('Post a deal')).toBeNull();
@@ -1505,7 +1506,7 @@ describe('the Tables tab', () => {
     dashboard({ venueTab: 'tables', ownerTablesSeen: true, ownerTables: null, ownerTableHours: HOURS });
     await settle();
     expect(screen.getByText("Your tables couldn't load just now.")).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Tables in use by hour' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tables in use by hour (7-day average)' })).toBeTruthy();
   });
 });
 
@@ -1517,14 +1518,17 @@ describe('the Tables tab', () => {
 // the one writer of that key.
 describe('the Table alerts switch', () => {
   const { updateVenueProfile: updateVenueProfileMock } = jest.requireMock('../services/api');
-  const HELP = 'A push when a table has waited for a server or needs clearing.';
+  // The switch's visible name; the help line under it went with the fine
+  // print (2026-11-28).
+  const HELP = 'Table alerts';
   const theSwitch = () => screen.getByRole('checkbox', { name: 'Table alerts' });
 
-  test('sits on Settings for a Roost venue whose tables the dashboard has seen, on by default, with plain help', async () => {
+  test('sits on Settings for a Roost venue whose tables the dashboard has seen, on by default, named in words', async () => {
     const { container } = dashboard({ venueTab: 'settings', ownerTablesSeen: true, ownerTables: LIVE });
     await settle();
     expect(theSwitch().checked).toBe(true);
     expect(screen.getByText(HELP)).toBeTruthy();
+    expect(screen.queryByText(/A push when a table has waited/)).toBeNull();
     // On the Tables card since phase 2, with the switch's own name beside it.
     expect(screen.getByRole('heading', { name: /Tables/ })).toBeTruthy();
     expect(container.textContent).not.toContain(EM_DASH);

@@ -295,9 +295,10 @@ describe('the page only sells things that exist', () => {
     const tile = dashboard.slice(start, dashboard.indexOf('</div>', start));
     expect(tile).toContain('>flocks, now and the week ahead</p>');
     expect(tile).not.toMatch(/next \d+ days|this week/i);
-    // The card it must not be confused with is still there, and still looks back.
-    expect(dashboard).toContain('>This week</h3>');
-    expect(dashboard).toContain('Last {tw.windowDays} days.');
+    // The card it must not be confused with is still there, and still looks
+    // back, in its heading now (the line under it went with the fine print,
+    // 2026-11-28).
+    expect(dashboard).toContain('>This week (last {tw.windowDays} days)</h3>');
   });
 
   test('llms.txt sells Roost as it is sold: on sale in the venue dashboard', () => {
