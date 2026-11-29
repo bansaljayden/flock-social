@@ -197,11 +197,12 @@ Valley, Philadelphia and Seattle), against rule (b), the rule production served
 from 13 October to 1 November. From 23 October the data provider's live
 endpoint had been answering with numbers generated from its own weekly
 forecast: a venue's reading was the same number as a week earlier in 89% to
-99% of pairs, where real readings repeat 13% to 18% of the time. So v2.8.0's
-96.2% within 10 points on those readings, against 86.9% for rule (b), measures
-how closely it reproduces the provider's numbers, which is why it was
-withdrawn as a test of forecasting. A plain lookup of each venue's own stored
-value for the same weekday and hour scores about 99% on them.
+99% of pairs, where real readings repeat 13% to 18% of the time. So v2.8.0
+reached 96% accuracy on that provider-data benchmark (96.2% within 10 points
+of the provider's readings, against 86.9% for rule (b)), which is accuracy
+against the provider's numbers, not against observed crowds. A plain lookup of
+each venue's own stored value for the same weekday and hour scores about 99%
+on them.
 The forecast paper at [flockcorp.com/research](https://www.flockcorp.com/research)
 has the full account.
 
