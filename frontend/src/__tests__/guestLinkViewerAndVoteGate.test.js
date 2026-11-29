@@ -144,7 +144,8 @@ describe('GuestInvite: a vote is for somebody who is going', () => {
     const { container } = mount({ '': () => reply(200, PLAN) });
     await screen.findByRole('heading', { level: 1, name: /friday night out/i });
     expect(screen.getByRole('button', { name: /kome/i })).toBeTruthy();
-    expect(container.textContent).toMatch(/Pick one\. You can change it\./);
+    // No line over a list that can be voted on: the gate's reasons are gone.
+    expect(container.textContent).not.toMatch(/The vote only counts people who are going|Answer above first, then you can vote/);
     expect(container.textContent).toMatch(/Your vote/);
   });
 

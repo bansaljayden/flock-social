@@ -39,7 +39,6 @@ const CSS = `
   --fl-card: #fbf9f3;
   --fl-ink: #16283d;
   --fl-ink-2: #33475e;
-  --fl-ink-3: #55637a;
   --fl-accent: #1e293b;
   --fl-accent-ink: #ffffff;
   --fl-rule: rgba(22, 40, 61, 0.16);
@@ -59,7 +58,6 @@ const CSS = `
     --fl-card: #1d293d;
     --fl-ink: #f4efe3;
     --fl-ink-2: #c8c3b2;
-    --fl-ink-3: #9aa4b2;
     --fl-accent: #f1ede0;
     --fl-accent-ink: #1e293b;
     --fl-rule: rgba(244, 239, 227, 0.18);
@@ -140,8 +138,6 @@ const CSS = `
 .fl-store { display: flex; justify-content: center; padding: 12px; margin: 0 0 20px; }
 .fl-appstore { display: inline-block; line-height: 0; }
 .fl-appstore img { height: 48px; width: auto; display: block; }
-.fl-or { text-align: center; font-size: 14px; color: var(--fl-ink-3); margin: 0 0 14px; }
-.fl-note { font-size: 14px; color: var(--fl-ink-3); margin: 22px 0 0; }
 `;
 
 const pathCode = () => {
@@ -225,10 +221,8 @@ export default function FriendLink() {
             <div className="fl-store">
               <AppStoreBadge className="fl-appstore" />
             </div>
-            <p className="fl-or">No iPhone? Flock runs in your browser too.</p>
             <button type="button" className="fl-btn fl-btn-primary" onClick={() => go('/signup')}>Use Flock in your browser</button>
             <button type="button" className="fl-btn fl-btn-quiet" onClick={() => go('/app')}>I already have an account</button>
-            <p className="fl-note">Nothing is sent until you say so. Flock asks before adding anyone.</p>
           </>
         ) : (
           <>
