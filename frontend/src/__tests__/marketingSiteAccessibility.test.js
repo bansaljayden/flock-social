@@ -1096,7 +1096,13 @@ describe('copy rules (DESIGN-STANDARD)', () => {
     // that forecast. The nowcast weights served from mid-October were chosen
     // on these same readings (backend/scripts/ml/MODEL-METRICS.md), so the
     // bare "None of them was used to set the forecast" stays banned.
-    expect(page).toContain(`note="Share of the same ${s.rows.toLocaleString('en-US')} live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026, each scored one hour ahead. Flock here is the forecast served from 26 September to mid-October, which moved each venue's weekly pattern with its own latest live readings. We replayed it on every reading, and its settings were fixed before the first one. Higher is better."`);
+    // Since 2026-11-28 that scope is the chart's own line in body type under
+    // its title (a small caption under the bars before), and it still names
+    // the forecast, the replay, the horizon, the readings, the venues, the
+    // cities and the dates, and stands in the rendered page.
+    const scope = `The forecast Flock served from 26 September to mid-October, replayed one hour ahead on ${s.rows.toLocaleString('en-US')} live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026. Its settings were fixed before the first one.`;
+    expect(page).toContain(`scope="${scope}"`);
+    expect(text).toContain(scope);
     expect(page).not.toContain('None of them was used to set the forecast. ');
 
     // Bold headline, with the metric, version, population and scope visible.

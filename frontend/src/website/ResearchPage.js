@@ -55,8 +55,8 @@ export const PAPER_CITATION = {
 // weights went to zero in mid-October, replayed on all 119,939 live readings of
 // 2026-09-09..10-08 against the stored weekly curve (MODEL-METRICS.md, the
 // month section). The readings of 09-09..25 came before it went live, so the
-// note calls them replayed, never served. Its weights were fitted on
-// 09-01..05, so the note says they were fixed before the first reading, and
+// chart's scope line calls them replayed, never served. Its weights were
+// fitted on 09-01..05, so the line says they were fixed before the first one, and
 // says it of that forecast only: the nowcast weights served from mid-October
 // were chosen on these same readings (MODEL-METRICS.md, "The two- and
 // three-hour nowcast weights set to zero"). Production has served Starling
@@ -93,11 +93,15 @@ const COUNTER = [
 const pct = (v) => `${v.toFixed(1)}%`;
 
 // Bars are drawn to 80% of the row so the value printed after them always
-// fits. The value is the information; the bar is decoration.
-function Chart({ title, usLabel, themLabel, rows, note }) {
+// fits. The value is the information; the bar is decoration. `scope` is what
+// the figures were measured on, in body type right under the title (a small
+// caption under the bars until 2026-11-28): a figure is never shown without
+// it.
+function Chart({ title, scope, usLabel, themLabel, rows }) {
   return (
     <figure className="rs-chart">
       <h3>{title}</h3>
+      <p className="rs-scope">{scope}</p>
       <p className="rs-key">
         <span><i className="rs-sw us" aria-hidden="true" />{usLabel}</span>
         <span><i className="rs-sw them" aria-hidden="true" />{themLabel}</span>
@@ -122,7 +126,6 @@ function Chart({ title, usLabel, themLabel, rows, note }) {
           </div>
         ))}
       </div>
-      <figcaption className="rs-note">{note}</figcaption>
     </figure>
   );
 }
@@ -233,17 +236,17 @@ export default function ResearchPage() {
             <h2>The numbers side by side</h2>
             <Chart
               title="Flock against the popular-times chart"
+              scope="The forecast Flock served from 26 September to mid-October, replayed one hour ahead on 119,939 live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026. Its settings were fixed before the first one."
               usLabel="Flock"
               themLabel="Chart"
               rows={FORECAST}
-              note="Share of the same 119,939 live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026, each scored one hour ahead. Flock here is the forecast served from 26 September to mid-October, which moved each venue's weekly pattern with its own latest live readings. We replayed it on every reading, and its settings were fixed before the first one. Higher is better."
             />
             <Chart
               title="Owl against the heat rule it replaced"
+              scope="Frames counted exactly by owl-4.9, the Owl that Flux ran until 3 November, on the test splits of six benchmark sets, which no model trained on."
               usLabel="Owl"
               themLabel="Rule"
               rows={COUNTER}
-              note="Frames counted exactly by owl-4.9, the Owl that Flux ran until 3 November, on the test splits of six benchmark sets, which no model trained on. The Owl paper has the rest, including owl-5.1, which Flux runs now."
             />
           </div>
         </section>
