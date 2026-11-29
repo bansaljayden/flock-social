@@ -14,10 +14,15 @@ const svc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'ml', 'bestTim
 // Philadelphia and the Lehigh Valley, served venues first within this budget,
 // and stored a forecast row when the vendor had no live value; the app serves
 // a card for any place id, so most served venues were never polled. The
-// provider's subscription ended on 2026-11-25, so the README tells it in the
-// past tense ("How collection worked") and never says the collector still asks.
+// provider's subscription ended on 2026-11-25, so the docs tell it in the
+// past tense ("How collection worked") and never say the collector still asks.
+// The account moved from README.md to HOW-IT-WORKS.md on 2026-11-29, so both
+// files are read.
 test('the README describes the venues the collector actually polled', () => {
-  const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8').replace(/\s+/g, ' ');
+  const readme = ['README.md', 'HOW-IT-WORKS.md']
+    .map((f) => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8'))
+    .join(' ')
+    .replace(/\s+/g, ' ');
   // The default scope, which a holdout hour sweeps after the holdout city.
   assert.match(collect, /const trainingScope = [^;]*: \['philly', 'lehigh'\];/);
   assert.match(collect, /WHERE v\.is_active = true AND v\.besttime_venue_id IS NOT NULL/);
