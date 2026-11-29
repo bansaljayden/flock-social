@@ -289,10 +289,12 @@ const forecastIsLocked = (card) => !!card
   && !(Array.isArray(card.hourly) && card.hourly.length > 0)
   && !(typeof card.best_time === 'string' && card.best_time.trim());
 
-// Copy lives here, said once, so the printed line and the spoken one cannot
-// drift apart. Every noun in it is a real, shipping part of the venue sheet in
-// the app: the 12-hour chart, the best-time line, the Busiest Hours tile. No
-// price, no trial, no feature that does not exist.
+// Said to a screen reader when a card lands (cardSentence). On screen the
+// card's own button, "See the hour-by-hour forecast in Flock", says it; the
+// printed line under the best time went with the fine print on 2026-11-28.
+// Every noun in it is a real, shipping part of the venue sheet in the app:
+// the 12-hour chart, the best-time line, the Busiest Hours tile. No price, no
+// trial, no feature that does not exist.
 const LOCKED_FORECAST_COPY = 'The hour by hour forecast, the best time to go and when it peaks are in the app.';
 
 // PAST THE THREE A DAY. With the paywall on, the demo shows a visitor the crowd
@@ -993,13 +995,8 @@ export default function LiveDemo() {
     ? null
     : (photoFailed ? VENUE_PHOTO_PLACEHOLDER : photoHrefFor(selectedPhoto));
 
-  // Read once and used twice, so the "Best time to go" line and the locked
-  // note can never both decide they are the right thing to draw.
   const bestTime = (typeof selected?.best_time === 'string' && selected.best_time) ? selected.best_time : null;
   const covered = crowdCovered(selected);
-  // A covered card has its own panel, so the forecast line would say the same
-  // boundary twice.
-  const forecastLocked = !covered && forecastIsLocked(selected);
   const score = pct(selected?.score);
   const dialLabel = selected
     ? (shut
@@ -1036,7 +1033,6 @@ export default function LiveDemo() {
 
   const busy = phase === 'loading' || phase === 'card-loading';
   const emptyMsg = emptySentence(resultQuery);
-  const comparable = (mapState === 'failed' ? listVenues : shownVenues).length;
 
   return (
     <div className="lpd">
@@ -1289,24 +1285,6 @@ export default function LiveDemo() {
                   : <p className="lpd-best">Best time to go: <strong>{bestTime}</strong></p>
               )}
 
-              {/* Where the free half ends. Quiet, ruled off, same ink as the
-                  rest of the card: this is the product boundary, so it must
-                  not borrow anything from the error state sitting a few lines
-                  up. The CTA under it already says where to go, so this line
-                  adds no second button and makes no offer. */}
-              {forecastLocked && (
-                <p style={{
-                  margin: '14px 0 0',
-                  paddingTop: 12,
-                  borderTop: '1px solid var(--rule)',
-                  fontSize: 13.5,
-                  lineHeight: 1.5,
-                  color: 'var(--ink-3)',
-                }}>
-                  {LOCKED_FORECAST_COPY}
-                </p>
-              )}
-
               {hourly.length > 0 && (
                 <div className="lpd-chart" role="img" aria-label={chartSummary}>
                   {hourly.map((h, i) => {
@@ -1361,7 +1339,7 @@ export default function LiveDemo() {
                 </div>
               )}
 
-              {(note || comparable > 1) && (
+              {note && (
                 <p className="lpd-note">
                   {/* The note sits under the chart, so it is read off the bars
                       drawn when there are any: while a serving switch is on,
@@ -1373,12 +1351,7 @@ export default function LiveDemo() {
                       (2026-11-06). A covered card has no number, so it gets
                       neither the note nor the "updated" age of a reading it
                       hides. */}
-                  {note && <>{note.text}{ageMs != null ? ` · updated ${agoLabel(ageMs)}` : ''}.</>}
-                  {/* Counted off whatever the visitor can actually reach: pins
-                      when there is a map, the fallback list when there is not.
-                      Reading the pin count while showing the list is how "tap
-                      another pin" survives on a page with no pins. */}
-                  {comparable > 1 && `${note ? ' ' : ''}${mapState === 'ready' ? 'Tap another pin to compare.' : 'Pick another spot to compare.'}`}
+                  {note.text}{ageMs != null ? ` · updated ${agoLabel(ageMs)}` : ''}.
                 </p>
               )}
               <a className="lp-btn lp-btn-navy lpd-cta" href="#get">See the hour-by-hour forecast in Flock</a>

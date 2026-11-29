@@ -1019,15 +1019,18 @@ describe('the locked-forecast copy', () => {
   });
 });
 
-describe('the demo card renders the boundary', () => {
-  test('the note is drawn from the shared copy, not retyped', () => {
-    expect(demoSource).toContain('{forecastLocked && (');
-    expect(demoSource).toContain('{LOCKED_FORECAST_COPY}');
-    // A covered card has its own panel, so the forecast line stands down there.
-    expect(demoSource).toContain('const forecastLocked = !covered && forecastIsLocked(selected);');
+describe('the demo card says the boundary once, in its button', () => {
+  // The printed line under the best time went with the site's fine print on
+  // 2026-11-28. The card's one button says the same thing ("See the
+  // hour-by-hour forecast in Flock"), and a screen reader still hears the
+  // line when the card lands (cardSentence, below).
+  test('no printed copy of the line in the ready card', () => {
+    const ready = demoSource.slice(demoSource.indexOf("{phase === 'ready' && selected && ("));
+    expect(ready).not.toContain('{LOCKED_FORECAST_COPY}');
+    expect(ready).toContain('See the hour-by-hour forecast in Flock</a>');
   });
 
-  test('it lives in the ready card, not in the error branch', () => {
+  test('it never appears in the error branch', () => {
     // A visitor must never meet this line dressed as a failure, and it must
     // never appear over a "Try again" button.
     const errorBranch = demoSource.slice(
@@ -1035,35 +1038,12 @@ describe('the demo card renders the boundary', () => {
       demoSource.indexOf('{busy && (')
     );
     expect(errorBranch).not.toContain('LOCKED_FORECAST_COPY');
-    const ready = demoSource.slice(demoSource.indexOf("{phase === 'ready' && selected && ("));
-    expect(ready).toContain('{LOCKED_FORECAST_COPY}');
   });
 
-  test('it sits between the best-time line and the chart', () => {
-    const ready = demoSource.slice(demoSource.indexOf("{phase === 'ready' && selected && ("));
-    const best = ready.indexOf('{bestTime && (');
-    const note = ready.indexOf('{forecastLocked && (');
-    const chart = ready.indexOf('{hourly.length > 0 && (');
-    expect(best).toBeGreaterThan(-1);
-    expect(note).toBeGreaterThan(best);
-    expect(chart).toBeGreaterThan(note);
-  });
-
-  test('the best-time line and the note read the same one value', () => {
-    // Two independent reads of `selected.best_time` could disagree, and then
-    // the card would say the best time is in the app directly under it.
+  test('the best-time line reads the one value', () => {
     const ready = demoSource.slice(demoSource.indexOf("{phase === 'ready' && selected && ("));
     expect(ready).not.toContain('typeof selected.best_time');
     expect(demoSource).toContain('const bestTime = (typeof selected?.best_time === \'string\' && selected.best_time) ? selected.best_time : null;');
-  });
-
-  test('the CTA under it is the only call to action', () => {
-    // Restraint (DESIGN-STANDARD I): the section already has one button pointing at
-    // the app; the note must not grow a second one.
-    const ready = demoSource.slice(demoSource.indexOf("{phase === 'ready' && selected && ("));
-    const noteBlock = ready.slice(ready.indexOf('{forecastLocked && ('), ready.indexOf('{hourly.length > 0 && ('));
-    expect(noteBlock).not.toContain('<button');
-    expect(noteBlock).not.toContain('<a ');
   });
 });
 

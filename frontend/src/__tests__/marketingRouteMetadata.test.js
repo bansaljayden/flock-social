@@ -243,10 +243,12 @@ describe('the register matches the company that exists', () => {
     expect(terms).toMatch(/\("Flock", "we", "us"\)/);
   });
 
-  test('support answers in the first person and promises no response time', () => {
+  test('support promises no response time and no headcount', () => {
+    // The "I read every message." line under the heading went with the
+    // site's fine print on 2026-11-28.
     const { container, unmount } = mount('SupportPage.js');
     const copy = collapse(container.textContent);
-    expect(copy).toContain('I read every message.');
+    expect(copy).not.toMatch(/a small team/i);
     // A support SLA nobody is staffed to meet is worse than none.
     expect(copy).not.toMatch(/within \d+ (hours|business days|days)/i);
     unmount();

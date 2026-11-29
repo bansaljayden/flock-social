@@ -99,7 +99,7 @@ export function layoutNotes(layout, notes, h = H) {
   });
 }
 
-export default function AnnotatedShot({ id, layout = 'center', shot, notes, caption, className = '' }) {
+export default function AnnotatedShot({ id, layout = 'center', shot, notes, className = '' }) {
   const x0 = phoneLeft(layout);
   const W = stageWidth(layout);
   const right = x0 + P + G;
@@ -165,7 +165,6 @@ export default function AnnotatedShot({ id, layout = 'center', shot, notes, capt
           ))}
         </ol>
       </div>
-      {caption ? <figcaption className="lp-fig-cap">{caption}</figcaption> : null}
     </figure>
   );
 }

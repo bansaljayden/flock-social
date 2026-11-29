@@ -8,8 +8,8 @@
  *
  *   1. the badge is Apple's own artwork, byte for byte, and links to the
  *      listing everywhere it appears (home twice, /how-it-works, /about, /tap);
- *   2. the day itself is on the record: the dated line in the home hero and
- *      the November 4, 2026 milestone on /about;
+ *   2. the day itself is on the record: the November 4, 2026 milestone on
+ *      /about (the dated line under the home hero's pill went 2026-11-28);
  *   3. nothing public still says the app is not out, in review or TestFlight
  *      only, and the JSON-LD names the listing as the app's;
  *   4. the picture of the listing in #get (2026-11-05, AppStoreListing.js):
@@ -61,7 +61,7 @@ const APPLE_BADGE_SHA256 = 'a26fc5b38380272c92e9019a2eb8b45542a66814b3e2b203772d
 const AppStoreBadge = require('../website/AppStoreBadge').default;
 const { APP_STORE_URL, APP_STORE_BADGE } = require('../website/AppStoreBadge');
 const AppStoreListing = require('../website/AppStoreListing').default;
-const { LISTING_ALT, LISTING_TAKEN, LISTING_ID } = require('../website/AppStoreListing');
+const { LISTING_ALT, LISTING_ID } = require('../website/AppStoreListing');
 const LandingPage = require('../website/LandingPage').default;
 const AboutPage = require('../website/AboutPage').default;
 const HowItWorksPage = require('../website/HowItWorksPage').default;
@@ -133,15 +133,17 @@ describe("Apple's badge, and only Apple's", () => {
 
 // ───────────────────────────────────────────────────────────────────────────
 describe('the home page', () => {
-  test('the hero carries the badge and the day, outside the part that moves', () => {
+  test('the hero carries the badge and its pill, outside the part that moves', () => {
     const { container } = render(React.createElement(LandingPage));
     const row = container.querySelector('.lp-hero .lp-hero-store');
     expect(row).not.toBeNull();
     expect(row.closest('.lp-hero-copy')).toBeNull();
     expect(row.querySelector('a.lp-appstore').getAttribute('href')).toBe(LISTING);
     const note = row.querySelector('.lp-hero-store-note');
-    expect(flat(note.textContent)).toBe('Now on the App Store. Released November 4, 2026');
-    expect(note.querySelector('time').getAttribute('dateTime') || note.querySelector('time').getAttribute('datetime')).toBe('2026-11-04');
+    // The release date that sat under the pill went with the page's fine
+    // print on 2026-11-28; /about keeps the day as a milestone.
+    expect(flat(note.textContent)).toBe('Now on the App Store');
+    expect(note.querySelector('time')).toBeNull();
   });
 
   test('#get leads with the badge and points anyone without an iPhone at the web sign-up', () => {
@@ -271,22 +273,20 @@ describe('the picture of the listing', () => {
     expect(a.getAttribute('href')).toBe(LISTING);
     expect(a.getAttribute('target')).toBe('_blank');
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
-    // Named by its alt, in plain words.
+    // Named by its alt, in plain words, dated: the listing changes (ratings,
+    // the developer), so the picture says the day it shows (2026-11-28: the
+    // date moved here from a caption under the picture).
     const img = a.querySelector('picture img');
-    expect(LISTING_ALT).toBe('Flock Social App on the App Store');
+    expect(LISTING_ALT).toBe('Flock Social App on the App Store, as of November 5, 2026');
     expect(img.getAttribute('alt')).toBe(LISTING_ALT);
     expect(a.hasAttribute('aria-label')).toBe(false);
     // Below the fold: lazy, and its box held before the file arrives.
     expect(img.getAttribute('loading')).toBe('lazy');
     expect(img.getAttribute('decoding')).toBe('async');
     expect([img.getAttribute('width'), img.getAttribute('height')]).toEqual(['613', '284']);
-    // The only words in the figure are the dated caption.
-    const cap = fig.querySelector('figcaption');
-    expect(flat(fig.textContent)).toBe(flat(cap.textContent));
-    expect(flat(cap.textContent)).toBe('Flock’s App Store listing, as of November 5, 2026.');
-    const when = cap.querySelector('time');
-    expect(when.getAttribute('dateTime') || when.getAttribute('datetime')).toBe(LISTING_TAKEN);
-    expect(LISTING_TAKEN).toBe('2026-11-05');
+    // No words under the picture: no caption, nothing else in the figure.
+    expect(fig.querySelector('figcaption')).toBeNull();
+    expect(flat(fig.textContent)).toBe('');
   });
 
   test('each layout comes at 1x and 2x as WebP, with a 2x PNG for a browser without WebP', () => {

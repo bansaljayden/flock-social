@@ -130,12 +130,12 @@ describe('the page only sells things that exist', () => {
     const sentences = venueCard.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+|<[^>]*>|"/);
     const naming = sentences.filter((s) => /\bevents?\b/i.test(s));
     expect(naming.length).toBeGreaterThan(0);
-    // Since 2026-11-27 the plan card states the condition once, in the line
-    // that introduces its list ("Every verified venue gets these free:"),
-    // where each item used to end with "once verified". An item of that list
-    // carries the condition through that line; every other sentence that
-    // names events still has to say it itself.
-    const underVerified = /Every verified venue gets these free:<\/p>\s*<ul className="lp-list">([\s\S]*?)<\/ul>/.exec(venueCard);
+    // The plan card states the condition once, in its name ("For verified
+    // venues", since 2026-11-28; the line that introduced its list said it
+    // from 2026-11-27, and each item ended with "once verified" before that).
+    // An item of that list carries the condition through the card's name;
+    // every other sentence that names events still has to say it itself.
+    const underVerified = /<h3>For verified venues<\/h3>\s*<div className="lp-plan-price">Free<\/div>\s*<ul className="lp-list">([\s\S]*?)<\/ul>/.exec(venueCard);
     expect(underVerified).not.toBeNull();
     const listed = underVerified[1].replace(/\s+/g, ' ');
     let inTheList = 0;
@@ -190,17 +190,22 @@ describe('the page only sells things that exist', () => {
     // an unverified one with nothing (incoming-flocks, intelligence) or refuse
     // it (review replies), and promotions show only for verified venues.
     expect(venueCard).toMatch(/Once your venue is verified, a free account/);
-    // The plan card says it once, above its list (2026-11-27), where each
-    // item used to end with "once verified".
-    expect(venueCard).toMatch(/Every verified venue gets these free:/);
+    // The plan card says it once, in its name (2026-11-28), where each item
+    // used to end with "once verified". The name is an h3, so the crawler
+    // copy carries the condition too.
+    expect(venueCard).toMatch(/<h3>For verified venues<\/h3>/);
     expect(venueCard).toMatch(/See the flocks with you in their vote</);
     expect(venueCard).toMatch(/Reply to reviews from people who went</);
     expect(api).toMatch(/replyToReview/);
 
-    // "Your own hour-by-hour forecast, from the model the app runs"
-    expect(venueCard).toMatch(/hour-by-hour forecast/i);
-    expect(api).toMatch(/venue-dashboard\/intelligence/);
-    expect(app).toMatch(/getVenueIntelligence\(/);
+    // "Your own hour-by-hour forecast, from the model the app runs": the
+    // Roost line that said it left the card with the fine print on
+    // 2026-11-28 (/how-it-works still says it). Wherever it comes back, the
+    // route and the call behind it have to exist.
+    if (/hour-by-hour forecast/i.test(venueCard)) {
+      expect(api).toMatch(/venue-dashboard\/intelligence/);
+      expect(app).toMatch(/getVenueIntelligence\(/);
+    }
   });
 
   test('the home page goes from the crowd list straight to the live demo', () => {
@@ -310,10 +315,13 @@ describe('the page only sells things that exist', () => {
     expect(llms).toContain('Roost, the venue plan, is $99 a month or $990 a year per location, on sale in the venue dashboard on flockcorp.com since November 10, 2026, with a 14-day free trial');
   });
 
-  test('the homepage venue card says where Roost is sold, not that it is not on sale', () => {
-    const landing = fs.readFileSync(path.join(REPO, 'frontend', 'src', 'website', 'LandingPage.js'), 'utf8');
-    expect(landing).not.toMatch(/Roost, the paid plan, is not on sale yet/);
-    expect(landing).toContain('Free account<small>Roost, the paid plan, is sold in the venue dashboard</small>');
+  test('the homepage venue card never says Roost is not on sale', () => {
+    // The card said where Roost is sold ("Roost, the paid plan, is sold in the
+    // venue dashboard") until 2026-11-28, when that line went with the page's
+    // fine print; /how-it-works names Roost and where it is sold.
+    // `visible`: the page's comments record the retired wording.
+    expect(visible).not.toMatch(/Roost, the paid plan, is not on sale yet/);
+    expect(visible).not.toMatch(/not on sale/i);
   });
 
   test('/how-it-works says where Roost is sold, not that a venue can write in early', () => {
@@ -331,7 +339,7 @@ describe('the page only sells things that exist', () => {
   });
 
   test('the SOS email on the page is the one the backend sends', () => {
-    // The card is captioned "The actual email." It printed "exact coordinates
+    // The card was captioned "The actual email." It printed "exact coordinates
     // included" after the real email had stopped claiming exactness (it prints
     // the phone's accuracy radius, or calls a coarse fix an area), and it
     // named no sender while the real one went out as "Flock Safety", an
@@ -341,7 +349,7 @@ describe('the page only sells things that exist', () => {
       path.join(REPO, 'backend', 'routes', 'safety.js'), 'utf8'
     );
     const start = JS.indexOf('<div className="lp-sos-mail">');
-    const end = JS.indexOf('className="lp-sos-cap"', start);
+    const end = JS.indexOf('{/* ---------------- venues', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     // Bold inside a line is the template's own (<strong>${safeName}</strong>),
@@ -543,19 +551,24 @@ describe('structural fingerprint', () => {
     // The venue list started 48px below the free one and the buttons landed
     // 14px apart (2026-11-06). Side by side the plans are one subgrid, each
     // part pinned to its row, which only holds while every plan keeps the
-    // order name, price, note, list, button.
+    // order name, price, list, button. (The note under each price went with
+    // the page's fine print on 2026-11-28.)
     expect(CSS).toMatch(/@supports \(grid-template-rows: subgrid\)/);
-    expect(CSS).toMatch(/grid-row: span 6; grid-template-rows: subgrid;/);
+    expect(CSS).toMatch(/grid-row: span 5; grid-template-rows: subgrid;/);
     const plans = visible.split('<div className="lp-plan">').slice(1);
     expect(plans.length).toBe(3); // Free, Pro (only while on sale), venues
     for (const p of plans) {
       const at = (re) => p.search(re);
-      const order = [/<h3>/, /className="lp-plan-price"/, /className="lp-plan-note"/, /className="lp-list"/, /className="lp-btn /];
+      const order = [/<h3>/, /className="lp-plan-price"/, /className="lp-list"/, /className="lp-btn /];
       const idx = order.map(at);
       expect(idx.every((i) => i > -1)).toBe(true);
       expect([...idx].sort((a, b) => a - b)).toEqual(idx);
     }
-    expect(visible).toMatch(/<div className="lp-plan-price">\$0<\/div>\s*<p className="lp-plan-note">No card needed\.<\/p>/);
+    expect(visible).not.toMatch(/className="lp-plan-note"/);
+    expect(visible).toMatch(/<div className="lp-plan-price">\$0<\/div>\s*<ul className="lp-list">/);
+    // Flock Pro is a subscription, so its price line keeps the billing
+    // period and how to cancel (Apple 3.1.2, state auto-renewal laws).
+    expect(visible).toMatch(/\{tax\}\. Cancel online any time\.\s*<\/small>/);
   });
 
   test('no eyebrows', () => {

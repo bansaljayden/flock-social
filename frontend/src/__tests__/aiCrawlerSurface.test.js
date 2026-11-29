@@ -94,7 +94,7 @@ const EXCLUDE = {
     // which is the cloaking line this file exists to hold. Since 2026-11-04
     // `.lp-appstore` is Apple's badge, an image link with no text of its own,
     // and the availability claim is in the paragraphs beside it, which this
-    // extraction carries ("Now on the App Store. Released November 4, 2026").
+    // extraction carries ("Now on the App Store").
     // `form.lp-form` and `.lp-form-status` left with the waitlist form
     // (2026-11-05); the page has no form now.
     '.lp-sos-mail',

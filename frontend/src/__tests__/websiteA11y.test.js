@@ -173,18 +173,16 @@ describe('LandingPage: images', () => {
     unmount();
   });
 
-  test('the plates load lazily, declare their size, and carry a caption or a full alt', () => {
+  test('the plates load lazily, declare their size, and carry a full alt', () => {
     // Every one sits below the fold, so none may compete with the hero for the
     // first paint, and a plate with no box would shift the text as it loads.
-    // Two captures go without a caption because their sections' own words
-    // name them: the vote (2026-10-21) and the venue dashboard (2026-10-22).
-    // Only those two, and each image must still say what is on the screen.
+    // No plate carries a caption since 2026-11-28 (the site's fine print went),
+    // so each image's alt has to say what is on the screen.
     const Page = load('LandingPage');
     const { container, unmount } = render(React.createElement(Page));
     // Three beats, the venue dashboard, and since 2026-10-21 the SOS sheet.
     const plates = container.querySelectorAll('figure.lp-plate');
     expect(plates).toHaveLength(5);
-    let uncaptioned = 0;
     for (const fig of plates) {
       const img = fig.querySelector('img');
       expect(img.getAttribute('loading')).toBe('lazy');
@@ -192,16 +190,9 @@ describe('LandingPage: images', () => {
       // 390 x 844, or the share of it a capture cut down to its sheet keeps.
       if (fig.classList.contains('is-cropped')) expect(Number(img.getAttribute('height'))).toBeLessThan(844);
       else expect(img.getAttribute('height')).toBe('844');
-      const cap = fig.querySelector('figcaption');
-      if (cap) {
-        expect(cap.textContent.trim().length).toBeGreaterThan(10);
-      } else {
-        uncaptioned += 1;
-        expect(img.getAttribute('src')).toMatch(/\/(chat|owner-dashboard)-dark/);
-        expect(img.getAttribute('alt').length).toBeGreaterThan(40);
-      }
+      expect(fig.querySelector('figcaption')).toBeNull();
+      expect(img.getAttribute('alt').length).toBeGreaterThan(40);
     }
-    expect(uncaptioned).toBeLessThanOrEqual(2);
     unmount();
   });
 });

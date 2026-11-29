@@ -23,10 +23,9 @@ import { APP_STORE_URL } from './AppStoreBadge';
    never stands in for the badge: the badge comes first in #get. Nothing moves:
    a hover only lightens the edge. Below the fold, so it loads lazily and
    never competes with the hero for the first paint. */
-export const LISTING_ALT = 'Flock Social App on the App Store';
-// The day the picture was taken. The listing changes (ratings, the developer
-// once the account moves), so the caption dates what it shows.
-export const LISTING_TAKEN = '2026-11-05';
+// The listing changes (ratings, the developer once the account moves), so
+// the alt text dates what the picture shows: the day it was taken.
+export const LISTING_ALT = 'Flock Social App on the App Store, as of November 5, 2026';
 export const LISTING_ID = 'listing';
 
 export default function AppStoreListing() {
@@ -58,9 +57,6 @@ export default function AppStoreListing() {
           />
         </picture>
       </a>
-      <figcaption className="lp-fig-cap">
-        Flock’s App Store listing, as of <time dateTime={LISTING_TAKEN}>November 5, 2026</time>.
-      </figcaption>
     </figure>
   );
 }

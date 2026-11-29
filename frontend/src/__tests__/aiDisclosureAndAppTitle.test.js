@@ -11,8 +11,9 @@
  *    never says it is software, is the deceptive-advertising shape the FTC
  *    describes, and Flock is on the App Store with a 13+ audience.
  *
- *    The disclosure is one sentence pair sitting directly under that line, so
- *    the warm framing and the fact arrive together. This suite pins it as
+ *    The disclosure is a sentence at the end of that line's own paragraph
+ *    (since 2026-11-28; a separate small note under it before that), so the
+ *    warm framing and the fact arrive together. This suite pins it as
  *    CONTENT rather than as a string in one file, because there are two files:
  *    api/marketing-page.js serves AI crawlers a block-for-block mirror of this
  *    page, and a disclosure that reaches humans but not the mirror (or the
@@ -67,12 +68,13 @@ const APP = fs
   .readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8')
   .replace(/\r\n/g, '\n');
 
-// The disclosure, as one string. Written here in the same characters the page
-// uses (a curly apostrophe in "app's"), because the mirror has to match the
-// rendered text byte for byte and a straight quote is exactly the kind of
-// difference a copy-paste introduces silently.
-const DISCLOSURE =
-  'Birdie is AI. It runs on Google Gemini, and the crowd numbers it quotes are the app’s own.';
+// The disclosure, and the paragraph it ends. Written here in the same
+// characters the page uses (a curly apostrophe in "you'd"), because the mirror
+// has to match the rendered text byte for byte and a straight quote is exactly
+// the kind of difference a copy-paste introduces silently.
+const DISCLOSURE = 'Birdie is AI, and it runs on Google Gemini.';
+const FRIEND_PARAGRAPH =
+  'Nick asks Birdie for somewhere cheaper, the way you’d ask a friend who knows the city, and drops its pick in the chat. ' + DISCLOSURE;
 
 // ───────────────────────────────────────────────────────────────────────────
 // Extraction, matching aiCrawlerSurface.test.js's rules for the home page.
@@ -115,8 +117,8 @@ const texts = (blocks) => blocks.map(([, text]) => text);
 // 1. The disclosure reaches a human
 // ═══════════════════════════════════════════════════════════════════════════
 describe('the landing page says Birdie is AI', () => {
-  test('the rendered page carries the disclosure as its own paragraph', () => {
-    expect(renderedHome).toContainEqual(['p', DISCLOSURE]);
+  test('the rendered page carries the disclosure in a paragraph of body copy', () => {
+    expect(renderedHome).toContainEqual(['p', FRIEND_PARAGRAPH]);
   });
 
   test('it names the model, so the "friend who knows the city" line cannot stand alone', () => {
@@ -129,20 +131,19 @@ describe('the landing page says Birdie is AI', () => {
 
   test('the disclosure sits with the anthropomorphic line, not somewhere else on the page', () => {
     // Adjacency is the whole point. A reader who takes in the friend framing
-    // and stops reading must already have been told. Directly after, in DOM
-    // order, is the strongest version of that this page's structure allows.
+    // and stops reading must already have been told. The same paragraph, the
+    // sentence right after it, is the strongest version of that there is.
     const all = texts(renderedHome);
     const friend = all.findIndex((t) => /ask a friend who knows the city/.test(t));
-    const disclosure = all.indexOf(DISCLOSURE);
     expect(friend).toBeGreaterThanOrEqual(0);
-    expect(disclosure).toBe(friend + 1);
+    expect(all[friend].endsWith(` ${DISCLOSURE}`)).toBe(true);
   });
 
   test('no em dash in the disclosure', () => {
     // DESIGN-STANDARD rule 1. An en dash is allowed in numeric ranges elsewhere on
     // the page; neither belongs in this sentence.
     expect(DISCLOSURE).not.toMatch(/[—–]/);
-    const paragraph = texts(renderedHome).find((t) => t.startsWith('Birdie is AI.'));
+    const paragraph = texts(renderedHome).find((t) => t.includes(DISCLOSURE));
     expect(paragraph).toBeDefined();
     expect(paragraph).not.toMatch(/[—–]/);
   });
@@ -153,12 +154,12 @@ describe('the landing page says Birdie is AI', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 describe('the AI-crawler mirror carries the same disclosure', () => {
   test('api/marketing-page.js serves it verbatim', () => {
-    expect(mirroredHome).toContainEqual(['p', DISCLOSURE]);
+    expect(mirroredHome).toContainEqual(['p', FRIEND_PARAGRAPH]);
   });
 
   test('at the same index as the rendered page, so the mirror stays block for block', () => {
-    expect(mirroredHome.indexOf(mirroredHome.find(([, t]) => t === DISCLOSURE)))
-      .toBe(renderedHome.indexOf(renderedHome.find(([, t]) => t === DISCLOSURE)));
+    expect(mirroredHome.indexOf(mirroredHome.find(([, t]) => t === FRIEND_PARAGRAPH)))
+      .toBe(renderedHome.indexOf(renderedHome.find(([, t]) => t === FRIEND_PARAGRAPH)));
     // And the whole page, which is what aiCrawlerSurface.test.js guards. Said
     // again here so a failure in THIS file is self-explaining: if the two
     // disagree, the disclosure assertions above are meaningless either way.
