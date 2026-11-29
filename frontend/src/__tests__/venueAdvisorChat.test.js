@@ -168,16 +168,19 @@ describe('Roost chat: the field is the surface', () => {
 });
 
 describe('Roost chat: a decline the owner can read', () => {
-  test('with freeText false the field is STILL drawn, disabled, with the reason beside it', async () => {
+  test('with freeText false the field is STILL drawn, disabled, and says so in itself', async () => {
     mount({ fetchQuestions: async () => QUESTIONS(false) });
     const input = await waitFor(field);
     // The regression this whole file exists to catch: the field must never be
     // the thing that disappears.
     expect(input).toBeTruthy();
     expect(input).toBeDisabled();
-    expect(screen.getByText(/typed questions are off/i)).toBeTruthy();
-    // And the chips, which do still work, are pointed at.
-    expect(screen.getByText(/suggested questions above still work/i)).toBeTruthy();
+    // The note under the box went with the fine print (2026-11-28); the box's
+    // own placeholder says typed questions are off, and the chips above it
+    // still work.
+    expect(input.getAttribute('placeholder')).toMatch(/typed questions are off/i);
+    expect(screen.queryByText(/suggested questions above still work/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'When do we peak this week?' })).toBeTruthy();
   });
 
   test('the decline never sells anything', async () => {
@@ -664,10 +667,10 @@ describe('Roost chat: it accumulates into a conversation', () => {
     expect(loads[1]).toBe('token-for-owner-two');
     expect(screen.queryByRole('button', { name: OWNER_ONE_CHIP })).toBeNull();
     // The entitlement went with it. Owner two's server said no to typed
-    // questions, so owner two gets the quiet box and the reason, not owner
-    // one's working one.
+    // questions, so owner two gets the quiet box saying so, not owner one's
+    // working one.
     expect(field()).toBeDisabled();
-    expect(screen.getByText(/typed questions are off for now/i)).toBeTruthy();
+    expect(field().getAttribute('placeholder')).toMatch(/typed questions are off/i);
     window.localStorage.removeItem('flockToken');
   });
 
@@ -792,14 +795,17 @@ describe('Roost chat: it accumulates into a conversation', () => {
 });
 
 describe('Roost chat: the chips start you off and then get out of the way', () => {
-  test('with nothing asked yet the chips are the offer, and so is the explainer', async () => {
+  // The lead-in paragraph under the greeter went with the fine print
+  // (2026-11-28): the chips are the offer on their own.
+  test('with nothing asked yet the chips are the offer, with no explainer under the greeter', async () => {
     mount();
     await waitFor(field);
     expect(screen.getByRole('button', { name: 'How does today look?' })).toBeTruthy();
-    expect(screen.getByText(/making your room more money/i)).toBeTruthy();
+    expect(screen.queryByText(/making your room more money/i)).toBeNull();
+    expect(screen.queryByText(/sources at the end/i)).toBeNull();
   });
 
-  test('once a conversation exists the chips fold behind one line, and the explainer stops repeating', async () => {
+  test('once a conversation exists the chips fold behind one line', async () => {
     mount();
     const input = await waitFor(field);
     fireEvent.change(input, { target: { value: 'a first question' } });
@@ -814,9 +820,6 @@ describe('Roost chat: the chips start you off and then get out of the way', () =
     fireEvent.click(opener);
     const chip = screen.getByRole('button', { name: 'How does today look?' });
     expect(chip.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    // The honesty paragraph was a first-run line, not a standing notice.
-    expect(screen.queryByText(/making your room more money/i)).toBeNull();
   });
 });
 
@@ -1073,23 +1076,24 @@ describe('an unverified venue: the reason is the intel card\'s, the box says wha
     expect(await screen.findByText(REASON)).toBeInTheDocument();
   });
 
-  test('the note never replaces the lead-in on a venue that has questions', async () => {
+  test('the note is never printed on a venue that has questions', async () => {
     mount({ unverifiedNote: 'Questions open once your venue is verified.' });
     await waitFor(field);
     expect(screen.queryByText('Questions open once your venue is verified.')).toBeNull();
   });
 });
 
-test('the free-text-off note does not point at chips that are not there', () => {
+test('nothing under the box points at chips that may not be there', () => {
   const src = require('fs').readFileSync(
     require('path').join(__dirname, '..', 'components', 'VenueAdvisorChat.js'), 'utf8');
-  // "The suggested questions above still work" is only true when there are
-  // some. An unlinked or unverified venue is answered with freeText false AND
-  // an empty lead and groups, so the modal pilot venue read a disabled box
-  // pointing at chips that were not on the screen. offReason a few rows up
-  // already says why the field is off.
-  expect(src).toMatch(/\{!freeText && \(lead\.length > 0 \|\| groups\.length > 0\) && \(/);
-  expect(src).not.toMatch(/\{!freeText && \(\s*\n\s*<p style=\{\{ fontSize: 'var\(--t-micro\)'/);
+  // "The suggested questions above still work" was only true when there were
+  // some: an unlinked or unverified venue is answered with freeText false AND
+  // an empty lead and groups. The note went with the fine print (2026-11-28);
+  // the box's placeholder says typed questions are off, and offReason in the
+  // greeter says why.
+  expect(src).not.toMatch(/suggested questions above still work/i);
+  expect(src).not.toMatch(/FREE_TEXT_OFF_NOTE/);
+  expect(src).toMatch(/const PLACEHOLDER_OFF = 'Typed questions are off right now';/);
 });
 
 // WHAT TO ASK NEXT (2026-10-28). The server suggests up to two follow-ups

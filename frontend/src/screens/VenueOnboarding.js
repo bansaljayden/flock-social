@@ -135,7 +135,7 @@ export default function VenueOnboarding({
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
           <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>Find your venue</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px' }}>Pick it from the list. That is how we match you to the crowd history we already hold for your address.</p>
+          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px' }}>Pick it from the list.</p>
           {venueOnboardingData.googlePlaceId ? (
             <div style={{ borderRadius: 'var(--r-md)', border: '1.5px solid rgba(240,234,216,0.35)', backgroundColor: 'rgba(240,234,216,0.08)', padding: '16px' }}>
               <div style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: '#f0ead8' }}>{venueOnboardingData.businessName}</div>
@@ -269,8 +269,7 @@ export default function VenueOnboarding({
       // Step 2: Category
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>What type of venue?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 20px' }}>Pick the best fit. You can change this later.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What type of venue?</h2>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             {venueCategories.map(cat => (
               <button className="hit44" key={cat} onClick={() => setVenueOnboardingData(d => ({ ...d, category: cat }))} style={{ padding: '10px 16px', borderRadius: 'var(--r-xl)', border: venueOnboardingData.category === cat ? '2px solid #f0ead8' : '1.5px solid rgba(148,163,184,0.15)', backgroundColor: venueOnboardingData.category === cat ? 'rgba(240,234,216,0.12)' : 'rgba(255,255,255,0.04)', color: venueOnboardingData.category === cat ? '#f0ead8' : 'rgba(148,163,184,0.7)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', transition: 'all 0.15s' }}>
@@ -283,8 +282,7 @@ export default function VenueOnboarding({
       // Step 3: Location
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>Where are you located?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px' }}>City or full address, so nearby customers can find you.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>Where are you located?</h2>
           {/* maxLength mirrors the server's bounds (venueProfile.js: location
               255, description 2000). Without them the form let someone type
               past the limit and only found out at the very last step. */}
@@ -299,14 +297,7 @@ export default function VenueOnboarding({
       // Step 4: Goals
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>What are your goals?</h2>
-          {/* "We'll customize your dashboard" was a promise nothing keeps.
-              backend/routes/venueProfile.js says it in its own header: goals
-              are owner-only and nothing reads them but the dashboard reading
-              them back. The dashboard is the same six tabs whichever of these
-              you tick. So the line now says the true thing, which is that we
-              are asking what you want out of this and keeping the answer. */}
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 20px' }}>Pick all that apply. You can change this later in Settings.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What are your goals?</h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {venueGoals.map(goal => {
               const selected = venueOnboardingData.goals.includes(goal);
@@ -325,8 +316,7 @@ export default function VenueOnboarding({
       // Step 5: Quick description
       () => (
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>Describe your venue in a line</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px' }}>What makes your place special? This shows on your Flock listing.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>Describe your venue in a line</h2>
           <SearchInputLocal as="textarea" aria-label="Venue description" maxLength={2000} initialValue={venueOnboardingData.description} onCommit={(v) => setVenueOnboardingData(d => ({ ...d, description: v }))} placeholder="e.g. Craft cocktail bar with live jazz on weekends" rows={3} autoComplete="off" data-lpignore="true" data-form-type="other" style={{ width: '100%', padding: '14px 16px', borderRadius: 'var(--r-md)', border: '1.5px solid rgba(148,163,184,0.15)', fontSize: 'var(--t-body)', fontWeight: '500', outline: 'none', boxSizing: 'border-box', backgroundColor: 'rgba(255,255,255,0.06)', color: 'white', resize: 'none', fontFamily: 'inherit' }} autoFocus />
         </div>
       ),
@@ -345,10 +335,9 @@ export default function VenueOnboarding({
       // Step 6: the room
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>How big is the room?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px', lineHeight: 1.5 }}>We measure how busy you are on a 0 to 100 scale. Your numbers turn that into people.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>How big is the room?</h2>
           {renderVenueField({
-            label: 'How many people fit', hint: 'Comfortably full, not the fire-code maximum.',
+            label: 'How many people fit comfortably',
             children: renderVenueNumber({ value: venueOnboardingData.capacity, onChange: (v) => setVenueOnboardingData(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: '220', ariaLabel: 'Capacity', suffix: 'people' }),
           })}
           {renderVenueField({
@@ -356,7 +345,7 @@ export default function VenueOnboarding({
             children: renderVenueChips({ label: 'Service style', options: venueServiceStyles, value: venueOnboardingData.serviceStyle, onChange: (v) => setVenueOnboardingData(d => ({ ...d, serviceStyle: v })) }),
           })}
           {renderVenueField({
-            label: 'Outdoor seating', hint: 'We already read the forecast. A patio changes what a warm Thursday is worth to you.',
+            label: 'Outdoor seating',
             children: renderVenueChips({
               label: 'Outdoor seating',
               options: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
@@ -369,8 +358,7 @@ export default function VenueOnboarding({
       // Step 7: groups, which is the only thing this app plans
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>What happens when a group shows up?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px', lineHeight: 1.5 }}>Flock plans groups, not solo visits. This is what we get asked before anyone leaves the house.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What happens when a group shows up?</h2>
           {renderVenueField({
             label: 'Bookings',
             children: renderVenueChips({ label: 'Reservation policy', options: venueReservationPolicies, value: venueOnboardingData.reservationPolicy, onChange: (v) => setVenueOnboardingData(d => ({ ...d, reservationPolicy: v })) }),
@@ -380,11 +368,11 @@ export default function VenueOnboarding({
             children: renderVenueNumber({ value: venueOnboardingData.largestWalkinGroup, onChange: (v) => setVenueOnboardingData(d => ({ ...d, largestWalkinGroup: v })), min: 1, max: 200, placeholder: '6', ariaLabel: 'Largest walk-in group', suffix: 'people' }),
           })}
           {renderVenueField({
-            label: 'How long a group usually stays', hint: 'Roughly. It is what tells someone waiting when the next table frees up.',
+            label: 'How long a group usually stays',
             children: renderVenueNumber({ value: venueOnboardingData.typicalDwellMinutes, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalDwellMinutes: v })), min: 10, max: 600, placeholder: '90', ariaLabel: 'Typical visit length in minutes', suffix: 'minutes' }),
           })}
           {renderVenueField({
-            label: 'Typical spend per person', hint: 'Groups in Flock often set a budget before they pick a place.',
+            label: 'Typical spend per person',
             children: renderVenueNumber({ value: venueOnboardingData.typicalSpendPerPerson, onChange: (v) => setVenueOnboardingData(d => ({ ...d, typicalSpendPerPerson: v })), min: 1, max: 1000, placeholder: '35', ariaLabel: 'Typical spend per person in dollars', suffix: 'dollars' }),
           })}
         </div>
@@ -392,14 +380,13 @@ export default function VenueOnboarding({
       // Step 8: the clock the front door does not show
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>What closes before you do?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px', lineHeight: 1.5 }}>Google shows your opening hours. It does not show when the kitchen stops or when the door tightens up.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What closes before you do?</h2>
           {renderVenueField({
             label: 'Kitchen stops taking orders at',
             children: renderVenueTime({ value: venueOnboardingData.kitchenLastOrder, onChange: (v) => setVenueOnboardingData(d => ({ ...d, kitchenLastOrder: v })), ariaLabel: 'Kitchen last order' }),
           })}
           {renderVenueField({
-            label: 'Last call at', hint: 'Leave blank if you do not serve alcohol.',
+            label: 'Last call at',
             children: renderVenueTime({ value: venueOnboardingData.lastCall, onChange: (v) => setVenueOnboardingData(d => ({ ...d, lastCall: v })), ariaLabel: 'Last call' }),
           })}
           {renderVenueField({
@@ -407,7 +394,7 @@ export default function VenueOnboarding({
             children: renderVenueChips({ label: 'Age policy', options: venueAgePolicies, value: venueOnboardingData.agePolicy, onChange: (v) => setVenueOnboardingData(d => ({ ...d, agePolicy: v, ageRestrictedAfter: v === 'all_ages' ? '' : d.ageRestrictedAfter })) }),
           })}
           {venueOnboardingData.agePolicy && venueOnboardingData.agePolicy !== 'all_ages' && renderVenueField({
-            label: 'From what time', hint: 'Leave blank if the rule applies all day. Otherwise we can tell a group with a younger friend to come earlier instead of turning up and being refused.',
+            label: 'From what time',
             children: renderVenueTime({ value: venueOnboardingData.ageRestrictedAfter, onChange: (v) => setVenueOnboardingData(d => ({ ...d, ageRestrictedAfter: v })), ariaLabel: 'Age restriction start time' }),
           })}
         </div>
@@ -415,10 +402,9 @@ export default function VenueOnboarding({
       // Step 9: the week
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>How does your week go?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px', lineHeight: 1.5 }}>We hold crowd history for a lot of venues. Where your answer and the history disagree is the useful part.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>How does your week go?</h2>
           {renderVenueField({
-            label: 'Nights you run something', hint: 'Trivia, live music, a league, a weekly special.',
+            label: 'Nights you run something',
             children: renderVenueChips({ label: 'Event nights', options: venueWeekdays, value: venueOnboardingData.eventNights, onChange: (v) => setVenueOnboardingData(d => ({ ...d, eventNights: v })), multi: true }),
           })}
           {venueOnboardingData.eventNights.length > 0 && renderVenueField({
@@ -444,14 +430,13 @@ export default function VenueOnboarding({
       // Step 10: the street
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>What is near you?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 24px', lineHeight: 1.5 }}>Our model is not allowed to know where you are, on purpose. So a stadium across the road is invisible to it unless you say so.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>What is near you?</h2>
           {renderVenueField({
             label: `Within a short walk (pick up to ${VENUE_MAX_ANCHORS})`,
             children: renderVenueChips({ label: 'Nearby anchors', options: venueAnchorTypes, value: venueOnboardingData.anchorTypes, onChange: (v) => setVenueOnboardingData(d => ({ ...d, anchorTypes: v })), multi: true, max: VENUE_MAX_ANCHORS }),
           })}
           {venueOnboardingData.anchorTypes.length > 0 && renderVenueField({
-            label: 'Name it', hint: 'The name is what lets us look up a schedule.',
+            label: 'Name it',
             children: (
               <SearchInputLocal aria-label="Nearby anchor detail" maxLength={200} initialValue={venueOnboardingData.anchorNote}
                 onCommit={(v) => setVenueOnboardingData(d => ({ ...d, anchorNote: v }))}
@@ -465,8 +450,7 @@ export default function VenueOnboarding({
       // Step 11: the catch-all, which is where the best answers come from
       () => (
         <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
-          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 6px' }}>Anything a stranger would not guess?</h2>
-          <p style={{ fontSize: 'var(--t-label)', color: 'rgba(148,163,184,0.6)', margin: '0 0 20px', lineHeight: 1.5 }}>The back room being quiet when the front is packed. Parking that fills by seven. Cash only after midnight. Write it how you would say it.</p>
+          <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: '#f0ead8', margin: '0 0 24px' }}>Anything a stranger would not guess?</h2>
           {/* The last box in the flow, and the one Launch Dashboard is tapped
               straight after. The tap publishes what is still pending before
               the click reaches the button, so the profile is created with the

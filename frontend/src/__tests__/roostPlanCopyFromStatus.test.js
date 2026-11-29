@@ -158,12 +158,15 @@ describe('the line under Settings\' plan buttons', () => {
 });
 
 describe('"Plans are set up by hand" is said only while checkout is off', () => {
-  test('checkout on replaces it with the address alone', () => {
-    const at = DASH.indexOf('{status?.checkoutAvailable\n');
+  // With checkout on the line goes altogether: the Roost card sells the plan,
+  // and the "Questions about a plan?" contact line went with the fine print
+  // (2026-11-28).
+  test('checkout on drops the line; checkout off prints the address beside the email request', () => {
+    const at = DASH.indexOf('{({ status }) => (status?.checkoutAvailable ? null : (');
     expect(at).toBeGreaterThan(-1);
     const branch = DASH.slice(at, DASH.indexOf('</p>', at));
-    expect(branch).toMatch(/\? <>Questions about a plan\? Write to \{VENUE_SALES_EMAIL\}\.<\/>/);
-    expect(branch).toMatch(/: <>Plans are set up by hand right now\. Write to \{VENUE_SALES_EMAIL\} and we will get you moved over\.<\/>/);
+    expect(branch).toMatch(/Plans are set up by hand right now\. Write to \{VENUE_SALES_EMAIL\} and we will get you moved over\./);
+    expect(DASH).not.toMatch(/Questions about a plan\?/);
   });
 
   test('billing off keeps its one sentence in Settings, untouched', () => {

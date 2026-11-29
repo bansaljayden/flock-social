@@ -4,15 +4,17 @@
  * A section of the Tables tab, for staffing: the average number of tables in
  * use at each hour of the day, on the venue's own clock when its zone is known
  * (the clock the Analytics hourly chart keeps) and on this device's when it is
- * not, which the line under the chart says. The stretch near the busiest hour
- * is drawn in the accent and the peak named in words under it. A skeleton
- * while the hours read is out; one line while that read has failed (App.js
- * asks again every few minutes); then the chart, drawn only when the week
- * brought something to draw. The averaging is lib/venueTables.js.
+ * not. The title says the bars are a 7-day average. The stretch near the
+ * busiest hour is drawn in the accent and the peak named in words under it.
+ * A skeleton while the hours read is out; one line while that read has failed
+ * (App.js asks again every few minutes); then the chart, drawn only when the
+ * week brought something to draw. The averaging is lib/venueTables.js.
  */
 import React from 'react';
 import TablesSection from './TablesSection';
-import { busiestText, hourLabel, hourOfIn, localHourOf, tableHoursChart } from '../../../lib/venueTables';
+import { busiestText, hourLabel, hourOfIn, tableHoursChart } from '../../../lib/venueTables';
+
+const TITLE = 'Tables in use by hour (7-day average)';
 
 // The bar well when the dashboard does not hand one down. It hands down
 // HOUR_BAR_WELL_PX, the well "Today, Hour by Hour" uses on Analytics, so the
@@ -39,15 +41,14 @@ export default function TablesByHour({ hours, colors, wellPx, timeZone }) {
   }
   if (hours === null) {
     return (
-      <TablesSection title="Tables in use by hour" colors={colors}>
+      <TablesSection title={TITLE} colors={colors}>
         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Tables by hour couldn't load.</p>
       </TablesSection>
     );
   }
   // The venue's clock when its zone is known and this device can keep it;
-  // otherwise this device's, said under the chart (hourOfIn).
+  // otherwise this device's (hourOfIn).
   const hourOf = hourOfIn(timeZone);
-  const venueClock = hourOf !== localHourOf;
   const chart = tableHoursChart(hours, hourOf);
   if (!chart) return null;
   const well = Number.isFinite(wellPx) && wellPx > 0 ? wellPx : DEFAULT_WELL_PX;
@@ -58,13 +59,13 @@ export default function TablesByHour({ hours, colors, wellPx, timeZone }) {
   const step = Math.max(1, Math.ceil(count / MAX_HOUR_LABELS));
   const busiest = busiestText(chart);
   return (
-    <TablesSection title="Tables in use by hour" colors={colors}>
+    <TablesSection title={TITLE} colors={colors}>
       {/* Built like "Today, Hour by Hour": each bar in a fixed well with its
           label under the well, in flow, so nothing has a height its contents
           can exceed, and minWidth 0 so a labelled column shrinks like the
           rest. The first label starts at its bar and the last ends at its
           bar, so neither hangs past the card. Hidden from screen readers:
-          the two lines under it say what the bars show. */}
+          the title and the line under it say what the bars show. */}
       <div aria-hidden="true" data-testid="tables-hours-chart" style={{ display: 'flex', gap: '2px', alignItems: 'flex-start', marginTop: '8px' }}>
         {chart.bars.map((slot, i) => {
           const busy = chart.busy.has(slot.hour);
@@ -94,9 +95,6 @@ export default function TablesByHour({ hours, colors, wellPx, timeZone }) {
       {busiest && (
         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '8px 0 0', lineHeight: 1.45 }}>{busiest}</p>
       )}
-      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: busiest ? '2px 0 0' : '8px 0 0', lineHeight: 1.45 }}>
-        {`Averages for each hour of the day over the last 7 days, on ${venueClock ? "your venue's clock" : "this device's clock"}.`}
-      </p>
     </TablesSection>
   );
 }

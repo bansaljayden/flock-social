@@ -41,7 +41,7 @@ import Icons from '../components/ui/Icons';
 // 2026-10-03; the card file's own comment says the dashboard does this).
 import VenueInsightCards, { clearAdvisorCards } from '../components/VenueInsightCards';
 import VenueAdvisorChat from '../components/VenueAdvisorChat';
-import { hourlySourcePhrase, peersSourcePhrase, stripPeakBars, stripRowMethod } from '../lib/crowd';
+import { hourlySourcePhrase, hourlyTypicalOnly, stripRowMethod } from '../lib/crowd';
 import VenueBillingControl, { VenueBillingStatus, roostPlanPriceLabel } from '../components/venue/VenueBillingControl';
 // The Flux sensor's table zones, on a tab of their own.
 import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
@@ -92,6 +92,19 @@ import { withSupportAddress } from '../components/ui/SupportAddress';
 // (backend services/clockWords.js), so the peak tiles say it the same way.
 // The hourly strips keep the forecast's own labels as their axis ticks.
 const spokenHourLabel = (label) => (label === '12 AM' ? 'midnight' : label === '12 PM' ? 'noon' : label);
+
+// WHETHER AN HOURLY CHART'S BARS ARE THIS VENUE'S, said in the chart's title.
+// Null for a chart of this venue's own estimates, which the title calls
+// projected. Read off the bars drawn first (each hour carries its own source,
+// and the current hour can be a rule-engine hour beside pattern bars), and only
+// with no bar naming a source off the model version, as the caption before it
+// was. lib/crowd.js words every hour not measured here "what is typical ...".
+const hourlyTypicalWords = (bars, modelVersion) => {
+  const phrase = hourlySourcePhrase(bars);
+  if (phrase === null) return modelVersion ? null : 'typical for your category';
+  if (hourlyTypicalOnly(bars)) return 'typical for your category';
+  return /what is typical/.test(phrase) ? 'some hours typical for your category' : null;
+};
 
 // When an incoming group is coming, from the row's event_time. The same
 // six-day rule App.js's formatEventTime applies to the consumer's own plans:
@@ -287,7 +300,7 @@ export function weeklyDigestOffered({ digestEnabled, verified, onRoost, hasListi
 // backend/services/venueDigest.js, rendered by
 // backend/templates/venueDigestEmail.js). No review ratings are in it, so the
 // line does not offer them.
-export const WEEKLY_DIGEST_DESCRIPTION = "A short email every Monday morning with Roost's cards for your venue: yesterday against your own numbers, your readings beside our estimates, your listing read back, and the week ahead with what is on around you, plus your tables when a Flux unit watches them. Off until you turn it on.";
+export const WEEKLY_DIGEST_DESCRIPTION = "A short email every Monday morning with Roost's cards for your venue: yesterday against your own numbers, your readings beside our estimates, your listing read back, and the week ahead with what is on around you, plus your tables when a Flux unit watches them.";
 
 // A save MERGES into the profile the GET returned. PUT /api/venue-profile
 // answers with the profile row only, and the GET adds what the server works
@@ -686,12 +699,6 @@ export default function VenueDashboard({
             const ttl = venueBusyNow.ttlMinutes || 90;
             const expiresMin = live ? Math.max(0, Math.round((Date.parse(live.expiresAt) - Date.now()) / 60000)) : null;
             const sliderValue = venueBusyDraft != null ? venueBusyDraft : (live ? live.percent : 50);
-            // What the number is labeled as on user surfaces, computed
-            // server-side (utils/venueLabel.js) from the venue's category and
-            // shipped on this payload. Never hardcode the words here:
-            // venueLabel.test.js greps this file for the old literal, and the
-            // fallback below is the one phrase that is true of any venue.
-            const saysLabel = venueBusyNow.attribution || 'the venue says';
             return (
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>How full are you compared to your capacity?</h3>
@@ -713,11 +720,7 @@ export default function VenueDashboard({
                       <div style={{ height: '100%', borderRadius: '2px', backgroundColor: colors.steel, width: `${Math.max(0, Math.min(100, (expiresMin / ttl) * 100))}%` }} />
                     </div>
                   </div>
-                ) : (
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
-                    Set it and users see your number instead of the forecast, labeled as yours. It expires after {ttl} minutes so you never have to remember to turn it off.
-                  </p>
-                )}
+                ) : null}
                 <div style={{ margin: '10px 0' }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: '2px' }}>
                     {/* Hanken's digits are natively monospaced (index.css header
@@ -768,9 +771,6 @@ export default function VenueDashboard({
                     </button>
                   )}
                 </div>
-                <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '10px 0 0', paddingTop: '8px', borderTop: '1px solid var(--border-light)', lineHeight: 1.5 }}>
-                  Free on every plan. Shown to users as "{saysLabel}". Reports from people at your venue outrank it.
-                </p>
               </div>
             );
     };
@@ -1000,14 +1000,7 @@ export default function VenueDashboard({
         ? venueIntel.todayHourly.slice(-8).reduce((a, b) => (b.score > a.score ? b : a))
         : null);
     const todayByDay = todayIntel ? (todayIntel.window || venueIntel.peakWindow) === 'day' : false;
-    // What made the strip's peak bars, one per venue, from the peak source
-    // and peak method the server attaches to each row while a serving switch
-    // is on. A rule-engine peak is read too, so a strip of category figures
-    // is never captioned as the crowd model's.
-    const stripPeaksFrom = venueStrip?.available
-      ? peersSourcePhrase(stripPeakBars([venueStrip.you, ...(venueStrip.competitors || [])]))
-      : null;
-    // The hours those peaks were read from. The server ranks bars, clubs and
+    // The hours the strip's peaks were read from. The server ranks bars, clubs and
     // restaurants on the evening and any other kind of place on its whole day
     // (peakWindow 'day'), so a coffee shop's strip says today, not tonight.
     // An answer without the field is an evening one, which is all the server
@@ -1093,7 +1086,7 @@ export default function VenueDashboard({
       roost: [
         'Crowd forecasts for your venue, today by the hour and a week out',
         'How your projected night compares to the venues around you',
-        "Roost's cards, every line naming where its number came from",
+        "Roost's cards: last night, the week ahead and what is around you",
         'Ask Roost a question and get the answer from your own numbers',
         // Named for the card it is, This Week on the Analytics tab. It read
         // "The weekly summary", one word away from the Monday email listed
@@ -1589,9 +1582,10 @@ export default function VenueDashboard({
           </div>
 
           {/* This week — deterministic counts from the venue's own rows. No
-              model, no estimates: every line is a SQL aggregate and says where
-              it came from, because a made-up figure on this tab has already
-              been deleted once (2026-08-14). */}
+              model, no estimates: every line is a SQL aggregate, because a
+              made-up figure on this tab has already been deleted once
+              (2026-08-14). The window is in the heading, and a count with a
+              week before it to compare says that number as its second line. */}
           {venueThisWeek?.available && (() => {
             const tw = venueThisWeek;
             const levelWord = (lvl) => (lvl == null ? null : lvl < 1.7 ? 'quiet' : lvl < 2.4 ? 'moderate' : 'busy');
@@ -1599,35 +1593,32 @@ export default function VenueDashboard({
               {
                 key: 'groups',
                 main: `${tw.groupsConsidering.thisWeek} group${tw.groupsConsidering.thisWeek === 1 ? '' : 's'} had you in a venue vote`,
-                sub: `${tw.groupsConsidering.lastWeek} the week before. From ${tw.groupsConsidering.source}.`,
+                sub: `${tw.groupsConsidering.lastWeek} the week before`,
               },
               {
                 key: 'reports',
                 main: `${tw.crowdReports.thisWeek} crowd report${tw.crowdReports.thisWeek === 1 ? '' : 's'} from people at your venue`
                   + (tw.crowdReports.avgLevel != null ? `, averaging ${levelWord(tw.crowdReports.avgLevel)}` : ''),
-                sub: `${tw.crowdReports.lastWeek} the week before. From ${tw.crowdReports.source}.`,
+                sub: `${tw.crowdReports.lastWeek} the week before`,
               },
               {
                 key: 'reviews',
-                main: `${tw.reviews.thisWeek} new review${tw.reviews.thisWeek === 1 ? '' : 's'}`
+                main: `${tw.reviews.thisWeek} new review${tw.reviews.thisWeek === 1 ? '' : 's'} on Flock`
                   + (tw.reviews.avgRating != null ? `, ${tw.reviews.avgRating} stars on average` : ''),
-                sub: `From ${tw.reviews.source}.`,
               },
               {
                 key: 'readings',
                 main: `${tw.yourReadings.thisWeek} live number${tw.yourReadings.thisWeek === 1 ? '' : 's'} set by you`
                   + (tw.yourReadings.medianPercent != null ? `, median ${tw.yourReadings.medianPercent}%` : ''),
-                sub: `From ${tw.yourReadings.source}.`,
               },
             ];
             return (
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-                <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>This week</h3>
-                <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '0 0 8px' }}>Last {tw.windowDays} days. Counted from your venue's own activity, nothing modeled.</p>
+                <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>This week (last {tw.windowDays} days)</h3>
                 {rows.map((r, i) => (
                   <div key={r.key} style={{ padding: '8px 0', borderTop: i === 0 ? 'none' : '1px solid var(--border-light)' }}>
                     <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: colors.navy, margin: 0 }}>{r.main}</p>
-                    <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '2px 0 0' }}>{r.sub}</p>
+                    {r.sub && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{r.sub}</p>}
                   </div>
                 ))}
               </div>
@@ -1752,12 +1743,6 @@ export default function VenueDashboard({
                   </div>
                 );
               })()}
-              {/* A day the venue's Google listing has it closed carries no
-                  number (the server forecasts nothing for it), and the dash
-                  under it says why rather than reading as missing data. */}
-              {venueIntel.week.some((d) => d.closed) && (
-                <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.5 }}>A dash marks a day your Google listing shows you closed.</p>
-              )}
             </div>
           )}
 
@@ -1767,7 +1752,7 @@ export default function VenueDashboard({
               no API. */}
           {venueStrip?.available && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>{stripAllDay ? 'Your Strip Today' : 'Your Strip Tonight'}</h3>
+              <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>{stripAllDay ? 'Your Strip Today (projected peak)' : 'Your Strip Tonight (projected evening peak)'}</h3>
               {[{ ...venueStrip.you, you: true }, ...venueStrip.competitors].map((v, i) => (
                 <div key={`${v.name}-${i}`} style={{ padding: '6px 0', borderTop: i === 0 ? 'none' : '1px solid var(--border-light)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1795,16 +1780,6 @@ export default function VenueDashboard({
                   )}
                 </div>
               ))}
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '8px 0 0' }}>
-                {/* Read off the peaks drawn while a serving switch is on:
-                    with the venue's pattern served, those bars are no
-                    model's. The rows carry no peak source with both
-                    switches off, and the old words stand. */}
-                {stripPeaksFrom
-                  ? `Projected ${stripAllDay ? 'peaks today' : 'evening peaks'} within 1.5 km, from ${stripPeaksFrom}.`
-                  : `Projected ${stripAllDay ? 'peaks today' : 'evening peaks'} within 1.5 km, from Flock's crowd model.`}
-                {venueStrip.orderingMinGap ? ` Venues within ${venueStrip.orderingMinGap} points are too close to rank.` : ''}
-              </p>
             </div>
           )}
 
@@ -1817,8 +1792,7 @@ export default function VenueDashboard({
               pill's own text says which it is. */}
           {intelReady && venueProfile?.google_place_id && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 6px' }}>Crowd badge for your website</h3>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.5 }}>A "how busy is it" badge, updated every 15 minutes from Flock's crowd numbers. Paste this where your site's HTML goes:</p>
+              <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Crowd badge for your website</h3>
               <button className="hit44"
                 onClick={async () => {
                   const snippet = `<img src="${BASE_URL}/api/badge/${venueProfile.google_place_id}.svg" alt="How busy is ${venueData.name}? From Flock" height="36">`;
@@ -1839,7 +1813,6 @@ export default function VenueDashboard({
             <div style={{ padding: '12px 14px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', marginBottom: '12px' }}>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Last hour check-ins</p>
               <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '4px 0 0' }}>{ownerSensorData.recent_checkins || 0}</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '4px 0 0' }}>People who checked in from the app or tapped a Flock tag at your venue.</p>
             </div>
           )}
           {ownerSensorData?.sensor_data && (() => {
@@ -2048,7 +2021,11 @@ export default function VenueDashboard({
           {/* Today, hour by hour — from the model */}
           {intelReady && venueIntel.todayHourly?.length > 0 && (
             <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-              <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>Today, hour by hour</h3>
+              {/* The chart's one qualifier is in its title: projected, or
+                  what is typical for the venue's category where no bar is
+                  this venue's own (hourlyTypicalWords, read off the bars drawn
+                  before the current score's model version). */}
+              <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 10px' }}>{`Today, hour by hour (${hourlyTypicalWords(venueIntel.todayHourly, venueIntel.model) || 'projected'})`}</h3>
               {/* Three fixes, all measured in a browser at 375px.
                   The bar sits in a fixed well and the hour label sits under
                   that well in flow, so no box here has a height its contents
@@ -2082,18 +2059,6 @@ export default function VenueDashboard({
                   </div>
                 ))}
               </div>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '8px 0 0' }}>
-                {/* From the bars drawn, hour by hour, and before the current
-                    score: its source says nothing about an hour it did not
-                    make, and with the venue's pattern served the current hour
-                    can be a rule-engine hour (no model version) while every
-                    later bar is the pattern's. */}
-                {hourlySourcePhrase(venueIntel.todayHourly)
-                  ? `From ${hourlySourcePhrase(venueIntel.todayHourly)}.`
-                  : venueIntel.model
-                    ? `Flock crowd model v${venueIntel.model}`
-                    : 'Flock rule engine: typical for a venue like yours, not measured here yet.'}
-              </p>
             </div>
           )}
 
@@ -2271,9 +2236,7 @@ export default function VenueDashboard({
 
               {/* Flocks with you in their vote (GET /incoming-flocks) */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-                <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.users(colors.steel, 14)} Flocks with you in their vote</h3>
-                {/* An owner new to the app has no reason to know the word. */}
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 10px' }}>A flock is a group of friends planning a night out in the Flock app.</p>
+                <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.users(colors.steel, 14)} Flocks with you in their vote</h3>
                 {/* Banner above the list, never instead of it — same rule as
                     the promotions and events tabs. */}
                 {venueListErrors.incomingFlocks && (
@@ -2350,18 +2313,19 @@ export default function VenueDashboard({
 
               {/* Your Events */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-                <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.calendar(colors.navy, 14)} Your events ({venueEventsList.length})</h3>
-                {/* Who sees these, said once above the list. It used to say
-                    nobody did, which was true until GET /public-events shipped
-                    (2026-10-20). An unverified venue is told what it is
-                    waiting on. The request button is not repeated here: the
-                    flocks card above already carries it on this tab, and one
-                    tab says it once (venueVerificationRequest.test.js). */}
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.5 }}>
-                  {venueIsVerified
-                    ? 'People signed in to Flock see your upcoming events on your venue page, soonest first, until the morning after each one.'
-                    : 'Your events show on your venue page in Flock once your venue is verified. Until then only you can see them.'}
-                </p>
+                <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: venueIsVerified ? '0 0 10px' : '0 0 4px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.calendar(colors.navy, 14)} Your events ({venueEventsList.length})</h3>
+                {/* An unverified venue is told what it is waiting on, once above
+                    the list: its rows carry no status line of their own
+                    (EVENT_STATUS_LINE leaves 'unverified' out). A verified
+                    venue's rows each say whether they are showing. The request
+                    button is not repeated here: the flocks card above already
+                    carries it on this tab, and one tab says it once
+                    (venueVerificationRequest.test.js). */}
+                {!venueIsVerified && (
+                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.5 }}>
+                    Your events show on your venue page in Flock once your venue is verified.
+                  </p>
+                )}
                 {/* Banner, not a replacement for the list — same reasoning as
                     the promotions tab above. */}
                 {venueListErrors.events && (
@@ -2380,8 +2344,7 @@ export default function VenueDashboard({
                   venueListErrors.events ? null : !venueListLoaded.events ? (
                     <OwnerListSkeleton kind="event" label="Loading your events." />
                   ) : (
-                    // Plain, with no cheer: the line above already says who
-                    // will see one, and the button above is how to make it.
+                    // Plain, with no cheer: the button above is how to make one.
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', textAlign: 'center', padding: '20px' }}>No events yet.</p>
                   )
                 ) : venueEventsList.map(event => {
@@ -2721,7 +2684,7 @@ export default function VenueDashboard({
                   tell us. Advice read off a stale profile is worse than advice
                   read off an empty one, because nobody can tell it is stale. */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: venueIntakeDraft ? '10px' : 0 }}>
                   <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.building(colors.navy, 14)} About Your Venue</h3>
                   {!venueIntakeDraft ? (
                     <button className="hit44" onClick={() => setVenueIntakeDraft(venueProfileToIntake(venueProfile))} style={{ padding: '4px 8px', borderRadius: 'var(--r-xs)', border: 'none', backgroundColor: 'var(--icon-bg)', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>Edit</button>
@@ -2751,19 +2714,7 @@ export default function VenueDashboard({
                   )}
                 </div>
 
-                {/* What data we actually hold for this place. The sentence is
-                    the server's (venue_profiles corpus columns, worded once in
-                    services/venueCorpus.js) so it cannot drift into something
-                    softer here than it is there. */}
-                {venueProfile?.corpus_summary && (
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5, paddingBottom: '10px', borderBottom: `1px solid ${colors.cream}` }}>{venueProfile.corpus_summary}</p>
-                )}
-
-                {!venueIntakeDraft ? (
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
-                    Your capacity, service style, kitchen and last-call times, age policy, event nights and the notes you wrote about this place. Tap Edit to change any of it.
-                  </p>
-                ) : (
+                {venueIntakeDraft && (
                   <div>
                     {renderVenueField({ dark: false, label: 'Type of venue', children: renderVenueChips({ dark: false, label: 'Category', options: venueCategories.map(c => ({ value: c, label: c })), value: venueIntakeDraft.category, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, category: v })) }) })}
                     {/* The four free-text answers in this form are the only
@@ -2779,7 +2730,7 @@ export default function VenueDashboard({
                     ) })}
                     {renderVenueField({ dark: false, label: 'Goals', children: renderVenueChips({ dark: false, label: 'Goals', options: venueGoals.map(g => ({ value: g, label: g })), value: venueIntakeDraft.goals, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, goals: v })), multi: true }) })}
 
-                    {renderVenueField({ dark: false, label: 'How many people fit', hint: 'Comfortably full, not the fire-code maximum.', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.capacity, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: '220', ariaLabel: 'Capacity', suffix: 'people' }) })}
+                    {renderVenueField({ dark: false, label: 'How many people fit comfortably', children: renderVenueNumber({ dark: false, value: venueIntakeDraft.capacity, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, capacity: v })), min: 1, max: 20000, placeholder: '220', ariaLabel: 'Capacity', suffix: 'people' }) })}
                     {renderVenueField({ dark: false, label: 'How people are served', children: renderVenueChips({ dark: false, label: 'Service style', options: venueServiceStyles, value: venueIntakeDraft.serviceStyle, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, serviceStyle: v })) }) })}
                     {renderVenueField({ dark: false, label: 'Outdoor seating', children: renderVenueChips({
                       dark: false, label: 'Outdoor seating',
@@ -2796,7 +2747,7 @@ export default function VenueDashboard({
                     {renderVenueField({ dark: false, label: 'Kitchen stops taking orders at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.kitchenLastOrder, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, kitchenLastOrder: v })), ariaLabel: 'Kitchen last order' }) })}
                     {renderVenueField({ dark: false, label: 'Last call at', children: renderVenueTime({ dark: false, value: venueIntakeDraft.lastCall, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, lastCall: v })), ariaLabel: 'Last call' }) })}
                     {renderVenueField({ dark: false, label: 'Who you let in', children: renderVenueChips({ dark: false, label: 'Age policy', options: venueAgePolicies, value: venueIntakeDraft.agePolicy, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, agePolicy: v, ageRestrictedAfter: v === 'all_ages' ? '' : d.ageRestrictedAfter })) }) })}
-                    {venueIntakeDraft.agePolicy && venueIntakeDraft.agePolicy !== 'all_ages' && renderVenueField({ dark: false, label: 'From what time', hint: 'Leave blank if the rule applies all day.', children: renderVenueTime({ dark: false, value: venueIntakeDraft.ageRestrictedAfter, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, ageRestrictedAfter: v })), ariaLabel: 'Age restriction start time' }) })}
+                    {venueIntakeDraft.agePolicy && venueIntakeDraft.agePolicy !== 'all_ages' && renderVenueField({ dark: false, label: 'From what time', children: renderVenueTime({ dark: false, value: venueIntakeDraft.ageRestrictedAfter, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, ageRestrictedAfter: v })), ariaLabel: 'Age restriction start time' }) })}
 
                     {renderVenueField({ dark: false, label: 'Nights you run something', children: renderVenueChips({ dark: false, label: 'Event nights', options: venueWeekdays, value: venueIntakeDraft.eventNights, onChange: (v) => setVenueIntakeDraft(d => ({ ...d, eventNights: v })), multi: true }) })}
                     {venueIntakeDraft.eventNights.length > 0 && renderVenueField({ dark: false, label: 'What runs on those nights', children: (
@@ -2924,10 +2875,7 @@ export default function VenueDashboard({
                       }}
                       style={{ marginTop: '2px', width: '18px', height: '18px', flexShrink: 0 }}
                     />
-                    <span style={{ fontSize: 'var(--t-meta)', lineHeight: 1.5, minWidth: 0 }}>
-                      <span style={{ display: 'block', fontWeight: '600', color: 'var(--text-primary)' }}>Table alerts</span>
-                      <span style={{ color: 'var(--text-secondary)' }}>A push when a table has waited for a server or needs clearing.</span>
-                    </span>
+                    <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-primary)', lineHeight: 1.5, minWidth: 0 }}>Table alerts</span>
                   </label>
                   )}
                   {ownerTableSettings === undefined && (
@@ -2952,10 +2900,7 @@ export default function VenueDashboard({
                       }}
                       style={{ marginTop: '2px', width: '18px', height: '18px', flexShrink: 0 }}
                     />
-                    <span style={{ fontSize: 'var(--t-meta)', lineHeight: 1.5, minWidth: 0 }}>
-                      <span style={{ display: 'block', fontWeight: '600', color: 'var(--text-primary)' }}>Show tables in the Flock app</span>
-                      <span style={{ color: 'var(--text-secondary)' }}>Groups choosing a place see how many tables are open and the likely wait. Never one table's details.</span>
-                    </span>
+                    <span style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-primary)', lineHeight: 1.5, minWidth: 0 }}>Show tables in the Flock app</span>
                   </label>
                   )}
                 </div>
@@ -3235,7 +3180,7 @@ export default function VenueDashboard({
                   Ask us to deactivate this listing
                 </button>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '8px 0 0', lineHeight: 1.5 }}>
-                  Write to {VENUE_SALES_EMAIL} and we will take the listing down. Your account stays yours.
+                  Write to {VENUE_SALES_EMAIL} and we will take the listing down.
                 </p>
               </div>
             </div>
@@ -3300,19 +3245,16 @@ export default function VenueDashboard({
                     Replies to reviews, your live number, deals on your card, the groups feed and your forecast all need a verified venue, on every plan. Settings has the request.
                   </p>
                 )}
-                {/* Printed as text too, so a device with no mail app still has
-                    something it can act on. "Set up by hand" stops being said
-                    once the status says Roost checkout is on: the Roost card
-                    above then sells it through Stripe, and the address stays
-                    for everything else. */}
+                {/* While plans are set up by hand, the address is printed as
+                    text too, so a device with no mail app can still act on the
+                    Email us button above. Once the status says Roost checkout is
+                    on, the Roost card sells it through Stripe and the line goes. */}
                 <VenueBillingStatus>
-                  {({ status }) => (
+                  {({ status }) => (status?.checkoutAvailable ? null : (
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', textAlign: 'center', lineHeight: 1.5 }}>
-                      {status?.checkoutAvailable
-                        ? <>Questions about a plan? Write to {VENUE_SALES_EMAIL}.</>
-                        : <>Plans are set up by hand right now. Write to {VENUE_SALES_EMAIL} and we will get you moved over.</>}
+                      Plans are set up by hand right now. Write to {VENUE_SALES_EMAIL} and we will get you moved over.
                     </p>
-                  )}
+                  ))}
                 </VenueBillingStatus>
 
                 <button className="hit44" onClick={() => setShowUpgradeModal(false)} style={{ width: '100%', padding: '10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-secondary)', fontWeight: '500', cursor: 'pointer' }}>Close</button>
@@ -3328,10 +3270,7 @@ export default function VenueDashboard({
             <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
               <DialogBehavior onClose={() => setVenueLogoPicker(null)} label="Venue logo" />
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', maxHeight: '80%', overflowY: 'auto' }}>
-                <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 6px', textAlign: 'center' }}>Venue logo</h2>
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 16px', textAlign: 'center', lineHeight: 1.5 }}>
-                  Pick a photo from your Google listing.
-                </p>
+                <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>Venue logo</h2>
                 {/* The photos' own grid while they load, four grey tiles at
                     the tiles' size, rather than a spinner over an empty sheet.
                     The grid is the busy part; the sentence sits beside it. */}
@@ -3443,8 +3382,6 @@ export default function VenueDashboard({
             <EventModal
               editing={editingEvent}
               colors={colors}
-              verified={venueProfile ? venueIsVerified : null}
-              venueName={venueData.name || ''}
               onCancel={() => { setShowEventModal(false); setEditingEvent(null); }}
               onSave={async (form) => {
                 if (!form.title.trim()) return;

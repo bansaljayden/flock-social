@@ -10,7 +10,7 @@
  *      keeps it), the singular, fits_now null counted with no verdict, the
  *      party the server echoed winning over the caller's, nothing said when
  *      there is nothing to say, and no em dash in any of it.
- *   2. Stale: nothing live, the busy hours still said, the caption honest.
+ *   2. Stale: nothing live, the busy hours still said, and nothing more.
  *   3. Busy hours: consecutive hours fold into one range per day, the range
  *      nearest to now on the venue's clock comes first, at most two, the day
  *      said once when both share it, the AM/PM and midnight edges of the
@@ -271,15 +271,17 @@ describe('a stale sensor', () => {
     expect(tableCompactText(two, 5, FRIDAY_1930)).toBe('Usually full Fri 8 to 9 PM');
   });
 
-  it('the full form draws the busy hours and an honest caption, no live line', () => {
+  // The caption under the lines went with the fine print (2026-11-28). What
+  // keeps a stale card honest is that its one line is the pattern, said as
+  // "Usually", and nothing in the present tense.
+  it('the full form draws only the busy hours, no live line', () => {
     jest.useFakeTimers('modern');
     jest.setSystemTime(FRIDAY_1930);
     try {
-      render(<TableAvailability summary={stale} party={5} />);
+      const { container } = render(<TableAvailability summary={stale} party={5} />);
       expect(screen.queryByText(/open now/)).toBeNull();
-      expect(screen.getByText('Usually full Fri 8 to 10 PM')).toBeInTheDocument();
-      expect(screen.getByText("From the venue's Flux sensor. Not live right now.")).toBeInTheDocument();
-      expect(screen.queryByText("From the venue's Flux sensor")).toBeNull();
+      expect(Array.from(container.querySelectorAll('p')).map((p) => p.textContent)).toEqual(['Usually full Fri 8 to 10 PM']);
+      expect(screen.queryByText(/Flux sensor/)).toBeNull();
     } finally {
       jest.useRealTimers();
     }
@@ -362,10 +364,10 @@ describe('busy hours', () => {
     expect(busyHoursText(live({ busy_hours: hours }), 2, FRIDAY_1930)).not.toMatch(/UTC/);
   });
 
-  it('the full form with no zone draws the live line and its caption, and no busy line', () => {
+  it('the full form with no zone draws the live line and no busy line', () => {
     const { container } = render(<TableAvailability summary={live({ busy_hours: [{ dow: 5, hour: 21 }], timeZone: null })} party={5} />);
     const lines = Array.from(container.querySelectorAll('p')).map((p) => p.textContent);
-    expect(lines).toEqual(['Table for 5 open now', "From the venue's Flux sensor"]);
+    expect(lines).toEqual(['Table for 5 open now']);
     // Stale and no zone: nothing at all, as with no hours.
     const stale = render(<TableAvailability summary={live({ stale: true, busy_hours: [{ dow: 5, hour: 21 }], timeZone: null })} party={5} />);
     expect(stale.container.firstChild).toBeNull();
@@ -394,13 +396,13 @@ describe('busy hours', () => {
     expect(busyHoursText(s, 2, FRIDAY_1930)).toBe('Usually full Fri 8 to 9 PM and Sat 8 to 9 PM');
   });
 
-  it('the full form says the live line, then the busy hours, then the source', () => {
+  it('the full form says the live line, then the busy hours', () => {
     jest.useFakeTimers('modern');
     jest.setSystemTime(FRIDAY_1930);
     try {
       const { container } = render(<TableAvailability summary={live({ busy_hours: [{ dow: 5, hour: 21 }] })} party={5} />);
       const lines = Array.from(container.querySelectorAll('p')).map((p) => p.textContent);
-      expect(lines).toEqual(['Table for 5 open now', 'Usually full Fri 9 to 10 PM', "From the venue's Flux sensor"]);
+      expect(lines).toEqual(['Table for 5 open now', 'Usually full Fri 9 to 10 PM']);
       noEmDash(container.textContent);
     } finally {
       jest.useRealTimers();

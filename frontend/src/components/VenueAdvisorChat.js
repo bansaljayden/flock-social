@@ -27,7 +27,7 @@ import { landingTop, awayFromEnd } from '../lib/threadLanding';
 // an ABSENCE: no field, no explanation, nothing to notice was missing. Both
 // flags now default on (services/advisorFreeText.js), and this file no longer
 // has a state where the field is gone: when the server declines, the box is
-// still there, disabled, with the server's own sentence under it. A decline
+// still there, disabled, and its placeholder says typed questions are off. A decline
 // the owner can read is a decline. A decline they cannot see is a bug.
 //
 // Then it read as a widget rather than a conversation: a heading, a paragraph,
@@ -38,7 +38,7 @@ import { landingTop, awayFromEnd } from '../lib/threadLanding';
 // their own bubble on their own side, Roost's answer plain and full width
 // beneath it, which is how every chat that has to print long answers with
 // citations under them does it. The chips receded to one line once a
-// conversation exists. The explainer became a first-run line. And the thread
+// conversation exists. The explainer went (2026-11-28). And the thread
 // stopped being thrown away every time the owner touched the tab strip above
 // it.
 //
@@ -493,23 +493,8 @@ const ANSWER_GAP_PX = 10;
 // owner who reads "ask about your venue" will only ever ask for numbers, and
 // half of what Roost is good at is the other kind of question.
 const PLACEHOLDER_TEXT = 'Your numbers, prices, or how to fill the room';
+// Said in the field itself while the server declines typed questions.
 const PLACEHOLDER_OFF = 'Typed questions are off right now';
-// Said where the field is, not instead of it.
-const FREE_TEXT_OFF_NOTE = 'Typed questions are off for now. The suggested questions above still work, and every answer they give comes from your own numbers.';
-// Only ever shown to a pointer with a keyboard behind it. On a phone the send
-// button is the path and the return key is drawn as Send, so printing a
-// keyboard shortcut there would be advice about a key the owner cannot press.
-const KEY_HINT = 'Enter sends. Shift and Enter start a new line.';
-
-// What the card says before it has said anything else. This paragraph is
-// honest and it earned its place, but it earned it ONCE: it tells a first time
-// owner what kind of answers this gives. It is not a standing notice to be
-// scrolled past on top of every conversation they ever have. It comes back
-// whenever the thread is empty again.
-// Since 2026-10-28 it says what the answers are FOR. The old line spent its
-// three sentences on sourcing and on what we would not answer.
-const LEAD_IN_FREE = 'Ask how to fill a slow day, what to charge, or what your numbers say. Every answer is about making your room more money, with its sources at the end.';
-const LEAD_IN_CHIPS = 'Pick a question. Answers come from your own numbers, with their sources at the end.';
 
 // A THREAD THAT SURVIVES THE TAB STRIP ABOVE IT.
 //
@@ -633,17 +618,6 @@ const restoreThread = () => {
 // the next.
 export const clearAdvisorThread = () => { threadStore = { key: null, turns: [] }; };
 
-// True only where a real keyboard is. Wrapped because jsdom has no matchMedia.
-const hasKeyboardPointer = () => {
-  try {
-    return typeof window !== 'undefined'
-      && typeof window.matchMedia === 'function'
-      && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  } catch (e) {
-    return false;
-  }
-};
-
 // `unverifiedNote`: what the greeter says in place of the server's reason while
 // the venue is not verified. The dashboard passes it, because the intel card at
 // the top of the same tab already prints that reason with the button, and this
@@ -695,7 +669,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
   const landedRef = useRef({ box: null, key: null, status: null });
   const autoTopRef = useRef(null);
   const readerAwayRef = useRef(false);
-  const keyboardPointer = useMemo(hasKeyboardPointer, []);
   // Re-arm on mount, not just disarm on unmount. A ref initialised to true
   // is only true for the first mount: React 18 StrictMode mounts, unmounts and
   // remounts in dev, and a real remount happens any time the owner leaves the
@@ -1252,23 +1225,19 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       <p style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: navy, margin: 0 }}>{BLOCK_TITLE}</p>
 
       {/* First run only. Once there is a conversation, the conversation is the
-          thing to read. */}
-      {/* --t-meta, not --t-micro. index.css names the roles at the top of its
-          scale: micro is 11px, "eyebrows, max twice per screen", and meta is
-          12px "secondary/supporting text". This is a three-sentence paragraph
-          explaining how the whole surface answers, and it is the first thing a
-          new owner reads here. It is supporting text, so it gets the token for
-          supporting text. */}
-      {/* Before a word is exchanged, Birdie is the greeter — the same shape
-          Birdie's own panel opens with, because this surface has to
-          "feel like a regular chat" (build 26 review, 2026-08-21). The
-          lead-in copy is unchanged: the bird adds presence, not promises. */}
+          thing to read. Before a word is exchanged, Birdie is the greeter, the
+          same shape Birdie's own panel opens with, because this surface has to
+          "feel like a regular chat" (build 26 review, 2026-08-21). Under him,
+          only the server's reason when it will not answer yet: the lead-in
+          paragraph that explained the surface went on 2026-11-28. */}
       {!started && (
         <div data-roost="greeter" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '14px 0 2px' }}>
           <BirdieStill size={88} eager />
-          <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '10px 0 0', lineHeight: 1.5, maxWidth: '300px' }}>
-            {offReason ? (unverifiedNote || offReason) : (freeText ? LEAD_IN_FREE : LEAD_IN_CHIPS)}
-          </p>
+          {offReason && (
+            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '10px 0 0', lineHeight: 1.5, maxWidth: '300px' }}>
+              {unverifiedNote || offReason}
+            </p>
+          )}
         </div>
       )}
 
@@ -1367,7 +1336,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
             {name} writes its answers with Google's Gemini. To answer a question you type, {name} sends Google your question, your venue's name and numbers, and the venue details you filled in, including your notes.
           </p>
           <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '6px 0 0', lineHeight: 1.5 }}>
-            Your name and your email are not sent. Answers are generated and can be wrong. The suggested questions work either way.
+            Your name and your email are not sent. Answers are generated and can be wrong. The suggested questions work either way, and you can turn this off later, under the question box.
           </p>
           {consentError && (
             <p role="alert" style={{ fontSize: 'var(--t-meta)', color: 'var(--accent-red-text)', fontWeight: '600', margin: '8px 0 0' }}>{consentError}</p>
@@ -1392,9 +1361,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
               {consentBusy ? 'Saving…' : 'Allow'}
             </button>
           </div>
-          <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.45 }}>
-            You can turn this off later, under the question box.
-          </p>
         </div>
       )}
       {askingConsent && consentDeclined && (
@@ -1492,23 +1458,6 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
         {freeText && draft.length > COUNTER_FROM && (
           <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '4px 0 0', textAlign: 'right' }}>
             {QUESTION_MAX_CHARS - draft.length} characters left
-          </p>
-        )}
-        {freeText && keyboardPointer && !started && draft.length <= COUNTER_FROM && (
-          <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '5px 0 0' }}>
-            {KEY_HINT}
-          </p>
-        )}
-        {/* "The suggested questions above still work" is only true when there
-            ARE suggested questions above. An unlinked or unverified venue is
-            answered with freeText false AND empty lead and groups, so the
-            modal pilot venue read a disabled box pointing at chips that were
-            not on the screen. The field is off there because the venue is not
-            verified, which is what offReason says a few rows up, so this note
-            has nothing to add and stands down. */}
-        {!freeText && (lead.length > 0 || groups.length > 0) && (
-          <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '5px 0 0', lineHeight: 1.5 }}>
-            {FREE_TEXT_OFF_NOTE}
           </p>
         )}
         {/* The way back out of the yes, where the card said it would be. */}
