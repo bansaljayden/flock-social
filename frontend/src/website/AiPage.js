@@ -142,23 +142,48 @@ function RoostExample() {
 // get_crowd_prediction for the suggestions, then add_venue_to_vote, which only
 // stages a card the person confirms. Both places are made-up names.
 function BirdieExample() {
+  // Two of Birdie's venue cards (components/birdie/BirdiePanel.js draws them:
+  // a picture, the name with whether it is open, price, rating and street, and
+  // the crowd bar), then the card add_venue_to_vote stages for a tap. The
+  // pictures are the site's own art, never a venue's photo.
+  const spots = [
+    { name: 'Copper Finch', art: '/art/venues-360.webp', w: 360, h: 274, price: '$$', rating: '4.6', street: 'Girard Ave', crowd: 28, label: 'Quiet at 8 PM', tone: 'quiet' },
+    { name: 'Little Wren', art: '/art/events-480.webp', w: 480, h: 240, price: '$', rating: '4.4', street: 'Frankford Ave', crowd: 55, label: 'Half full at 8 PM', tone: 'mid' },
+  ];
   return (
     <figure
       className="ai-chat ai-duo-x is-right"
-      aria-label="An example. Someone in the group asks Birdie for somewhere quiet and cheap for four on Friday. Birdie suggests Copper Finch, two dollar signs, quiet at 8 PM, and Little Wren, one dollar sign, about half full at 8 PM, then offers to add Copper Finch to the Friday dinner vote, with a Confirm button."
+      aria-label="An example. Someone in the group asks Birdie for somewhere quiet and cheap for four on Friday. Birdie answers with two venue cards: Copper Finch, two dollar signs, rated 4.6, quiet at 8 PM; and Little Wren, one dollar sign, rated 4.4, about half full at 8 PM. Then it offers to add Copper Finch to the Friday dinner vote, with Not now and Confirm buttons."
     >
       <div aria-hidden="true">
         <p className="ai-chat-ask">Somewhere quiet and cheap for four of us on Friday?</p>
         <div className="ai-chat-reply">
           <p className="ai-chat-who">Birdie</p>
           <p>Two near you fit:</p>
-          <ul className="ai-chat-places">
-            <li><b>Copper Finch</b> <span className="ai-chat-price">$$</span> <span className="ai-chat-crowd is-quiet">Quiet at 8 PM</span></li>
-            <li><b>Little Wren</b> <span className="ai-chat-price">$</span> <span className="ai-chat-crowd is-mid">Half full at 8 PM</span></li>
-          </ul>
+          <div className="ai-spots">
+            {spots.map((v) => (
+              <div className="ai-spot" key={v.name}>
+                <div className="ai-spot-art">
+                  <img src={v.art} width={v.w} height={v.h} alt="" loading="lazy" decoding="async" />
+                </div>
+                <div className="ai-spot-body">
+                  <p className="ai-spot-head"><b>{v.name}</b><span className="ai-spot-open">Open</span></p>
+                  <p className="ai-spot-meta">{v.price} · ★ {v.rating} · {v.street}</p>
+                  {/* The label and the bar, no number: this page quotes no
+                      percentage (fluxPages.test.js), so nothing on it reads as
+                      an accuracy figure. */}
+                  <p className={`ai-spot-crowd is-${v.tone}`}>{v.label}</p>
+                  <span className="ai-spot-bar"><span className={`is-${v.tone}`} style={{ width: `${v.crowd}%` }} /></span>
+                </div>
+              </div>
+            ))}
+          </div>
           <div className="ai-chat-card">
-            <span>Add <b>Copper Finch</b> to the Friday dinner vote?</span>
-            <span className="ai-chat-confirm">Confirm</span>
+            <p>Add <b>Copper Finch</b> to the Friday dinner vote?</p>
+            <div className="ai-chat-actions">
+              <span className="ai-chat-later">Not now</span>
+              <span className="ai-chat-confirm">Confirm</span>
+            </div>
           </div>
         </div>
       </div>

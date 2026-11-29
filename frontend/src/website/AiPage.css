@@ -125,57 +125,63 @@
   border-radius: 16px 16px 4px 16px;
   background: var(--navy);
   color: var(--cream);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.45;
 }
 .ai-chat-reply {
-  max-width: 92%;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border-radius: 16px 16px 16px 4px;
   background: var(--plate);
   border: 1px solid var(--rule);
   color: var(--ink-2);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
 }
 .ai-chat-reply p { margin: 0; }
 .ai-chat-who { font-weight: 700; color: var(--ink); margin-bottom: 4px !important; }
-.ai-chat-places { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 6px; }
-.ai-chat-places li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.ai-chat-places b { color: var(--ink); }
-.ai-chat-price { color: var(--ink-3); }
-.ai-chat-crowd {
-  font-size: 13px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-}
-.ai-chat-crowd.is-quiet { color: var(--crowd-quiet); }
-.ai-chat-crowd.is-mid { color: var(--crowd-mid); }
 .ai-chat-points { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 4px; }
 .ai-chat mark { background: rgba(185, 122, 18, 0.2); color: var(--ink); font-weight: 600; padding: 0 4px; border-radius: 4px; }
 .ai-chat-src { color: var(--ink-3); font-size: 13px; }
+/* Birdie's venue cards, as the app draws them: a picture, the name with
+   whether it is open, price, rating and street, and the crowd bar. */
+.ai-spots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 12px; }
+.ai-spot { border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; background: var(--paper); }
+.ai-spot-art { height: 96px; display: flex; align-items: center; justify-content: center; background: var(--plate); border-bottom: 1px solid var(--rule); }
+.ai-spot-art img { max-height: 84px; width: auto; max-width: 92%; }
+.ai-spot-body { padding: 10px 12px 12px; }
+.ai-spot-body p { margin: 0; }
+.ai-spot-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.ai-spot-head b { color: var(--ink); font-size: 15px; }
+.ai-spot-open { font-size: 12px; font-weight: 600; color: var(--crowd-quiet); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
+.ai-spot-body .ai-spot-meta { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
+.ai-spot-body .ai-spot-crowd { font-size: 13px; font-weight: 600; margin-top: 8px; }
+.ai-spot-crowd.is-quiet { color: var(--crowd-quiet); }
+.ai-spot-crowd.is-mid { color: var(--crowd-mid); }
+.ai-spot-bar { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--paper-2); overflow: hidden; }
+.ai-spot-bar span { display: block; height: 100%; border-radius: 2px; }
+.ai-spot-bar .is-quiet { background: var(--crowd-quiet); }
+.ai-spot-bar .is-mid { background: var(--crowd-mid); }
+
+/* The card Birdie stages: nothing changes until Confirm. */
 .ai-chat-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--rule);
   background: var(--paper);
 }
+.ai-chat-card p { margin: 0 0 10px; }
 .ai-chat-card b { color: var(--ink); }
+.ai-chat-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ai-chat-later,
 .ai-chat-confirm {
-  padding: 6px 14px;
+  padding: 7px 16px;
   border-radius: 999px;
-  background: var(--navy);
-  color: var(--cream);
   font-weight: 600;
   font-size: 14px;
 }
+.ai-chat-later { border: 1px solid var(--rule); color: var(--ink-2); }
+.ai-chat-confirm { background: var(--navy); color: var(--cream); }
+@media (max-width: 420px) { .ai-spots { grid-template-columns: minmax(0, 1fr); } }
 
 /* StarlingGraphic.js: an isometric drawing in the page's tokens. Every size
    below is in the drawing's own units, so it scales with the drawing. */
