@@ -13,8 +13,8 @@
  * Pictures: the first page of each paper (scripts/card-art/*-paper-p1.png,
  * rendered from public/papers/*.pdf with PyMuPDF at 640 px wide; re-render
  * them when a paper's first page changes), the /ai page's four-models figure,
- * the Flux render, Asad's portrait and the app's earlier captures with invented
- * venues and drawn pictures (no Google Maps photo).
+ * the Flux render, Asad's portrait and the site's own -v4 captures, whose venue
+ * pictures are Flock's own generated photographs (no Google Maps photo).
  *
  * Run:  node scripts/make-page-cards.mjs        (from frontend/)
  *
@@ -48,8 +48,8 @@ const img = {
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
-  chat: uri('screenshots/chat-dark@2x.webp', 'image/webp'),
-  nest: uri('screenshots/nest-light@2x.webp', 'image/webp'),
+  chat: uri('public/screenshots/chat-dark-v4@2x.webp', 'image/webp'),
+  nest: uri('public/screenshots/vote-dark-v4@2x.webp', 'image/webp'),
 };
 const display = uri('src/fonts/Fraunces-var.woff2', 'font/woff2');
 const body = uri('src/fonts/HankenGrotesk-var.woff2', 'font/woff2');
@@ -100,7 +100,7 @@ const CARDS = [
     name: 'how-it-works',
     title: 'How Flock works',
     line: 'How a plan comes together, from the first invite to splitting the bill.',
-    alt: 'How Flock works. Two screens of the app: a group voting on where to go, and the home screen.',
+    alt: 'How Flock works. Two screens of the app: a group chat choosing a place, and the vote.',
     panel: `<div class="panel navy shots">
       <div class="shot a"><img src="${img.chat}" alt=""></div>
       <div class="shot b"><img src="${img.nest}" alt=""></div>
@@ -145,7 +145,6 @@ const page = (card) => `<!doctype html>
   .shot img { display: block; width: 100%; }
   .shot.a { left: 40px; top: 56px; }
   .shot.b { left: 292px; top: 98px; }
-  .shot.b img { margin-top: -112px; }
 </style></head>
 <body>
   <div class="copy">
