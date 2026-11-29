@@ -73,18 +73,6 @@
   margin-bottom: 6px;
 }
 
-/* What Flock holds to: four statements set as type on the navy. */
-.ab-holds { display: grid; gap: clamp(24px, 4vw, 36px) clamp(32px, 6vw, 72px); margin: clamp(20px, 3vw, 28px) 0 0; }
-@media (min-width: 760px) { .ab-holds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.ab-holds h3 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(22px, 1rem + 1.2vw, 30px);
-  line-height: 1.15;
-  color: var(--cream);
-  margin-bottom: 6px;
-}
-.ab-holds p { margin: 0; font-size: 16.5px; line-height: 1.6; color: var(--cream-2); max-width: 44ch; }
 
 /* Milestones: a dated log, the date in a margin column of its own. Honors,
    once there are any, are the same log on the stone band. */
