@@ -213,13 +213,15 @@ const STATED_PRICES = [
     pattern: 'const ROOST_YEARLY_USD = (\\d+);',
     group: 1,
   },
-  // The public docs (README.md and MONEY-MODEL.md ship to the repository).
+  // The public docs (HOW-IT-WORKS.md and MONEY-MODEL.md ship to the public
+  // mirror). The repo docs table left README.md for HOW-IT-WORKS.md on
+  // 2026-11-29; the ids keep their old names.
   {
     id: 'roost-monthly-readme',
     product: 'roost',
     plan: 'monthly',
     usd: 99,
-    file: 'README.md',
+    file: 'HOW-IT-WORKS.md',
     what: 'the venue price in the repo docs table',
     kind: 'doc',
     pattern: 'Roost at \\$(\\d+)/month or \\$([\\d,]+)/year per location',
@@ -230,7 +232,7 @@ const STATED_PRICES = [
     product: 'roost',
     plan: 'yearly',
     usd: 990,
-    file: 'README.md',
+    file: 'HOW-IT-WORKS.md',
     what: 'the venue price in the repo docs table',
     kind: 'doc',
     pattern: 'Roost at \\$(\\d+)/month or \\$([\\d,]+)/year per location',
@@ -350,7 +352,7 @@ const STATED_TRIALS = [
     id: 'roost-trial-readme',
     product: 'roost',
     days: 14,
-    file: 'README.md',
+    file: 'HOW-IT-WORKS.md',
     what: 'the venue trial in the repo docs table',
     pattern: 'per location with a (\\d+)-day trial',
     group: 1,
