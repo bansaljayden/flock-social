@@ -260,9 +260,6 @@ export default function FluxViewer() {
           </p>
           <p className="fx-step-cap">{STEPS[k].caption}</p>
         </div>
-        <p className="fx-hint">
-          {ready ? 'Drag the box to turn it, and tap a part to see its name.' : 'Drag the bar to build it.'}
-        </p>
       </div>
     </div>
   );

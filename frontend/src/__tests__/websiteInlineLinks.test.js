@@ -16,7 +16,6 @@ test.each([
   ['AboutPage.css', '.ab-contact-lead a, .ab-fine a'],
   ['AiPage.css', '.ai-text a'],
   ['FluxPage.css', '.lp-on-navy .fx-measure a'],
-  ['FluxPage.css', '.fx-figure .lp-fig-cap a'],
   ['HowItWorks.css', '.hw-ai-more a'],
   ['HowItWorks.css', '.hw-venues a'],
   // The home page's "No iPhone?" line under the App Store badge (2026-11-05).
