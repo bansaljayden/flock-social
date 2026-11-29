@@ -1,0 +1,22 @@
+{
+  "/research": {
+    "image": "https://www.flockcorp.com/cards/research.png?v=36effcfc",
+    "alt": "Flock research. Forecasting and counting crowds. The first pages of the two papers."
+  },
+  "/ai": {
+    "image": "https://www.flockcorp.com/cards/ai.png?v=81f174de",
+    "alt": "How the AI in Flock works. A diagram of its four models: Starling, Owl, Birdie and Roost."
+  },
+  "/flux": {
+    "image": "https://www.flockcorp.com/cards/flux.png?v=b5fc4708",
+    "alt": "Flux, the people counter. A drawing of the sensor."
+  },
+  "/about": {
+    "image": "https://www.flockcorp.com/cards/about.png?v=fdcdcc5b",
+    "alt": "About Flock. Jayden Bansal, solo technical founder and CEO, and Asad Ali, growth and competitions lead."
+  },
+  "/how-it-works": {
+    "image": "https://www.flockcorp.com/cards/how-it-works.png?v=1c33f745",
+    "alt": "How Flock works. Two screens of the app: a group voting on where to go, and the home screen."
+  }
+}
