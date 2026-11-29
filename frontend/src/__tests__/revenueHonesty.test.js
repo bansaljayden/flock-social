@@ -75,7 +75,10 @@ describe('revenue simulator: projections labelled as projections', () => {
   });
 
   test('the outputs column says these are not measurements', () => {
-    expect(visible).toContain('Arithmetic on the numbers you typed, not measurements.');
+    // A heading over the outputs, under the What-if simulator title, so the
+    // figures never read as measured ones.
+    expect(visible).toContain('What-if simulator');
+    expect(visible).toContain('>From the numbers you typed<');
   });
 
   test('the simulator seed is the one venue price there is', () => {
@@ -153,29 +156,28 @@ describe('research tab: each figure says what it counts', () => {
   };
   const statCard = (label) => screen.getByText(label).parentElement;
 
-  test('the rate is named for what it counts, with the plans it counts under it', () => {
+  // What each figure counts is in its label now, not in a line under it.
+  test('the rate is named for what it counts, with the plans it counts in its label', () => {
     show(LIVE);
     expect(screen.queryByText('Completion Rate')).toBeNull();
-    const card = statCard('Confirmed before it ended');
+    const card = statCard('Confirmed before it ended, of 42 plans');
     expect(within(card).getByText('64%')).toBeInTheDocument();
-    expect(card.textContent).toMatch(/of 42 plans that ended, including ones closed automatically once their time passed/);
-    // And the stall split beside it says it counts a different set.
-    expect(screen.getByText(/^Plans a host closed by hand: 13 plans\. A plan closed automatically once its time passed is not in this\.$/)).toBeInTheDocument();
+    // And the stall split beside it says, in its heading, that it counts a
+    // different set: only the plans a host closed by hand.
+    expect(screen.getByRole('heading', { name: 'Where Flocks Stall, 13 plans closed by hand' })).toBeInTheDocument();
   });
 
   test('time to confirm is a median in hours over the plans it names', () => {
     show(LIVE);
-    const card = statCard('Time to Confirm');
+    const card = statCard('Median time to confirm, 12 plans');
     expect(within(card).getByText('5.2h')).toBeInTheDocument();
-    expect(card.textContent).toMatch(/median from making a plan to confirming it, over 12 plans/);
     expect(card.textContent).not.toMatch(/\dm\b/);
   });
 
   test('under the floor it waits in words, and a median that arrives anyway is not drawn', () => {
     show({ ...LIVE, timeToConfirm: { medianHours: 0.4, plans: 3, minPlans: 10 } });
-    const card = statCard('Time to Confirm');
+    const card = statCard('Median time to confirm, 3 of 10 plans needed');
     expect(within(card).getByText('Not yet')).toBeInTheDocument();
-    expect(card.textContent).toMatch(/Not enough plans confirmed since this was recorded: 3 of 10\./);
     expect(card.textContent).not.toMatch(/24m|0\.4/);
   });
 
@@ -191,14 +193,15 @@ describe('research tab: each figure says what it counts', () => {
   test('no ended plan is no rate, said in words', () => {
     show({ ...LIVE, completionRate: null, endedPlans: 0 });
     const card = statCard('Confirmed before it ended');
-    expect(within(card).getByText('No data')).toBeInTheDocument();
-    expect(card.textContent).toMatch(/No plan has ended yet\./);
+    expect(within(card).getByText('None ended yet')).toBeInTheDocument();
+    expect(card.textContent).not.toMatch(/\d%/);
   });
 
   test('the user counts say they are people accounts', () => {
     show(LIVE);
-    expect(statCard('Total Users').textContent).toMatch(/people accounts, not venue owners, admins or banned accounts/);
-    expect(screen.getByText('People accounts made in the last 7 days.')).toBeInTheDocument();
+    expect(screen.queryByText('Total Users')).toBeNull();
+    expect(within(statCard('People accounts')).getByText('118')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New people accounts, last 7 days' })).toBeInTheDocument();
   });
 
   test('none of it prints an em dash', () => {

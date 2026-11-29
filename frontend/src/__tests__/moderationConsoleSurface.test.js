@@ -971,16 +971,15 @@ describe('the audit log can show evidence access, clearly marked', () => {
     expect(await screen.findByText('Evidence viewed')).toBeInTheDocument();
     expect(screen.getByText('ACCESS')).toBeInTheDocument();
     expect(screen.getByText('Opened the full text.')).toBeInTheDocument();
-    expect(screen.getByText(/records of reading, not decisions/)).toBeInTheDocument();
     // The decision is still there beside it…
     expect(screen.getByText('Content hidden')).toBeInTheDocument();
     // …and the queue was not re-fetched to show it.
     expect(countCalls(REPORTS, 'GET')).toBe(queueReads);
 
-    // Toggling back drops the access rows and the explainer.
+    // Toggling back drops the access rows and their tag.
     fireEvent.click(screen.getByRole('button', { name: 'Hide evidence access' }));
     await waitFor(() => expect(screen.queryByText('Evidence viewed')).toBeNull());
-    expect(screen.queryByText(/records of reading, not decisions/)).toBeNull();
+    expect(screen.queryByText('ACCESS')).toBeNull();
   });
 });
 

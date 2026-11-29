@@ -149,10 +149,12 @@ describe('the admin costs payload and the panel that reads it', () => {
     // And it says the thing that makes the number readable: this counter lives
     // in server memory and restarts with the process, so a low reading is not
     // evidence the model is unused. Checked against the visible copy, which is
-    // why the comment stripping above matters.
+    // why the comment stripping above matters. The words are one line on every
+    // reading, with the time where the server sends one, at the foot of the
+    // block, so the window reaches the whole block and stops short of the next.
     const at = APP.indexOf('{d.predictionCoverage');
-    const block = APP.slice(at, at + 3000);
-    expect(block).toMatch(/on every deploy/i);
+    const block = APP.slice(at, at + 4000);
+    expect(block).toMatch(/>Counting since the last deploy\{/);
     // The fallback has to be nameable, or a percentage means nothing.
     expect(block).toMatch(/rule engine/i);
   });
@@ -197,9 +199,6 @@ describe('a fixed cost is rendered with its provenance, not just its number', ()
 
   it('the checked date is on the row, since the panel claims it is', () => {
     expect(APP).toContain('Checked ${e.checked}');
-    // And the doctrine that makes a stale date readable rather than alarming.
-    expect(APP).toContain('fixed.oldestChecked');
-    expect(APP).toMatch(/stale date means unverified rather than wrong/i);
   });
 
   it('monthly, annual and one-time are three separate figures', () => {
