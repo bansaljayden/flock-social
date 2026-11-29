@@ -93,6 +93,9 @@ describe('the flock panel', () => {
   });
 
   test('and tells the reader whose city they are looking at', () => {
-    expect(CHAT).toMatch(/These are in \{venuesFromLabel\}\./);
+    // In the list's own heading. The sentence that repeated it under the
+    // empty tally went with the app's fine print (2026-11-28); the heading is
+    // what keeps a fallback list from reading as "nearby".
+    expect(CHAT).toMatch(/\{suggestedVenues\.length > 0 && \([\s\S]{0,400}\{venuesFromLabel \? `Popular in \$\{venuesFromLabel\}` : 'Popular Chains Nearby'\}/);
   });
 });

@@ -235,7 +235,7 @@ describe('the DM vote panel', () => {
       dmPinnedVenue: { name: 'Hollow Pines', addr: '2 Elm St', place_id: 'p3', rating: 4.4, photo_url: null },
     })));
     const pinned = rowFor('Hollow Pines');
-    expect(within(pinned).getByText('Current pinned venue. Tap to vote')).toBeTruthy();
+    expect(within(pinned).getByText('No votes yet')).toBeTruthy();
     expect(pinned.querySelector('[data-deal-line]')).toBeNull();
   });
 
