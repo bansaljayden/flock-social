@@ -128,8 +128,8 @@ none of the provider's readings as inputs.
 
 ### Accuracy on real readings
 
-Only real live readings show how well Starling forecasts real crowds, and two
-sets of them are measured.
+Starling is measured on two sets of real live readings, the provider's busyness
+scores; neither is a count of people.
 
 - With live readings, the forecast Flock served in September and October: see
   the next section.
@@ -261,8 +261,8 @@ nearby groups. Neither exists.
 - [Flux](https://www.flockcorp.com/flux): The people counter Flock is building
   for venues, and its case in 3D.
 - [Research](https://www.flockcorp.com/research): How the crowd forecast and the
-  people counter were built and tested, the November result Flock withdrew and
-  why, with the paper and thanks to every dataset and source used.
+  people counter were built and tested, what the November provider-data
+  benchmark measures, with both papers and thanks to every dataset and source used.
 - [Support](https://www.flockcorp.com/support): Contact details and answers to
   common questions about sign-in, notifications, location, account deletion, how
   budget matching stays anonymous, and what happens when a user taps SOS.
