@@ -415,9 +415,6 @@ export default function ProPage() {
               </tr>
             </tbody>
           </table>
-          <p className="pro-small">
-            Starting a flock, voting, budgets, chat and bill splits cost nothing on either plan.
-          </p>
         </section>
       )}
 
