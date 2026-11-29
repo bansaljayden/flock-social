@@ -3,7 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://apps.apple.com/app/id6781442127"><img alt="Download on the App Store" src="https://img.shields.io/badge/Download_on_the-App_Store-F4C6CF?style=for-the-badge&logo=apple&logoColor=white&labelColor=1e293b"></a>
+  <a href="https://apps.apple.com/app/id6781442127"><img alt="Download on the App Store" src="frontend/public/marks/download-on-the-app-store-black.svg" height="44"></a>
+</p>
+
+<p align="center">
   <a href="https://www.flockcorp.com"><img alt="Website: flockcorp.com" src="https://img.shields.io/badge/Website-flockcorp.com-F4C6CF?style=for-the-badge&logo=safari&logoColor=white&labelColor=1e293b"></a>
   <a href="https://www.flockcorp.com/research"><img alt="Research: read the papers" src="https://img.shields.io/badge/Research-Read_the_papers-F4C6CF?style=for-the-badge&logo=googlescholar&logoColor=white&labelColor=1e293b"></a>
 </p>
@@ -54,6 +57,7 @@ one rounded number.
 | **Safety** | Live location inside a flock (off by default), two-tap SOS to trusted contacts, report and block |
 | **Venues** | A free dashboard for deals, events and reviews. Roost, the paid plan, adds the venue's own forecast and advice |
 | **Flux** | A small sensor for venues that counts people with a thermal camera and only ever sends counts |
+| **Website** | [flockcorp.com](https://www.flockcorp.com), with the research pages and both papers, built from `frontend/src/website` in this repo |
 
 **Not built yet**: promoted placement in vote lists and slow-night push offers.
 Nothing here or on the site sells them.
@@ -72,7 +76,7 @@ decision trees (XGBoost), running inside the server as ONNX.
 </p>
 
 Live readings are what make a forecast sharp. Replayed on 119,939 of them from
-1,754 venues, the forecast Flock served this fall named the right crowd level,
+1,754 venues in September and October 2026, the forecast Flock served named the right crowd level,
 out of five, 54.9% of the time. The popular-times chart got 30.2%.
 
 **Owl** counts people for Flux. It reads a 160 × 120 thermal image on the sensor
