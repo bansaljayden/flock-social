@@ -268,7 +268,8 @@ describe('what the two pages say', () => {
     expect(flux).not.toContain('wired up and reading');
     expect(flux).not.toContain('It hasn’t been wired up yet.');
     expect(flux).toContain('Venue trials come next.');
-    expect(ai).toContain('Venue trials come next.');
+    // /ai states only what has been done (2026-11-28, the papers are final).
+    expect(ai).not.toMatch(/come next/);
     expect(flux).toContain('The planned build with its back off, made from the CAD.');
     expect(flux).toContain('One frame through Owl, made from generated heat.');
   });
@@ -347,18 +348,20 @@ describe('what the two pages say', () => {
     // the Pi 2026-10-21: nothing answers at its address, the log says sound=mic).
     expect(flux).toContain('A small decibel meter, built into the case design, measures how loud the room is.');
     expect(flux).toContain('The working unit listens through a microphone today.');
+    expect(flux).toContain('Venue trials come next.');
     for (const text of [flux, ai]) {
       expect(text).not.toMatch(/\b106\b/);
       expect(text).not.toMatch(/runs on the sensor/i);
       expect(text).toMatch(/runs on\s+the Raspberry Pi inside/);
-      expect(text).toContain('Venue trials come next.');
       expect(text).toContain('28 public thermal datasets');
       expect(text).not.toMatch(/(five|six) public/);
     }
   });
 
   test('no two neighbouring sections share a background', () => {
-    const bands = (src) => [...src.matchAll(/<section className="([^"]+)"/g)].map(([, cls]) => {
+    // A band is a <section> with its classes, or AiPage's <Band tone="...">.
+    const bands = (src) => [...src.matchAll(/<section className="([^"]+)"|<Band [^>]*tone="(\w+)"/g)].map(([, cls, tone]) => {
+      if (tone) return tone === 'navy' || tone === 'sand' || tone === 'paper' ? tone : `unknown:${tone}`;
       if (/\b(lp-sec-navy|lp-cta)\b/.test(cls)) return 'navy';
       if (/\blp-sec-sand\b/.test(cls)) return 'sand';
       if (/\blp-sec-paper\b/.test(cls)) return 'paper';
