@@ -45,6 +45,15 @@ export const FIGURES = {
   // -v3 since 2026-11-26, when Starling's box stopped leading with the tree
   // count: a file kept at the same name is served from Cloudflare's edge cache.
   four: { base: '/ai-figures/four-models-v3', one: 1100, two: 2200, height: 483 },
+  // Starling's figures, current since 2026-11-28 (his ask: "If they're still
+  // the previous version then make them new"). trees-v2 is the pitch still with
+  // its counter redrawn for today's 2,000 trees; settings and serve are cards
+  // of real lines, in file order with "…" for lines left out, from
+  // model_metadata.json (3.0.0-starling) and mlPredictor.js reconstructScore.
+  trees: { base: '/ai-figures/starling-trees-v2', one: 1100, two: 2200, height: 197 },
+  map: { base: '/ai-figures/starling-map', one: 640, two: 1280, height: 256 },
+  settings: { base: '/ai-figures/starling-settings', one: 640, two: 1280, height: 459 },
+  serve: { base: '/ai-figures/starling-serve', one: 1100, two: 2200, height: 214 },
   band: { base: '/ai-figures/estimate-band', one: 900, two: 1800, height: 453 },
   pipeline: { base: '/ai-figures/owl-pipeline', one: 1100, two: 2200, height: 249 },
   owlCode: { base: '/ai-figures/owl-code', one: 640, two: 1280, height: 136 },
@@ -171,6 +180,30 @@ export default function AiPage() {
             </div>
             <StarlingGraphic />
           </div>
+          <Figure
+            img={FIGURES.trees}
+            sizes={WIDE}
+            className="ai-wide"
+            alt="A schematic of one forecast. Inputs such as the hour, the temperature, rain and events nearby go in. On the chart, the forecast rises above the venue’s usual week toward the peak and runs through the dots that mark what happened. A counter reads 2,000 of 2,000 trees, each fixing what the ones before it got wrong. Out comes the usual week plus a correction: busyness for each hour, 0 to 100."
+          />
+          <div className="ai-pair">
+            <Figure
+              img={FIGURES.map}
+              sizes={HALF}
+              alt="A world map of the cities Starling learned from, with Miami, Barcelona and Tokyo circled: they were held out of training. Beijing, the 31st city, is not marked."
+            />
+            <Figure
+              img={FIGURES.settings}
+              sizes={HALF}
+              alt="Lines from backend/scripts/ml/models/model_metadata.json for the version serving today: 103 features; 2,000 trees up to 10 deep at a learning rate of 0.01; cross-validation that holds out one city at a time, across 31 cities; model version 3.0.0-starling; label type delta, a correction to the usual week."
+            />
+          </div>
+          <Figure
+            img={FIGURES.serve}
+            sizes={WIDE}
+            className="ai-wide"
+            alt="Code from backend/services/mlPredictor.js, reconstructScore: the trees’ correction is clamped, added to the venue’s usual week and rounded, and the score is held between 0 and 100."
+          />
         </Band>
 
         <Band id="estimate" tone="paper" title="On the night, the venue has the last word">

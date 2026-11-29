@@ -13,9 +13,9 @@ const YOUTUBE_URL = 'https://www.youtube.com/@flock-social2026';
 
 // /about, rebuilt on the landing page's system (.lp tokens, SiteNav) on
 // 2026-10-21, in the order the best company About pages use: who and what,
-// the story, the people, what the company holds to, the timeline, where things
-// stand, how to reach it. Honors and competitions (2026-11-06) follow the
-// timeline.
+// the story, the people, the timeline, where things stand, how to reach it.
+// Honors and competitions (2026-11-06) follow the timeline. "What Flock holds
+// to" came off on 2026-11-28 (his call: "Not needed").
 //
 // THE RULE FOR THIS PAGE: every fact is real and on the record, and anything
 // not yet written is a placeholder that says it is coming, never invented copy.
@@ -86,14 +86,6 @@ const STORY = [
 
 // Commitments the product already keeps, each one enforced in code, which is
 // why they can be stated here as fact rather than as aspiration.
-const HOLDS = [
-  { what: 'Your budget stays yours.', how: 'The group sees one rounded-down number. Nobody else sees what you typed.' },
-  { what: 'No ads and no feed.', how: 'There is nothing to scroll and nobody to follow.' },
-  { what: 'Location stays off until you share it.', how: 'Nothing tracks you in the background, and two-tap SOS reaches the trusted contacts you picked.' },
-  { what: 'The sensor never sends a picture.', how: 'Flux sends how many people are in the room and, on a unit set up for tables, how many are at each table and what state it is in. No images, video or identities leave it.' },
-  { what: 'Only what ships.', how: 'If the site describes a feature, the app does it today.' },
-];
-
 // THE TIMELINE (his call, 2026-11-11): the company's story in ten dots, where
 // it started, grew, changed and became. It replaced "Milestones so far", a
 // dated log that grew to seventeen lines and, dated to the day, read as
@@ -237,20 +229,6 @@ export default function AboutPage() {
                   <p className="ab-role">{p.role}</p>
                   {p.line && <p>{p.line}</p>}
                   {p.more && <p>{p.more}</p>}
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="lp-sec lp-sec-navy lp-on-navy" aria-labelledby="ab-h-holds">
-          <div className="lp-wrap">
-            <h2 id="ab-h-holds">What Flock holds to</h2>
-            <div className="ab-holds">
-              {HOLDS.map((h) => (
-                <div key={h.what}>
-                  <h3>{h.what}</h3>
-                  <p>{h.how}</p>
                 </div>
               ))}
             </div>
