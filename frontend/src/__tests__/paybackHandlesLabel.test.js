@@ -25,7 +25,9 @@ test('the handles row, its title and its heading say pay-back, not payment metho
 test('the words around it say the same thing: the save toast, the verify hint, signup and Birdie', () => {
   expect(settings).toContain("showToast('Pay-back handles saved');");
   expect(settings).toContain("needsEmailVerification(err, 'save a pay-back handle')");
-  expect(signup).toContain('add friends and save a pay-back handle.');
+  // The confirm screen's line naming them went with its fine print
+  // (2026-11-28); if signup ever names them again, it uses the row's name.
+  expect(signup).not.toMatch(/payment method/i);
   // Birdie sends people to this screen by name; it must use the row's name.
   expect(birdie).toContain('"payment" (pay-back handles: Venmo, Cash App, Zelle)');
   expect(birdie).toContain('- **You** (tab: profile): profile, settings, pay-back handles (Venmo, Cash App, Zelle), appearance');

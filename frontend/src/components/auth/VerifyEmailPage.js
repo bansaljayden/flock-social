@@ -101,7 +101,6 @@ const VerifyEmailPage = () => {
         <>
           <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
           <h1 className="auth-h1">Confirm your email</h1>
-          <p className="auth-sub">One button and you are done.</p>
         </>
       )}
       /* In the actions bar, where every auth screen keeps its one filled
@@ -112,9 +111,10 @@ const VerifyEmailPage = () => {
         </button>
       )}
     >
+      {/* The one line kept: somebody who never signed up must not press the
+          button, because pressing it is what confirms a squatted address. */}
       <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>
-        This confirms the Flock account that was made with this address. If you did not
-        sign up for Flock, close this page and nothing will happen.
+        If you did not sign up for Flock, close this page and nothing will happen.
       </p>
       <AuthError>{error}</AuthError>
     </AuthShell>

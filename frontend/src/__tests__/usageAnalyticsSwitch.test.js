@@ -73,7 +73,10 @@ const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8').replace(/\r
 const PROFILE_SRC = read('screens', 'ProfileSettings.js');
 const APP_SRC = read('App.js');
 
-const LINE = "Which screens you open and a few actions, tied to your account's ID number, never to your name or your email. No ads, no selling.";
+// The line under the switch went with the screen's other fine print
+// (2026-11-28). The privacy policy is now the one place that says what the
+// analytics are tied to, so the screen must not grow a second account of it.
+const OLD_LINE = "Which screens you open and a few actions, tied to your account's ID number, never to your name or your email. No ads, no selling.";
 
 // App.js's Toggle, the one every switch on this screen is drawn with. Copied
 // rather than imported (App.js does not export it); the first test pins the
@@ -144,16 +147,15 @@ test('the Toggle here is App.js\'s Toggle', () => {
   expect(APP_SRC).toContain('<button className="hit44" role="switch" aria-checked={shown} aria-label={label} aria-busy={saving || undefined} onClick={saving ? undefined : onChange}');
 });
 
-test('it sits in the Safety and privacy card, with its one line under it', async () => {
+test('it sits in the Safety and privacy card, its label and nothing under it', async () => {
   render(React.createElement(ProfileSettings, props()));
   await waitFor(() => expect(theSwitch().getAttribute('aria-checked')).toBe('true'));
 
   const heading = screen.getByText('Safety and privacy');
   const card = heading.nextElementSibling;
   expect(card.contains(theSwitch())).toBe(true);
-  expect(screen.getByText('Share usage analytics')).toBeTruthy();
-  expect(screen.getByText(LINE)).toBeTruthy();
-  expect(card.contains(screen.getByText(LINE))).toBe(true);
+  expect(card.contains(screen.getByText('Share usage analytics'))).toBe(true);
+  expect(screen.queryByText(OLD_LINE)).toBeNull();
 });
 
 test('it is drawn from what the page already knew, then from a fresh read', async () => {
@@ -276,11 +278,11 @@ test('the privacy policy sends people to this switch by its name, where it is', 
   // The switch is on the You tab's main screen, not behind a Settings screen
   // that does not exist.
   expect(policy).not.toMatch(/Settings &rarr; Share usage analytics/);
-  expect(PROFILE_SRC).toContain(`const USAGE_ANALYTICS_LINE = "${LINE}";`);
-  // The line says what the policy says the analytics are tied to, in the
-  // policy's words for what they are never tied to.
+  // The policy says what the analytics are tied to, and the screen says
+  // nothing of its own about it that could drift from the policy.
   expect(policy).toContain('tied to your account number, never to your name or your email');
-  expect(LINE).toContain('never to your name or your email');
-  expect(LINE).not.toMatch(/tied to your account number\./);
+  expect(PROFILE_SRC).not.toContain('USAGE_ANALYTICS_LINE');
+  expect(PROFILE_SRC).not.toMatch(/tied to your account/);
+  expect(PROFILE_SRC).not.toMatch(/No ads, no selling/);
   expect(PROFILE_SRC).toContain('<Toggle label="Share usage analytics"');
 });

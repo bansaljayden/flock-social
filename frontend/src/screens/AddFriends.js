@@ -72,7 +72,7 @@ import { SkeletonBar, SkeletonBlock, SkeletonRow, SkeletonStatus } from '../comp
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useScrollBoxKeyboard, { revealInBox } from '../hooks/useScrollBoxKeyboard';
 import { localeTime } from '../lib/localeFormat';
-import { friendCodeFrom, friendQrText, qrTextIsLink } from '../lib/friendCode';
+import { friendCodeFrom, friendQrText } from '../lib/friendCode';
 // How many numbers one contacts check sends, for the "Check the next N" button.
 import { CONTACT_BATCH_SIZE, MAX_BATCHES } from '../services/contacts';
 
@@ -974,16 +974,20 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* STATE 3: matches. Flock name and photo only. */}
+                {/* STATE 3: matches. Flock name and photo only. The heading is
+                    worded as what the server knows: numbers on profiles are not
+                    verified, so a match is somebody using a number from the
+                    address book, not the contact itself. It used to say so
+                    under every row. */}
                 {!contactsLoading && !denied && result && matches.length > 0 && (
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', margin: '20px 0 8px' }}>
-                      <h2 style={{ ...BAND_HEAD, margin: 0 }}>Contacts on Flock</h2>
+                      <h2 style={{ ...BAND_HEAD, margin: 0 }}>Using numbers from your contacts</h2>
                       <button type="button" className="hit44" onClick={() => handleSyncContacts()} disabled={!canCheck} style={{ ...LINK_BUTTON, opacity: canCheck ? 1 : 0.5, cursor: canCheck ? 'pointer' : 'default' }}>{checkLabel}</button>
                     </div>
                     {notes}
                     <div style={GROUP}>
-                      {matches.map((user, i) => personRow(user, { index: i, meta: 'Uses a number from your contacts', actions: relationActions(user) }))}
+                      {matches.map((user, i) => personRow(user, { index: i, actions: relationActions(user) }))}
                     </div>
                   </>
                 )}
@@ -1014,12 +1018,7 @@ export default function AddFriends({
                     here ever turns it on without the tap. */}
                 {(phoneDiscoverable === false || (findMeShown && phoneDiscoverable !== null)) && (
                   <div style={card}>
-                    <h2 style={CARD_TITLE}>Let friends find you</h2>
-                    <p style={{ ...CARD_BODY, marginBottom: phoneOnFile ? '12px' : '14px' }}>
-                      {phoneOnFile
-                        ? 'People who have your number in their contacts can find you here. It stays off until you turn it on.'
-                        : 'People who have your number in their contacts can find you here, once your number is on your profile. It stays off until you turn it on.'}
-                    </p>
+                    <h2 style={{ ...CARD_TITLE, marginBottom: '12px' }}>Let friends find you</h2>
                     {phoneOnFile ? (
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                         <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)' }}>Let friends find me by my phone number</span>
@@ -1071,7 +1070,7 @@ export default function AddFriends({
 
                   {!phoneLookupError && phoneLookupUsers && phoneLookupUsers.length > 0 && (
                     <div style={{ ...GROUP, marginTop: '10px' }}>
-                      {phoneLookupUsers.map((user, i) => personRow(user, { index: i, meta: 'Matches the number you typed', actions: relationActions(user) }))}
+                      {phoneLookupUsers.map((user, i) => personRow(user, { index: i, actions: relationActions(user) }))}
                     </div>
                   )}
 
@@ -1132,12 +1131,6 @@ export default function AddFriends({
                     <p style={{ margin: 0, minWidth: 0, fontFamily: 'var(--font-display)', fontWeight: '600', fontSize: 'var(--t-title)', letterSpacing: '-0.005em', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{myName}</p>
                   </div>
                 ) : null}
-                {/* A phone's own camera opens the link, and only the link: the
-                    JSON the QR carries until the server switches (friendQrText)
-                    is read by Flock's scanner and nothing else. */}
-                <p style={{ margin: '4px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', textAlign: 'center' }}>
-                  {qrTextIsLink(qrValue) ? 'Friends can scan this with their phone camera.' : 'Friends can scan this in Flock.'}
-                </p>
 
                 {/* The code itself, which copies, and Share, which sends the
                     link. One row, in the place they will take, so nothing below

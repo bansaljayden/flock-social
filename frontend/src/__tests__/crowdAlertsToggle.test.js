@@ -83,8 +83,11 @@ describe('the settings row', () => {
     );
   });
 
-  it('carries one plain line of description under the label', () => {
-    expect(APP).toContain("A heads up before your flock's venue gets busy");
+  // The description line under the label was fine print and went on
+  // 2026-11-28. The only line left is the one that stands in for a missing
+  // control (iosBuildSellsProThroughAppleOnly.test.js).
+  it('carries no description line under the label', () => {
+    expect(APP).not.toContain("A heads up before your flock's venue gets busy");
   });
 
   it('lives inside the Push Notifications card, after the permission row', () => {

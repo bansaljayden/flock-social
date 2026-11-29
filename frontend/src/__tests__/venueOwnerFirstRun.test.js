@@ -47,7 +47,10 @@ test('Roost shows the server\'s one reason instead of chips that all refuse', ()
   expect(chat).toMatch(/setOffReason\(typeof data\?\.reason === 'string' \? data\.reason : ''\);/);
   // 2026-10-20: an unverified venue's dashboard hands in a short note to print
   // in the reason's place, because the intel card above already prints it.
-  expect(chat).toMatch(/\{offReason \? \(unverifiedNote \|\| offReason\) : \(freeText \? LEAD_IN_FREE : LEAD_IN_CHIPS\)\}/);
+  // The lead-in paragraph that stood there otherwise went with the fine print
+  // (2026-11-28), so the greeter prints a line only for a reason.
+  expect(chat).toMatch(/\{offReason && \(\s*<p [^>]*>\s*\{unverifiedNote \|\| offReason\}\s*<\/p>\s*\)\}/);
+  expect(chat).not.toMatch(/LEAD_IN_FREE|LEAD_IN_CHIPS/);
 });
 
 test('the deal toast, the claim repair and the intelligence labels tell the truth', () => {
@@ -56,26 +59,32 @@ test('the deal toast, the claim repair and the intelligence labels tell the trut
   expect(app).toMatch(/applyVenue\(verifiedVenue, savedPlaceId, false\);/);
   expect(app).not.toMatch(/search by name for correct one/);
   expect(app).toMatch(/h\.open === 'Open 24 hours' \|\| \(h\.close && h\.open !== 'Closed'\)/);
-  expect(dash).toMatch(/Flock rule engine: typical for a venue like yours, not measured here yet\./);
-  expect(cards).toMatch(/Flock rule engine: typical for a venue like yours, not measured here yet\./);
+  // A chart of rule-engine hours is titled typical for the category (the
+  // caption that said it went with the fine print, 2026-11-28).
+  expect(dash).toMatch(/if \(phrase === null\) return modelVersion \? null : 'typical for your category';/);
+  expect(cards).toMatch(/if \(phrase === null\) return modelVersion \? null : 'typical for your category';/);
   expect(dash).toMatch(/typical for your category/);
 });
 
-test('the promised door exists under You, and the website has one too', () => {
+test('the door back exists under You, and the website has one too', () => {
   expect(app).toMatch(/const openVenueDashboard = useCallback\(\(\) => \{\s*setUserMode\('venue'\);/);
-  expect(app).toMatch(/>Change this later under You, then Venue dashboard<\/p>/);
+  // The welcome screen's "Change this later under You" line went with the
+  // fine print (2026-11-28); the door it pointed at stays.
+  expect(app).not.toMatch(/Change this later under You/);
   expect(app).not.toMatch(/You can switch modes anytime in your profile/);
   expect(profile).toMatch(/\{ l: 'Venue dashboard', s: 'venue', icon: Icons\.mapPin \}/);
   expect(profile).toMatch(/if \(m\.s === 'venue'\) \{ openVenueDashboard\(\); return; \}/);
   expect(landing).toMatch(/Already have a venue account\? <a href="\/app\?venue=true">Sign in<\/a>/);
   expect(app).toMatch(/get\('venue'\) === 'true'\) return 'venue-login';/);
-  expect(onboarding).toMatch(/Pick all that apply\. You can change this later in Settings\./);
+  // The goals step no longer says it can be changed later (its line went with
+  // the fine print, 2026-11-28); the Settings card that changes it stays.
+  expect(onboarding).not.toMatch(/You can change this later/);
+  expect(dash).toMatch(/renderVenueField\(\{ dark: false, label: 'Goals'/);
 });
 
 test('an admin gets its own door back to the console under You', () => {
   // The welcome screen offers three modes; You reopened only the venue one.
   expect(app).toMatch(/const openAdminDashboard = useCallback\(\(\) => \{\s*if \(authUser\?\.role !== 'admin'\) return;/);
-  expect(app).toMatch(/>Change this later under You, then Admin dashboard<\/p>/);
   expect(profile).toMatch(/authUser\?\.role === 'admin' \? \[\{ l: 'Admin dashboard', s: 'admin', icon: Icons\.barChart \}\]/);
   expect(profile).toMatch(/if \(m\.s === 'admin'\) \{ openAdminDashboard\(\); return; \}/);
 });

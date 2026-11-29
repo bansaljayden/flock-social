@@ -90,15 +90,6 @@ export const DELETE_BILLING_NEUTRAL = {
   SUBSCRIPTION_PARTLY_CANCELLED: 'Your account was not deleted. Some of its billing was cancelled, and a subscription that could not be cancelled just now is still active. Try again in a minute.',
 };
 
-// The one line under the switch. The privacy policy describes the same
-// collection and names the switch; usageAnalyticsSwitch.test.js holds the two
-// together. It said "tied to your account number", a number nobody using the
-// app ever sees, so it reads as one they ought to know. It says the policy's
-// sentence ("tied to your account number, never to your name or your
-// email") with "account's ID number" for the number, the plainer name for
-// the same thing, and the policy's own words for what it is never tied to.
-const USAGE_ANALYTICS_LINE = "Which screens you open and a few actions, tied to your account's ID number, never to your name or your email. No ads, no selling.";
-
 /**
  * "SHARE USAGE ANALYTICS", the account's own switch for product analytics.
  *
@@ -106,7 +97,8 @@ const USAGE_ANALYTICS_LINE = "Which screens you open and a few actions, tied to 
  * the service agreed to at signup, and this is where it is turned off. The
  * answer is kept on the ACCOUNT (PUT /api/users/me/analytics), so it holds
  * after a sign-out, a reinstall and on every other device, and the privacy
- * policy points here by this exact name.
+ * policy points here by this exact name. What is collected is said there,
+ * not under the switch.
  *
  * Built like the other server-backed switches on this screen (Find me by
  * phone, Birdie and Google Gemini): the switch lands where the server's answer
@@ -172,10 +164,7 @@ function UsageAnalyticsRow({ Toggle, colors }) {
     <div style={{ width: '100%', padding: '12px', backgroundColor: 'var(--bg-card-solid)', borderTop: '1px solid var(--border-light)', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.barChart(colors.navy, 18)}</div>
-        <div style={{ flex: 1 }}>
-          <span style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, display: 'block' }}>Share usage analytics</span>
-          <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{USAGE_ANALYTICS_LINE}</span>
-        </div>
+        <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Share usage analytics</span>
         <Toggle label="Share usage analytics" on={optOut === false} onChange={flip} />
       </div>
       {error && (
@@ -187,17 +176,14 @@ function UsageAnalyticsRow({ Toggle, colors }) {
   );
 }
 
-// The two switches on Invites and Quick Add, and the line under each. Every
-// sentence is something the server does (backend
-// utils/invitesAndSuggestions.js): a refused invite writes nothing and answers
-// the inviter the way an id with no account is answered, and the suggestions
-// are Quick Add and the Suggested rows, while name search and friend codes do
-// not read this switch at all. invitesAndSuggestionsSettings.test.js holds
-// the words.
+// The two switches on Invites and Quick Add. Each label is something the
+// server does (backend utils/invitesAndSuggestions.js): a refused invite
+// writes nothing and answers the inviter the way an id with no account is
+// answered, and the suggestions are Quick Add and the Suggested rows, while
+// name search and friend codes do not read this switch at all.
+// invitesAndSuggestionsSettings.test.js holds the words.
 export const INVITES_SWITCH = 'Only friends can invite me to flocks';
-export const INVITES_LINE = "When this is on, only your friends can add you to a flock. If someone else tries, you aren't added and they aren't told why.";
 export const SUGGESTIONS_SWITCH = 'Show me in Quick Add';
-export const SUGGESTIONS_LINE = "When this is on, Flock can suggest you to people who aren't your friends yet, in Quick Add and under Suggested when they start a flock or a message. Either way, people can still find you by searching your name or using your friend code.";
 
 // The server's answer in the one shape the switches draw, or null for an
 // answer that is not that shape: a switch is never drawn from a guess.
@@ -216,8 +202,7 @@ function readPrivacy(data) {
  * what this screen hides. What they first show is what applies now: the
  * account's own choice, or, for an account that never chose, how Flock has
  * always worked (anyone can add it, Quick Add can suggest it), whatever its
- * age. Both are opt-in, so the words under them say what each one does when
- * it is on and make no claim about who starts where.
+ * age. Both are opt-in, so their labels make no claim about who starts where.
  *
  * Built like the other server-backed switches on this screen: nothing is drawn
  * as a switch until the account's answer is in, a tap moves the switch at once
@@ -283,14 +268,13 @@ function InvitesAndSuggestions({ Toggle, colors, styles }) {
     ? <Toggle label={label} on={on} onChange={() => { if (!busy) onChange(); }} />
     : <SkeletonBar width={44} height={24} radius="var(--r-pill)" />);
 
-  const row = (icon, label, on, onChange, line) => (
+  const row = (icon, label, on, onChange) => (
     <div style={styles.card}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{icon(colors.navy, 18)}</div>
         <h2 style={{ flex: 1, minWidth: 0, fontWeight: '700', fontSize: 'var(--t-label)', color: colors.navy, margin: 0, lineHeight: 1.3 }}>{label}</h2>
         {control(label, on, onChange)}
       </div>
-      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>{line}</p>
     </div>
   );
 
@@ -307,8 +291,8 @@ function InvitesAndSuggestions({ Toggle, colors, styles }) {
       )}
       {!loadError && (
         <>
-          {row(Icons.userPlus, INVITES_SWITCH, friendsOnly, flipInvites, INVITES_LINE)}
-          {row(Icons.users, SUGGESTIONS_SWITCH, suggested, flipSuggestions, SUGGESTIONS_LINE)}
+          {row(Icons.userPlus, INVITES_SWITCH, friendsOnly, flipInvites)}
+          {row(Icons.users, SUGGESTIONS_SWITCH, suggested, flipSuggestions)}
         </>
       )}
       {error && (
@@ -529,8 +513,9 @@ export default function ProfileSettings({
                           while hiding what turning it off really does: remove
                           the only way to open the emergency sheet. Say the
                           true thing, on the one screen where a wrong sentence
-                          costs the most. */}
-                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>Turning this off hides the emergency SOS button everywhere in the app. Saves as you switch it.</p>
+                          costs the most. Kept as the one line here because
+                          it is a safety warning. */}
+                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>Turning this off hides the emergency SOS button everywhere in the app.</p>
                     </div>
                     <Toggle label="SOS button" on={safetyOn} onChange={() => setSafetyEnabled(!safetyOn)} />
                   </div>
@@ -657,7 +642,6 @@ export default function ProfileSettings({
 
                       <div style={{ marginBottom: '10px' }}>
                         <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '4px' }}>Phone number *</label>
-                        <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: '0 0 4px' }}>So you can tell your contacts apart. Alerts go out by email; Flock never texts or calls this number.</p>
                         <SearchInputLocal aria-label="Phone number" type="tel" initialValue={newContact.phone} onCommit={(v) => setNewContact(prev => ({ ...prev, phone: v }))} placeholder="+1 234 567 8900" style={{ ...styles.input, width: '100%' }} autoComplete="off" />
                       </div>
 
@@ -690,19 +674,6 @@ export default function ProfileSettings({
             )}
             {profileScreen === 'blocked' && (
               <div>
-                <div style={{ ...styles.card, display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', background: 'var(--accent-red-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.ban(colors.red, 18)}</div>
-                  <div>
-                    <p style={{ fontWeight: '600', fontSize: 'var(--t-label)', color: colors.navy, margin: '0 0 4px' }}>What blocking does</p>
-                    {/* Every clause here is something the server actually
-                        enforces: mutual invisibility across DMs, messages,
-                        invites and friend requests, and the friendship row is
-                        deleted outright when the block is created. Unblocking
-                        does not put it back, so this must not imply it does. */}
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.4' }}>Blocked accounts cannot message you or see your activity, and you will not see theirs. Blocking also removes the friendship. Unblocking lets you contact each other again, but it does not add them back as a friend.</p>
-                  </div>
-                </div>
-
                 {blockedLoading && blockedUsers.length === 0 && (
                   <ListSkeleton count={2} thumb={40} thumbRadius="var(--r-pill)" label="Loading blocked accounts" />
                 )}
@@ -789,7 +760,7 @@ export default function ProfileSettings({
             {profileScreen === 'phonediscovery' && (
               <div>
                 <div style={styles.card}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.phone(colors.navy, 18)}</div>
                     {/* The privacy policy names this control in exactly these
                         words. A policy that describes a switch nobody can find
@@ -800,11 +771,6 @@ export default function ProfileSettings({
                     <h2 style={{ flex: 1, minWidth: 0, fontWeight: '700', fontSize: 'var(--t-label)', color: colors.navy, margin: 0, lineHeight: 1.3 }}>Let friends find me by my phone number</h2>
                     <Toggle label="Let friends find me by my phone number" on={!!phoneDiscoverable} onChange={() => { if (!phoneDiscoveryBusy) handleTogglePhoneDiscovery(); }} />
                   </div>
-                  {/* Each sentence is something PUT /api/users/phone-discovery
-                      does: the match is gated on this flag, the column defaults
-                      false, and turning it off erases users.phone_hash rather
-                      than only clearing the flag. */}
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>People who already have your number in their contacts can find your Flock account. Off until you turn it on. Turning it off erases the code we match against.</p>
 
                   {phoneDiscoveryError && (
                     <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
@@ -850,8 +816,7 @@ export default function ProfileSettings({
                       Off clears the answer, and on records a yes to this wording
                       (grantBirdieConsent sends BIRDIE_CONSENT_COPY), which names
                       the zone, so off and on again is what brings it in. */}
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: '1.5' }}>Birdie runs on Google's Gemini. To answer you, it sends Google your messages to Birdie, your first name, your age range if your account has one, and what you have open in Flock. It also sends your time zone with the date and time it is there, but only when your device reports its time zone. A yes to an earlier version of Birdie's question, which did not name them, keeps them out until you turn this off and on again. If location is on, your area goes too, rounded to about a kilometer. If you ask about your plans or friends, your plans and your friends' names go as well.</p>
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>Off means Birdie sends nothing and cannot answer. The rest of Flock works the same either way.</p>
+                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>Birdie runs on Google's Gemini. To answer you, it sends Google your messages to Birdie, your first name, your age range if your account has one, and what you have open in Flock. It also sends your time zone with the date and time it is there, but only when your device reports its time zone. A yes to an earlier version of Birdie's question, which did not name them, keeps them out until you turn this off and on again. If location is on, your area goes too, rounded to about a kilometer. If you ask about your plans or friends, your plans and your friends' names go as well.</p>
                   {birdieConsentError && (
                     <div role="alert" style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)' }}>
                       <p style={{ fontSize: 'var(--t-meta)', color: colors.redText, fontWeight: '600', margin: 0, lineHeight: '1.4' }}>{birdieConsentError}</p>
@@ -906,8 +871,7 @@ export default function ProfileSettings({
             {profileScreen === 'payment' && (
               <div>
                 <div style={styles.card}>
-                  <h2 style={{ fontWeight: '700', fontSize: 'var(--t-title)', color: colors.navy, margin: '0 0 4px' }}>How friends pay you back</h2>
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 16px' }}>Add your handles so friends can pay you after a night out</p>
+                  <h2 style={{ fontWeight: '700', fontSize: 'var(--t-title)', color: colors.navy, margin: '0 0 16px' }}>How friends pay you back</h2>
 
                   {/* Venmo */}
                   <div style={{ marginBottom: '16px' }}>
@@ -936,7 +900,6 @@ export default function ProfileSettings({
                         BUT spaces is truthy to the payment-links route, which
                         would build a Zelle method whose handle names nobody. */}
                     <SearchInputLocal aria-label="Zelle email or phone number" type="text" initialValue={zelleIdentifier} onCommit={setZelleIdentifier} transform={(v) => v.trim().slice(0, 255)} placeholder="email or phone number" style={{ ...styles.input, width: '100%', boxSizing: 'border-box' }} autoComplete="off" />
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '4px 0 0' }}>Enter the email or phone registered with your bank for Zelle</p>
                   </div>
 
                   <button className="hit44 glass-btn glass-primary" disabled={paymentSaving} onClick={async (e) => {
@@ -1028,11 +991,6 @@ export default function ProfileSettings({
             <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.userPlus(colors.navy, 18)}</div>
             <div style={{ flex: 1, textAlign: 'left' }}>
               <span className="shimmer-text" style={{ fontWeight: '600', fontSize: 'var(--t-body)', display: 'block' }}>Add friends</span>
-              {/* This used to drop "contacts" inside the iOS app, which was
-                  right while the tab could not exist there and is a lie now
-                  that it can. Contacts is reachable on every platform this
-                  ships to, so the line names all three ways in. */}
-              <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>Find people, scan a QR code, check your contacts</span>
             </div>
             {/* The requests waiting, in the badge the tab bar and Add Friends'
                 Requests tab use: white figures on #B91C1C, 6.47:1 in both
@@ -1138,10 +1096,7 @@ export default function ProfileSettings({
               {/* Auto Night Mode toggle */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.moon(colors.navy, 18)}</div>
-                <div style={{ flex: 1 }}>
-                  <span style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, display: 'block' }}>Smart night mode</span>
-                  <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>Auto dark at 8 PM, light at 6 AM</span>
-                </div>
+                <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Smart night mode</span>
                 <Toggle label="Smart night mode" on={themeMode === 'auto'} onChange={() => setAutoMode(themeMode !== 'auto')} />
               </div>
               {/* Night mode active badge */}
@@ -1200,16 +1155,6 @@ export default function ProfileSettings({
                     : 'Turn them back on in your browser, under site settings for this page.'}
                 </p>
               )}
-              {/* "On" with nothing under it left no way off: the app has no
-                  switch for its own permission, and iOS does. Same place as
-                  the denied note above, said the other way round. */}
-              {notifStatus === 'granted' && (
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '4px 0 0 44px', lineHeight: 1.35 }}>
-                  {window.Capacitor?.isNativePlatform?.() === true
-                    ? 'Turn them off in the Settings app, under Notifications and then Flock.'
-                    : 'Turn them off in your browser, under site settings for this page.'}
-                </p>
-              )}
               {/* Crowd alerts opt-out. This switch controls ONLY the pre-peak
                   crowd push (backend/services/crowdAlerts.js), so the label
                   stays that narrow. The backend treats an absent key as ON.
@@ -1222,13 +1167,15 @@ export default function ProfileSettings({
                   A REACT_APP_PURCHASES=off build sells nothing, so the same
                   account gets a plain line saying the alerts are not
                   available, and no switch that would sit on for alerts the
-                  backend will not send. The App Store build (iap) sells Pro,
-                  so it keeps the Pro button, which opens the App Store sheet. */}
+                  backend will not send. That line is the row's only state
+                  there, so it stays; nothing else explains the row. The App
+                  Store build (iap) sells Pro, so it keeps the Pro button,
+                  which opens the App Store sheet. */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-light)' }}>
                 <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.users(colors.navy, 18)}</div>
                 <div style={{ flex: 1 }}>
                   <span style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, display: 'block' }}>Crowd alerts</span>
-                  <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{entitlements?.paywallEnabled && !isPro && process.env.REACT_APP_PURCHASES === 'off' ? "Crowd alerts aren't available on this account" : "A heads up before your flock's venue gets busy"}</span>
+                  {entitlements?.paywallEnabled && !isPro && process.env.REACT_APP_PURCHASES === 'off' && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>Crowd alerts aren't available on this account</span>}
                 </div>
                 {entitlements?.paywallEnabled && !isPro ? (
                   (process.env.REACT_APP_PURCHASES !== 'off') ? (
@@ -1314,22 +1261,19 @@ export default function ProfileSettings({
               <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 8px' }}>Get a copy of my data</h3>
                 <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>A JSON file with your profile, flocks, messages, votes, budgets, reviews, check-ins, friends and trusted contacts. Photos in messages and your profile photo are not included; they stay visible in the app. Our Privacy Policy lists the few things left out and why.</p>
-                {/* An Apple or Google account has no password here, and the box
-                    invited them to type the one they use with Apple or Google
-                    into Flock, which the server then ignored. Only an account
-                    that signs in with a password gets the box; the others get
-                    the rule, said before the tap. Unknown (an older payload)
-                    keeps the box. */}
-                {!exportReady && !exportNeedsReauth && authUser?.sign_in_method && authUser.sign_in_method !== 'password' && (
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5 }}>You sign in with {authUser.sign_in_method === 'apple' ? 'Apple' : 'Google'}. If it has been more than five minutes since you signed in, Flock will ask you to sign in again first.</p>
-                )}
                 {/* The export came back after its tap was spent (App.js
                     exportHeldRef). Identity is already proven and the data is
                     in hand, so the box goes and one more tap hands it over. */}
                 {exportReady && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5 }}>Your data is ready. Tap Save my data to choose where it goes.</p>
                 )}
-                {/* Typed in the box, published to App.js on a pause, the way
+                {/* An Apple or Google account has no password here, and the box
+                    invited them to type the one they use with Apple or Google
+                    into Flock, which the server then ignored. Only an account
+                    that signs in with a password gets the box; unknown (an
+                    older payload) keeps it. The others are asked to confirm
+                    it is them only when the server says so (below).
+                    Typed in the box, published to App.js on a pause, the way
                     every other field on this screen works. Get my data reads
                     the password from App.js on the tap and the box publishes a
                     pending value on pointerdown, so the tap cannot send the
@@ -1426,10 +1370,8 @@ export default function ProfileSettings({
                     password account and a sign-in inside the last five minutes
                     for an OAuth one, so a stolen token alone can no longer
                     destroy an account. Deletion always stays possible; it just
-                    needs proof it is really you. */}
-                {!deleteNeedsReauth && authUser?.sign_in_method && authUser.sign_in_method !== 'password' && (
-                  <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.5 }}>You sign in with {authUser.sign_in_method === 'apple' ? 'Apple' : 'Google'}. If it has been more than five minutes since you signed in, Flock will ask you to sign in again first.</p>
-                )}
+                    needs proof it is really you. Only a password account (or
+                    an older payload that does not say) gets the box. */}
                 {!deleteNeedsReauth && !(authUser?.sign_in_method && authUser.sign_in_method !== 'password') && (
                   <>
                     <label htmlFor="delete-password" style={{ display: 'block', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Your password</label>
@@ -1447,9 +1389,8 @@ export default function ProfileSettings({
                       placeholder="Password"
                       enterKeyHint="done"
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-                      style={{ width: '100%', boxSizing: 'border-box', padding: '12px', borderRadius: 'var(--r-md)', border: `1px solid ${deleteError ? '#EF4444' : 'var(--border-default)'}`, backgroundColor: 'var(--bg-hover)', color: 'var(--text-primary)', fontSize: 'var(--t-body)', marginBottom: '6px' }}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '12px', borderRadius: 'var(--r-md)', border: `1px solid ${deleteError ? '#EF4444' : 'var(--border-default)'}`, backgroundColor: 'var(--bg-hover)', color: 'var(--text-primary)', fontSize: 'var(--t-body)', marginBottom: '14px' }}
                     />
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 14px' }}>Signed in with Google or Apple? Leave this blank.</p>
                   </>
                 )}
 
@@ -1594,7 +1535,6 @@ export default function ProfileSettings({
             <button className="hit44 glass-btn glass-secondary press-row" onClick={() => openExternal('https://www.flockcorp.com/support')} style={{ width: '100%', padding: '12px', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'var(--bg-card-solid)', border: 'none', cursor: 'pointer' }}>
               <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.helpCircle(colors.navy, 18)}</div>
               <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>Support</span>
-              <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>Questions and problems</span>
               <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 14)}</span>
             </button>
           </div>

@@ -17,7 +17,8 @@ test('the confirm-your-email screen has a forward door, and the hero does not pr
   expect(src).toContain('onClick={() => onSignupSuccess(pendingUser)}');
   expect(src).toContain('Continue for now, confirm later');
   expect(src).not.toContain("Four fields and you're in.");
-  expect(src).toContain('Four fields, then one link in your inbox.');
+  // The sign-up hero is the heading alone now, so it promises no entry at all.
+  expect(src).not.toMatch(/<p className="auth-sub">\s*\{providersFirst/);
   // The confirm screen's own heading is what tests wait on; the hero must not
   // pre-empt it.
   expect(src).not.toMatch(/<p className="auth-sub">[^<]*confirm your email/i);

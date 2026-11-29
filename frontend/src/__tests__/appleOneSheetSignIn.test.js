@@ -428,18 +428,19 @@ describe('the signup screen on iOS puts the providers first', () => {
     expect(utils.getByText('or sign up with email')).toBeTruthy();
   });
 
-  it('the subline no longer promises an inbox link to somebody about to use Apple', () => {
+  it('the hero promises nothing: no inbox link to somebody about to use Apple, no button the build lacks', () => {
+    // The hero is the heading alone (the subline was fine print), so it can
+    // promise neither an inbox link nor a provider that is not on screen.
     const utils = openSignup();
-    expect(utils.container.querySelector('.auth-sub').textContent).toBe('Use Apple or Google, or sign up with your email.');
-    expect(utils.container.textContent).not.toContain('Four fields, then one link in your inbox.');
+    expect(utils.container.querySelector('.auth-sub')).toBeNull();
+    expect(utils.container.textContent).not.toMatch(/link in your inbox/);
     utils.unmount();
 
-    // A build with no Google client id draws no Google button, and the line
-    // does not name one.
     delete process.env.REACT_APP_GOOGLE_IOS_CLIENT_ID;
     const noGoogle = openSignup();
     expect(noGoogle.queryByRole('button', { name: /continue with google/i })).toBeNull();
-    expect(noGoogle.container.querySelector('.auth-sub').textContent).toBe('Use Apple, or sign up with your email.');
+    expect(noGoogle.container.querySelector('.auth-sub')).toBeNull();
+    expect(noGoogle.container.textContent).not.toMatch(/Use Apple or Google/);
   });
 
   it('on the web the form comes first, then the consent line, then Google, with Create account in the actions bar', () => {
@@ -458,7 +459,7 @@ describe('the signup screen on iOS puts the providers first', () => {
     expect(before(consent, create)).toBe(true);
     expect(create.closest('.auth-actions')).not.toBeNull();
     expect(consent.closest('.auth-actions')).toBeNull();
-    expect(utils.container.querySelector('.auth-sub').textContent).toBe('Four fields, then one link in your inbox.');
+    expect(utils.container.querySelector('.auth-sub')).toBeNull();
     expect(utils.getByText('or sign up with')).toBeTruthy();
   });
 

@@ -171,8 +171,11 @@ describe('the four states of the Contacts tab', () => {
 
   test('a match shows the Flock name only, never the contact card it came from', () => {
     // Worded as what the server knows: numbers on profiles are not verified,
-    // so a match is someone using that number, not the contact itself.
-    expect(contactsTab).toContain('Uses a number from your contacts');
+    // so a match is someone using that number, not the contact itself. Said
+    // once in the band's heading since 2026-11-28, not under every row, and
+    // never as "Contacts on Flock".
+    expect(contactsTab).toContain('>Using numbers from your contacts</h2>');
+    expect(contactsTab).not.toContain('Contacts on Flock');
     expect(contactsTab).toMatch(/matches\.map\(\(user, i\) => personRow\(user, \{/);
     // Scoped to the tab and its row, because trusted contacts (a different
     // feature, on a different screen) legitimately renders a contact_name of

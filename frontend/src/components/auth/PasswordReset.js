@@ -52,11 +52,13 @@ export function readResetToken() {
   return String(fromHash || fromQuery || '').trim();
 }
 
+// The subline is optional: only "Check your email" carries one, the status
+// of what was sent.
 const heroOf = (title, sub) => (
   <>
     <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
     <h1 className="auth-h1">{title}</h1>
-    <p className="auth-sub">{sub}</p>
+    {sub && <p className="auth-sub">{sub}</p>}
   </>
 );
 
@@ -102,11 +104,6 @@ export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
         actions={<button type="button" className="auth-primary" onClick={onBack}>Back to sign in</button>}
       >
         <AuthNotice>Sent to {email}, if that address has an account.</AuthNotice>
-        <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>
-          The link works once and stops working after an hour. If nothing lands in a couple of
-          minutes, look in your spam folder. Accounts created with Google or Apple have no
-          password to reset, so those get an email saying which button to press instead.
-        </p>
         <p className="auth-foot">
           Wrong address?
           <button type="button" className="auth-textbtn" onClick={() => { setSent(false); setError(''); }}>
@@ -119,7 +116,7 @@ export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
 
   return (
     <AuthShell
-      hero={heroOf('Forgot your password?', 'Give us the address you sign in with.')}
+      hero={heroOf('Forgot your password?')}
       actions={(
         <button type="submit" form="forgot-form" className="auth-primary" disabled={loading}>
           {loading ? 'Sending…' : 'Send me a link'}
@@ -145,10 +142,6 @@ export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
             autoFocus
             required
           />
-          <p className="auth-hint">
-            We send the same reply whether or not that address has an account, so nobody can
-            use this screen to find out who is on Flock.
-          </p>
         </div>
       </form>
 
@@ -165,21 +158,18 @@ export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
 // What each server reason means to a person. The server tells us which of the
 // three it is, and saying "expired" when we mean "already used" would send
 // someone hunting through their inbox for a link that will never work again.
+// Only "used" carries a body: somebody else may have opened the link, and the
+// person needs to hear that.
 const DEAD_LINK_COPY = {
   expired: {
     title: 'That link expired',
-    sub: 'Reset links last one hour.',
-    body: 'Ask for a new one and it will be in your inbox in a minute. The old link cannot be revived, which is the point of it expiring.',
   },
   used: {
     title: 'That link was already used',
-    sub: 'Each link works exactly once.',
     body: 'If you already set a new password, sign in with it. If you did not, ask for a new link now and change the password, because someone else opened this one.',
   },
   invalid: {
     title: 'That link does not work',
-    sub: 'It may be incomplete, or a newer one replaced it.',
-    body: 'Email apps sometimes break long links across two lines. Asking for a new link is the quickest fix. Only the newest link for an account works.',
   },
 };
 
@@ -289,7 +279,7 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
 
   if (phase === 'checking') {
     return (
-      <AuthShell hero={heroOf('Set a new password', 'One moment.')}>
+      <AuthShell hero={heroOf('Set a new password')}>
         <p className="auth-sub" role="status" style={{ margin: 0, maxWidth: 'none' }}>Checking your link…</p>
       </AuthShell>
     );
@@ -298,17 +288,13 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
   if (phase === 'done') {
     return (
       <AuthShell
-        hero={heroOf('Password updated', 'Sign in with the new one.')}
+        hero={heroOf('Password updated')}
         /* The only caller that reports a change. Every other route to the
            sign-in screen passes nothing, so the screen underneath cannot end
            up claiming a password was updated when it was not. */
         actions={<button type="button" className="auth-primary" onClick={() => onSignIn({ updated: true })}>Sign in</button>}
       >
         <AuthNotice>Your password is set.</AuthNotice>
-        <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>
-          Every device that was signed in to this account has been signed out, this one
-          included. If someone else had been in there, they are out now.
-        </p>
         {handlesCleared && (
           <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>
             The Venmo, Cash App and Zelle details on the account were removed too. Add
@@ -323,10 +309,10 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
   if (dead) {
     return (
       <AuthShell
-        hero={heroOf(dead.title, dead.sub)}
+        hero={heroOf(dead.title)}
         actions={<button type="button" className="auth-primary" onClick={onRequestNew}>Send me a new link</button>}
       >
-        <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>{dead.body}</p>
+        {dead.body && <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>{dead.body}</p>}
         <p className="auth-foot">
           Know your password?
           <button type="button" className="auth-textbtn" onClick={() => onSignIn()}>Sign in</button>
@@ -337,7 +323,7 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
 
   return (
     <AuthShell
-      hero={heroOf('Set a new password', 'Pick one you have not used anywhere else.')}
+      hero={heroOf('Set a new password')}
       actions={(
         <button type="submit" form="reset-form" className="auth-primary" disabled={phase === 'saving'}>
           {phase === 'saving' ? 'Saving…' : 'Save new password'}
@@ -419,10 +405,6 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
           )}
         </div>
       </form>
-
-      <p className="auth-hint" style={{ textAlign: 'center', marginTop: '14px' }}>
-        Saving signs the account out on every device.
-      </p>
 
       <p className="auth-foot">
         Changed your mind?

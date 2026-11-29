@@ -343,8 +343,10 @@ describe('the You tab', () => {
     expect(row).toContain(`{entitlements?.paywallEnabled && !isPro ? (\n                  ${ON} ? (\n                    <button type="button" className="hit44" aria-label="Crowd alerts come with Flock Pro" onClick={() => setPaywallTrigger('settings')}`);
     // Off, that branch renders nothing where the switch would be...
     expect(row).toContain('Pro\n                    </button>\n                  ) : null\n                ) : (\n                  <Toggle label="Crowd alerts" on={crowdAlertsOn}');
-    // ...and the line under the label says the alerts are not available.
-    expect(row).toContain(`{entitlements?.paywallEnabled && !isPro && process.env.REACT_APP_PURCHASES === 'off' ? "Crowd alerts aren't available on this account" : "A heads up before your flock's venue gets busy"}`);
+    // ...and the line under the label says the alerts are not available. It
+    // is the only line the row has (its description went with the fine
+    // print on 2026-11-28), shown only where there is no control.
+    expect(row).toContain(`{entitlements?.paywallEnabled && !isPro && process.env.REACT_APP_PURCHASES === 'off' && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>Crowd alerts aren't available on this account</span>}`);
     expect("Crowd alerts aren't available on this account").not.toMatch(/Pro|upgrade|\$\d|price|buy/i);
     // Exactly one switch, reached only when the account gets the alerts.
     expect(row.split('<Toggle ').length - 1).toBe(1);
