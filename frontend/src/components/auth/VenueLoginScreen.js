@@ -368,15 +368,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
     <>
       <img className="auth-mark" src="/logo192.png" alt="" aria-hidden="true" />
       <h1 className="auth-h1">{isSignup ? 'Register your venue' : 'Venue portal'}</h1>
-      <p className="auth-sub">
-        {/* Says only what a new account actually gets. Claiming is immediate;
-            replying to reviews and publishing promotions wait on the admin
-            verification step, so the copy says so rather than implying the
-            dashboard is live the moment you sign up. */}
-        {isSignup
-          ? 'Claim your listing. We check it is yours before it goes live.'
-          : 'Sign in to manage your venue.'}
-      </p>
     </>
   );
 
@@ -421,11 +412,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           </button>
         )}
       >
-        <p className="auth-sub" style={{ margin: '0 0 18px' }}>
-          {linkSent
-            ? withSupportAddress('Your account exists. Clicking the link is what lets you claim your venue and reply to reviews. It comes from social@flockcorp.com. If it has not landed in a minute, check your spam folder.', { link: false })
-            : 'Your account exists and your password works. Our mail did not leave, so there is nothing in your inbox to look for yet. Ask for the link below, and check your spam folder once it arrives.'}
-        </p>
         {mailRefused && !resendNote && (
           <p role="status" className="auth-hint" style={{ margin: '0 0 12px' }}>{withSupportAddress('We cannot mail this address: mail to it bounced or was reported as spam before. Email social@flockcorp.com from it and we will clear that.')}</p>
         )}
@@ -921,18 +907,6 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           <AuthRule label={isSignup ? 'or sign up with email' : 'or sign in with email'} />
           {form}
         </>
-      )}
-
-      {/* The server will not say which addresses belong to Google or Apple
-          accounts (answering that turns login into an account enumeration
-          oracle), so the hint stands here for everyone, same as the consumer
-          login screen, and names only the buttons this screen has. */}
-      {!isSignup && !stepOpen && (
-        <p className="auth-hint" style={{ textAlign: 'center', marginTop: '12px' }}>
-          {isAppleSignInAvailable()
-            ? 'Signed up with Google or Apple? Use that button.'
-            : 'Signed up with Google? Use that button.'}
-        </p>
       )}
 
       <p className="auth-foot">

@@ -967,22 +967,6 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
         </>
       )}
 
-      {/* The server will not say which addresses belong to Google or Apple
-          accounts, because answering that turns login into an account
-          enumeration oracle. So the hint lives here instead, standing, for
-          everyone: a returning OAuth user who types their email and password
-          gets a password failure they cannot otherwise explain. It names
-          only the buttons this screen has. Apple is one of them in the
-          iPhone app and on flockcorp.com, and an Apple ID made on either
-          signs in on the other as the same account. */}
-      {!stepOpen && (
-        <p className="auth-hint" style={{ textAlign: 'center', marginTop: '12px' }}>
-          {isAppleSignInAvailable()
-            ? 'Signed up with Google or Apple? Use that button.'
-            : 'Signed up with Google? Use that button.'}
-        </p>
-      )}
-
       <p className="auth-foot">
         New here?
         <button type="button" className="auth-textbtn" onClick={onSwitchToSignup}>Create an account</button>

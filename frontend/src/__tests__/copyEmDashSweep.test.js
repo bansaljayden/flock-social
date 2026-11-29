@@ -307,7 +307,8 @@ const ANCHORS = [
   // string in the file proves what this list is for, which is that the sweep is
   // reading the file at all rather than passing on an empty read.
   ['src/screens/ChatDetail.js', 'Your share is marked unpaid again'],
-  ['src/screens/AddFriends.js', 'Matches the number you typed'],
+  // "Matches the number you typed" went with the fine print on 2026-11-28.
+  ['src/screens/AddFriends.js', 'Nobody on Flock has that number, or they have not turned on being found by it.'],
   ['src/screens/VenueDashboard.js', 'Set your live crowd number, on any plan'],
   ['src/components/PaywallSheet.js', 'Get more out of every night out'],
   ['src/website/LandingPage.js', 'Everyone said yes. Then the chat went quiet.'],

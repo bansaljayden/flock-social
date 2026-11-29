@@ -19,7 +19,8 @@ test('a vote tally that could not be read says so, with a retry', () => {
   expect(app).toMatch(/\.finally\(\(\) => setVotesLoadingFor\(/);
   expect(app).toMatch(/setVotesError\(''\);/);
   expect(chat).toMatch(/\) : votesError \? \(/);
-  expect(chat).toMatch(/Nobody's vote has been lost\. This is the tally failing to load\./);
+  // The failure is said in the read's own words, in an alert, over a retry.
+  expect(chat).toMatch(/<div role="alert"[^>]*>\s*<BirdieStill[^>]*\/>\s*<p [^>]*>\{votesError\}<\/p>/);
   expect(chat).toMatch(/onClick=\{\(\) => loadFlockVotes\(selectedFlockId\)\}/);
 });
 

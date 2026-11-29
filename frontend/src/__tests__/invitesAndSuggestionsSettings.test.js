@@ -77,7 +77,7 @@ const settingsModule = require('../screens/ProfileSettings');
 
 const ProfileSettings = settingsModule.default;
 const {
-  INVITES_SWITCH, INVITES_LINE, SUGGESTIONS_SWITCH, SUGGESTIONS_LINE,
+  INVITES_SWITCH, SUGGESTIONS_SWITCH,
 } = settingsModule;
 
 const SRC = path.join(__dirname, '..');
@@ -174,9 +174,10 @@ test('nothing is a switch until the answer is in, and then the answer is drawn a
   render(React.createElement(ProfileSettings, props()));
   expect(screen.queryAllByRole('switch')).toHaveLength(0);
   expect(screen.getByRole('status').textContent).toBe('Loading your settings');
-  // The headings and what each switch does are on screen while it loads.
-  expect(screen.getByText(INVITES_LINE)).toBeTruthy();
-  expect(screen.getByText(SUGGESTIONS_LINE)).toBeTruthy();
+  // The headings, which name what each switch does, are on screen while it
+  // loads.
+  expect(screen.getByText(INVITES_SWITCH)).toBeTruthy();
+  expect(screen.getByText(SUGGESTIONS_SWITCH)).toBeTruthy();
 
   // An account that never chose, at any age: anyone can add it, and Quick
   // Add can suggest it, so the first switch is off and the second is on.
@@ -270,18 +271,22 @@ test('a failed read says so, draws no switch, and can be tried again', async () 
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('the words say what the server does, plainly', () => {
-  for (const line of [INVITES_SWITCH, INVITES_LINE, SUGGESTIONS_SWITCH, SUGGESTIONS_LINE]) {
+// The line under each switch went with the screen's fine print (2026-11-28),
+// so the labels are the whole of what the page says.
+test('the words say what the server does, plainly', async () => {
+  for (const line of [INVITES_SWITCH, SUGGESTIONS_SWITCH]) {
     expect(line).not.toContain(String.fromCharCode(0x2014)); // no em dash
     expect(line).not.toMatch(/seamless|effortless|unlock|!/i);
   }
-  // Friends only means friends only, and a refused stranger is not told why.
-  expect(INVITES_LINE).toMatch(/only your friends can add you to a flock/);
-  expect(INVITES_LINE).toMatch(/they aren't told why/);
-  // The switch covers the suggestions and nothing else: name search and
-  // friend codes still find the account, and the line says so.
-  expect(SUGGESTIONS_LINE).toMatch(/Quick Add and under Suggested/);
-  expect(SUGGESTIONS_LINE).toMatch(/searching your name or using your friend code/);
+  // Friends only means friends only.
+  expect(INVITES_SWITCH).toBe('Only friends can invite me to flocks');
+  // The switch covers the suggestions and nothing else, because name search
+  // and friend codes still find the account, so no word on the page may
+  // promise that turning it off hides the account.
+  expect(SUGGESTIONS_SWITCH).toBe('Show me in Quick Add');
+  render(React.createElement(ProfileSettings, props()));
+  await act(async () => {});
+  expect(document.body.textContent).not.toMatch(/\b(hide|hidden|invisible|nobody can find|can't be found|cannot be found|private)\b/i);
 });
 
 // Both switches are opt-in for every account, so nothing here may say that
@@ -291,14 +296,12 @@ test('the words say what the server does, plainly', () => {
 const AGE_CLAIM = /\b(teens?|teenagers?|under 18|minors?|ages?|younger|older|birthdays?|date of birth|by default|defaults?)\b/i;
 
 test('the page claims nothing about age, and reads right where every account starts', async () => {
-  for (const line of [INVITES_SWITCH, INVITES_LINE, SUGGESTIONS_SWITCH, SUGGESTIONS_LINE]) {
+  for (const line of [INVITES_SWITCH, SUGGESTIONS_SWITCH]) {
     expect(line).not.toMatch(AGE_CLAIM);
   }
-  // Each line says what its switch does when it is on, so it reads true with
+  // Each label says what its switch does when it is on, so it reads true with
   // the invite switch off and the Quick Add switch on, the start for anyone
   // who never chose.
-  expect(INVITES_LINE).toMatch(/^When this is on, /);
-  expect(SUGGESTIONS_LINE).toMatch(/^When this is on, /);
   render(React.createElement(ProfileSettings, props()));
   await act(async () => {});
   expect(checked(invitesSwitch())).toBe('false');

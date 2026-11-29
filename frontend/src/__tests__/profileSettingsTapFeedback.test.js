@@ -2,10 +2,9 @@
  * THE YOU TAB SAYS WHERE NOTIFICATIONS GO OFF, AND SIGN OUT EVERYWHERE ANSWERS
  * THE TAP.
  *
- *   - Push Notifications read "On" once allowed and nothing more, and the app
- *     has no switch of its own for the permission, so there was no way off
- *     from here. The row now says where to turn them off, in the words the
- *     denied note uses to say where to turn them back on.
+ *   - Push Notifications read "On" once allowed. A line under it said where to
+ *     turn them off until 2026-11-28, when it went with the rest of the
+ *     screen's fine print; the row now says On and nothing else.
  *   - "Sign out everywhere" sat still while the server was asked and took a
  *     second tap. It says it is signing out from the tap, and one tap is one
  *     request.
@@ -115,19 +114,23 @@ afterEach(() => {
   delete window.Capacitor;
 });
 
+// The "Turn them off in ..." line under an On row was fine print and went on
+// 2026-11-28. The row says On and nothing more; the denied note, which is the
+// only way back from a refusal, stays (notificationSettingsTruth.test.js).
 describe('push notifications that are on', () => {
-  test('inside the app the row says to turn them off in the Settings app', async () => {
+  test('inside the app the row says On, with no line under it', async () => {
     window.Capacitor = { isNativePlatform: () => true };
     render(React.createElement(ProfileSettings, props({ notifStatus: 'granted' })));
     await act(async () => {});
     expect(screen.getByText('On')).toBeTruthy();
-    expect(screen.getByText('Turn them off in the Settings app, under Notifications and then Flock.')).toBeTruthy();
+    expect(screen.queryByText(/Turn them off/)).toBeNull();
   });
 
-  test('on the web it says where the browser keeps it', async () => {
+  test('on the web the same', async () => {
     render(React.createElement(ProfileSettings, props({ notifStatus: 'granted' })));
     await act(async () => {});
-    expect(screen.getByText('Turn them off in your browser, under site settings for this page.')).toBeTruthy();
+    expect(screen.getByText('On')).toBeTruthy();
+    expect(screen.queryByText(/Turn them off/)).toBeNull();
   });
 
   test('a row that is not on yet says nothing about turning them off', async () => {

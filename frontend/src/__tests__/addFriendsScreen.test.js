@@ -535,7 +535,8 @@ describe('QR code', () => {
     draw({ addFriendsTab: 'qr', myFriendCode: 'FLOCK-NJQXUGUM', myFriendCodeQr: json });
     await screen.findByTestId('qr');
     expect(mockQrDrawn[mockQrDrawn.length - 1].value).toBe(json);
-    expect(screen.getByText('Friends can scan this in Flock.')).toBeInTheDocument();
+    // The caption under the QR went with the fine print (2026-11-28); nothing
+    // on the tab may send a friend to their camera for a JSON code.
     expect(screen.queryByText(/phone camera/)).toBeNull();
   });
 
@@ -551,10 +552,10 @@ describe('QR code', () => {
     }
   });
 
-  test('whose code it is, and what a friend does with it', () => {
+  test('whose code it is, with no caption under the name', () => {
     draw({ addFriendsTab: 'qr' });
     expect(screen.getByText('Casey Crawler')).toBeInTheDocument();
-    expect(screen.getByText('Friends can scan this with their phone camera.')).toBeInTheDocument();
+    expect(screen.queryByText(/Friends can scan this/)).toBeNull();
   });
 
   test('the code chip copies the code, and says so once it has', async () => {
@@ -850,14 +851,19 @@ describe('Contacts', () => {
     expect(screen.getByText("3 couldn't be read as phone numbers.")).toBeInTheDocument();
   });
 
-  test('matches: Flock names in order, an honest line, and Accept for someone who already asked you', () => {
+  test('matches: Flock names in order, an honest heading, and Accept for someone who already asked you', () => {
     const { p } = contacts({
       contactsResult: result({ checked: 3, total: 3, sent: 3 }),
       contactsUsers: [{ id: 2, name: 'Zed' }, { id: 1, name: 'Ana', friendship_status: 'incoming' }, { id: 3, name: 'Bo', friendship_status: 'pending' }],
     });
     const faces = within(panel()).getAllByRole('button', { name: /^About / }).map((b) => b.getAttribute('aria-label'));
     expect(faces).toEqual(['About Ana', 'About Bo', 'About Zed']);
-    expect(screen.getAllByText('Uses a number from your contacts')).toHaveLength(3);
+    // The qualifier that sat under every row ("Uses a number from your
+    // contacts") is the heading now: a match is somebody using that number,
+    // never claimed to be the contact.
+    expect(screen.getByRole('heading', { name: 'Using numbers from your contacts' })).toBeInTheDocument();
+    expect(screen.queryByText('Contacts on Flock')).toBeNull();
+    expect(screen.queryByText('Uses a number from your contacts')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: "Accept Ana's friend request" }));
     expect(p.handleAcceptFriendRequest).toHaveBeenCalledWith(1);
     expect(screen.getByText('Pending')).toBeInTheDocument();
@@ -932,7 +938,8 @@ describe('Contacts', () => {
     test('the answer: Flock names, or a line that does not call anyone "not on Flock"', () => {
       const { unmount } = contacts({ phoneLookupUsers: [{ id: 5, name: 'Maya Brooks' }] });
       expect(screen.getByText('Maya Brooks')).toBeInTheDocument();
-      expect(screen.getByText('Matches the number you typed')).toBeInTheDocument();
+      // The row's "Matches the number you typed" line went with the fine print.
+      expect(screen.queryByText('Matches the number you typed')).toBeNull();
       unmount();
       contacts({ phoneLookupUsers: [] });
       expect(screen.getByText('Nobody on Flock has that number, or they have not turned on being found by it.')).toBeInTheDocument();
