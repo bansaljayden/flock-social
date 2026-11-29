@@ -18,12 +18,6 @@
   color: var(--pp-ink-2);
 }
 
-.pro-small {
-  font-size: 14px;
-  margin-top: 12px;
-}
-.pro .pro-small { font-size: 14px; }
-
 .pro-error {
   color: #9b2c2c;
   font-weight: 600;
