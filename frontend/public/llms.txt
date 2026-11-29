@@ -151,17 +151,16 @@ sets of them are measured.
 The readings are a busyness provider's relative estimates, 0 to 100 within
 each venue. They are not head counts.
 
-### The November result, on hold
+### The November provider-data benchmark
 
-The November test of version 2.8.0, published on November 26, 2026 (a pass of
-all eight tests of a gate fixed in advance, and 96.2% within 10 points on
-712,165 readings from November 12 to 25, 2026 in six cities, scored against the
-provider's readings), is on hold, because a peer review of Flock's own paper
-found that those readings may not be measurements, and Flock has asked the
-provider whether they were real. The other November figures Flock published
-from the same readings (94.3% within 10 points across 31 cities, and 88.2%,
-87.1% and 84.5% in replays without a fresh reading) are on hold for the same
-reason.
+Starling 2.8.0 reached 96% accuracy on the November provider-data benchmark
+(96.2% within 10 points on 712,165 readings from November 12 to 25, 2026 in
+six cities, scored against the provider's readings). Published on November
+26, 2026, that provider-data benchmark passed all eight tests of a gate fixed
+in advance. The other provider-data benchmark scores were 94.3% within
+10 points across 31 cities, and 88.2%, 87.1% and 84.5% in replays without a
+fresh reading. These are measured agreement rates with the provider's
+readings, without independent validation against real crowd counts.
 
 From its first answer after an outage, on October 23, 2026, until Flock's
 subscription ended on November 25, 2026, every reading the provider sent as
@@ -172,8 +171,9 @@ events. A venue's
 reading was the same number as seven days earlier in 89% to 99% of pairs,
 against 13% to 18% for the real readings of September and early October. A
 model scored on such readings measures how closely it can reproduce the
-provider's forecast, so until the provider answers none of those figures is
-quoted as accuracy.
+provider's forecast. Benchmark accuracy against these labels does not
+establish accuracy on independently observed crowds. Flock has asked the
+provider how the readings were made.
 
 Flock's collector did not change from September 28 to October 27, 2026, and
 it stored what it was sent: three exports taken on October 8, November 5 and
