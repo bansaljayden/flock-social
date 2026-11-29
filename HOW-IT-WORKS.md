@@ -34,8 +34,10 @@ product invariant (see "Hard invariants" below, including what it does not cover
 **Billing.** Roost, the venue plan, has been sold in the venue dashboard since 10
 November 2026 (`VENUE_BILLING_ENABLED`), and Flock Pro, the optional consumer
 subscription, on flockcorp.com since 13 November 2026 (`PAYWALL_ENABLED`). The
-iPhone app sells nothing yet. `MONEY-MODEL.md` has the prices and what each plan
-changes.
+iPhone app sells nothing yet. A venue account is free, and the paid
+plan is Roost at $99/month or $990/year per location with a 14-day trial
+(VENUE_PLAN_PRICE in the app and Terms 9.6). `MONEY-MODEL.md` has the prices and
+what each plan changes.
 
 **Not built yet**, so nothing in this repo or on the site sells it:
 promoted placement in vote lists, slow-night push offers, and any story UI.
@@ -173,8 +175,8 @@ the time.
 
 The curve-offset arithmetic went live on 26 September, after a first test of
 three days (4,183 readings, 6 to 8 September); the month above holds 29 times
-as many readings. The measurements are recorded in `backend/scripts/ml/MODEL-METRICS.md`
-and `backend/services/servedAccuracy.json`, and they reproduce with
+as many readings. The measurements are recorded in
+`backend/services/servedAccuracy.json`, and they reproduce with
 `backend/scripts/ml/train/bandEval.js`.
 
 A venue with no weekly curve yet is answered from its category's typical week
@@ -200,7 +202,8 @@ forecast: a venue's reading was the same number as a week earlier in 89% to
 how closely it reproduces the provider's numbers, which is why it was
 withdrawn as a test of forecasting. A plain lookup of each venue's own stored
 value for the same weekday and hour scores about 99% on them.
-`backend/scripts/ml/MODEL-METRICS.md` has the full account.
+The forecast paper at [flockcorp.com/research](https://www.flockcorp.com/research)
+has the full account.
 
 **On real readings with no reading from the hour before, v2.8.0 runs level
 with the weekly chart, with a smaller average miss.** The only real readings it
@@ -320,8 +323,8 @@ November 2026, **v3.0.0 "Starling"**, is v2.8.0's recipe trained on real
 readings only (72,949 live readings of Philadelphia and the Lehigh Valley, 1 to
 28 September, beside the same 2,052,008 typical-week values; 103 features) on
 the graphics card with the objective `reg:absoluteerror`, so its metadata
-records it as not bit-reproducible (`../backend/scripts/ml/MODEL-METRICS.md`
-has its comparison with v2.8.0). What follows describes v2.8.0, which served
+records it as not bit-reproducible (the forecast paper has its comparison with
+v2.8.0). What follows describes v2.8.0, which served
 from 26 to 28 November: **v2.8.0 "Starling"** is 2,000 gradient-boosted trees,
 each up to 10 splits deep, a size chosen on 26 November 2026 by a test on
 held-out training cities, before training (`backend/scripts/ml/RETRAIN.md`). It keeps v2.6.0's learning rate,
@@ -579,21 +582,19 @@ was never carried forward with the app after that.
    Codemagic dashboards, and a gitleaks pre-commit hook enforces it.
 3. Server-side enforcement behind every client gate. Frontend gating is UX,
    not security.
-4. Nothing on any marketing surface may claim a feature that doesn't ship
-   (`DESIGN-STANDARD.md` is the standing design + copy standard).
+4. Nothing on any marketing surface may claim a feature that doesn't ship.
 
 ## Repo docs
 
 | File | What |
 |---|---|
-| `DESIGN-STANDARD.md` | Design and copy standard, with per-rule audit status. Binds every UI or copy change |
 | `MONEY-MODEL.md` | Monetization reality: venue B2B first, consumer Pro later |
-| `VENUE-BILLING.md` | Venue subscriptions. Plan enforcement and Stripe billing, switched on with `VENUE_BILLING_ENABLED`. Authoritative on the venue price: a free venue account, and Roost at $99/month or $990/year per location with a 14-day trial (matches VENUE_PLAN_PRICE in the app and Terms 9.6) |
 | `MODERATION-LEGAL.md` | Moderation and legal commitments the code must keep |
-| `BACKUP-AND-VERIFICATION.md` | Backup and restore: what is verified, what is only researched |
-| `SUBMIT-CHECKLIST.md` | App Store submission: assets, ordered steps, privacy labels |
+| `SECURITY.md` | How to report a security problem |
+| `frontend/DESIGN.md` / `BRAND-TYPOGRAPHY.md` | What the app and the site look like, and the type they are set in |
+| `flock-sensor/FLUX-GUIDE.md` | Every part of the Flux sensor, what it does and what it plugs into |
+| `flock-sensor/models/NOTICE.md` | The 28 datasets the people counter learned from, with their licences |
 | `backend/scripts/ml/RETRAIN.md` | Crowd-model retrain runbook and ship gate |
-| `backend/scripts/ml/MODEL-METRICS.md` | Measured model numbers and what they mean |
 | `codemagic.yaml` | iOS CI: build, sign, auto-increment, TestFlight |
 | `LICENSE` / `CONTRIBUTING.md` | MIT License, and how contributions are accepted under it |
 
