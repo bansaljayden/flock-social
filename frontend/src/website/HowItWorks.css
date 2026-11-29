@@ -116,7 +116,6 @@
    On a navy band the copy takes the on-navy inks, and the dark capture a
    light hairline so the phone's navy does not run into the band's. */
 .lp-on-navy .hw-step p { color: var(--cream-2); }
-.lp-on-navy .lp-fig-cap { color: var(--cream-3); }
 .lp-on-navy .lp-plate .lp-shot { border-color: rgba(244, 239, 227, 0.24); }
 .hw-step-art { width: 140px; margin-bottom: 14px; }
 .hw-venues-art { width: min(420px, 100%); margin-bottom: 24px; }

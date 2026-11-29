@@ -37,17 +37,17 @@ const VIDEO_TITLE = 'Flock: Nurturing friendship, one flock at a time';
 // longer do, so the footer every page shares stopped crediting Google, and
 // this page credits its video in its own footer, where that line used to be.
 const VIDEO_PHOTO_CREDIT = 'Venue photos in the video: Google Maps and its contributors.';
-// The video, dated under the player. Its narration at 1:56-2:17 says Flock
-// adds readings every hour and that each place's number updates with every
+// The video is dated in the hero's lead, right above the player (a caption
+// under it until 2026-11-28). Its narration at 1:56-2:17 says Flock adds
+// readings every hour and that each place's number updates with every
 // reading. That was true of the real live readings, read hourly from
 // 2026-09-03 (the research paper's section 4) until the provider's outage
 // of 12 October. The provider returned almost nothing from 12 to 23 October,
 // and every reading it sent as live from 23 October until the subscription
 // ended on 25 November was generated from its own weekly forecast (paper
-// 7.2), so the caption ends the live readings on October 12 and says Flock
-// has had none since. The video is the entry as it was submitted, so the
-// caption carries the dates instead of a new cut.
-const VIDEO_NOTE = 'Made for the Congressional App Challenge in October 2026. Flock’s hourly live busyness readings ran from September 3 to October 12, 2026. Flock has had no live readings since.';
+// 7.2), so the lead ends the live readings on October 12 and says Flock has
+// had none since. The video is the entry as it was submitted, so the page
+// carries the dates instead of a new cut.
 
 // The video's own chapter list, from its YouTube description; each button
 // starts the player at its time.
@@ -85,7 +85,6 @@ function PitchVideo() {
         <a className="hw-watch" href={`https://www.youtube.com/watch?v=${VIDEO_ID}`} target="_blank" rel="noopener noreferrer">
           Watch on YouTube: {VIDEO_TITLE}
         </a>
-        <figcaption className="lp-fig-cap">{VIDEO_NOTE}</figcaption>
       </figure>
     );
   }
@@ -128,7 +127,6 @@ function PitchVideo() {
           </button>
         ))}
       </div>
-      <figcaption className="lp-fig-cap">{VIDEO_NOTE}</figcaption>
     </figure>
   );
 }
@@ -154,7 +152,6 @@ const STEPS = [
       src: '/screenshots/create-dark-v3@2x.webp',
       srcSet: '/screenshots/create-dark-v3-480w.webp 480w, /screenshots/create-dark-v3@2x.webp 780w',
       alt: 'Starting a flock: tomorrow at 8 PM, and four friends invited.',
-      caption: 'Invites go out right away.',
     },
   },
   {
@@ -169,7 +166,6 @@ const STEPS = [
       src: '/screenshots/vote-dark-v3@2x.webp',
       srcSet: '/screenshots/vote-dark-v3-480w.webp 480w, /screenshots/vote-dark-v3@2x.webp 780w',
       alt: 'Vote for a Venue: five votes cast, The Copper Finch ahead with three, Bluewing Diner and Juniper Bowl with one each.',
-      // No caption; the alt says what it shows.
     },
   },
   {
@@ -183,7 +179,6 @@ const STEPS = [
       src: '/screenshots/budget-dark-v3@2x.webp',
       srcSet: '/screenshots/budget-dark-v3-480w.webp 480w, /screenshots/budget-dark-v3@2x.webp 780w',
       alt: 'The budget sheet: preset amounts, a custom $35, and a note that no one else sees the answer.',
-      caption: 'The group never sees this.',
     },
   },
   {
@@ -198,7 +193,6 @@ const STEPS = [
       src: '/screenshots/sos-dark-v3@2x.webp',
       srcSet: '/screenshots/sos-dark-v3-480w.webp 480w, /screenshots/sos-dark-v3@2x.webp 780w',
       alt: 'The SOS sheet: call 911, alert two trusted contacts by email, or share your location.',
-      // No caption (the maintainer, 2026-10-21: "delete this"); the alt says what it shows.
     },
   },
   {
@@ -212,7 +206,6 @@ const STEPS = [
       src: '/screenshots/bill-split-dark-v3@2x.webp',
       srcSet: '/screenshots/bill-split-dark-v3-480w.webp 480w, /screenshots/bill-split-dark-v3@2x.webp 780w',
       alt: 'Split the Bill: $142.60 with an 18% tip, paid by Asad Ali, $28.52 each for five people.',
-      caption: '$28.52 each, paid back here.',
     },
   },
 ];
@@ -242,7 +235,6 @@ function Shot({ shot }) {
           />
         </PhoneDevice>
       </div>
-      {shot.caption ? <figcaption className="lp-fig-cap">{shot.caption}</figcaption> : null}
     </figure>
   );
 }
@@ -270,7 +262,9 @@ export default function HowItWorksPage() {
             <h1 id="hw-h1">How Flock works</h1>
             <p className="lp-lead hw-lead">
               Somebody has an idea for Friday. In Flock that idea goes through
-              five steps, and the last one is splitting the bill.
+              five steps, and the last one is splitting the bill. The video was
+              made in October 2026: the hourly live readings it describes ran
+              from September 3 to October 12, and Flock has had none since.
             </p>
             <PitchVideo />
           </div>
@@ -382,7 +376,6 @@ export default function HowItWorksPage() {
                   />
                 </PhoneDevice>
               </div>
-              {/* No caption (the maintainer, 2026-10-21); the alt names it. */}
             </figure>
           </div>
         </section>
