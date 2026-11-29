@@ -8,8 +8,16 @@
  * people, bars and drinks. App Store screenshots must suit a 4+ audience
  * (Guideline 2.3.8) whatever the app's own rating, and every capture here is
  * redistributed in the listing and on the marketing site. So the rig answers
- * every venue-photo request with one of the illustrations below instead. Each
- * one is drawn in this file: plain shapes, food and rooms, no people, no drinks.
+ * every venue-photo request with one of Flock's own pictures instead: food and
+ * rooms, no people, no drinks, no lettering.
+ *
+ * Since 2026-11-29 those pictures are photographs Flock generated for this
+ * (scripts/shot-photos/<id>.jpg, 1200 x 900, made with GPT Image 2.6 from
+ * prompts that ask for no people, hands, text, logos or drinks), because the
+ * flat drawings below read as cheap clip art in every chat and card on the
+ * site. They are Flock's own, show no real business and no real person, and
+ * suit a 4+ audience as the drawings did. A drawing below still answers for
+ * any id that has no photograph.
  *
  * HOW. installVenueArt() routes /api/venues/photo (the backend's photo proxy,
  * which is where every venue image in the app comes from) to these pictures,
@@ -514,14 +522,19 @@ export async function refreshVisibleVenueArt(page) {
 }
 
 /* Rasterise every picture once, at 4:3 and twice the largest size the app asks
-   the proxy for (maxwidth 600), so cards stay sharp at 3x. */
+   the proxy for (maxwidth 600), so cards stay sharp at 3x: the photograph in
+   scripts/shot-photos/ when there is one, the drawing otherwise. */
+const PHOTO_DIR = new URL('./shot-photos/', import.meta.url);
 let rendered = null;
 export async function renderVenueArt(sharp) {
   if (rendered) return rendered;
+  const fs = await import('node:fs');
   rendered = new Map();
   for (const a of VENUE_ART) {
-    const buf = await sharp(Buffer.from(a.svg), { density: 300 })
-      .resize(1200, 900)
+    const photo = new URL(`${a.id}.jpg`, PHOTO_DIR);
+    const source = fs.existsSync(photo) ? sharp(fs.readFileSync(photo)) : sharp(Buffer.from(a.svg), { density: 300 });
+    const buf = await source
+      .resize(1200, 900, { fit: 'cover' })
       .jpeg({ quality: 86, mozjpeg: true })
       .toBuffer();
     rendered.set(a.id, buf);
