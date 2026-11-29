@@ -329,7 +329,7 @@ function Row({
 
 /* A two-state row. role="switch" rather than a checkbox: it takes effect the
    moment it is flipped, there is no form to submit. */
-function SwitchRow({ glyph, label, checked, onChange, description }) {
+function SwitchRow({ glyph, label, checked, onChange }) {
   return (
     <button
       type="button"
@@ -339,10 +339,7 @@ function SwitchRow({ glyph, label, checked, onChange, description }) {
       onClick={() => onChange?.(!checked)}
     >
       {glyph ? <span className="cs-row-icon" aria-hidden="true">{glyph('currentColor', 17)}</span> : null}
-      <span className="cs-row-label">
-        {label}
-        {description ? <span className="cs-row-desc">{description}</span> : null}
-      </span>
+      <span className="cs-row-label">{label}</span>
       <span className={checked ? 'cs-switch cs-switch-on' : 'cs-switch'} aria-hidden="true">
         <span className="cs-switch-knob" />
       </span>
@@ -595,7 +592,6 @@ export default function FlockProfileSheet({
         <SwitchRow
           glyph={Icons.moon}
           label="Mute this chat"
-          description={muted ? 'No pushes from here' : null}
           checked={muted}
           onChange={onToggleMute}
         />

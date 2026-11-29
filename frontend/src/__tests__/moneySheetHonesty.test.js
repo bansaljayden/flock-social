@@ -7,7 +7,11 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('a bill with no payer says so and offers no way to pay nobody', () => {
   const chat = read('screens/ChatDetail.js');
-  expect(chat).toMatch(/Nobody has paid yet\. These are estimates from the group budget\./);
+  // The shell says nobody has paid, and its one figure is labelled an
+  // estimate in the heading it sits in (the explainer line under it went
+  // with the app's fine print, 2026-11-28).
+  expect(chat).toMatch(/\? 'Nobody has paid yet'/);
+  expect(chat).toMatch(/`Estimated share: \$\$\{shellFigure\.toFixed\(2\)\} each`/);
   expect((chat.match(/billSplit\.hasPayer !== false && billSplit\.shares\?\.find/g) || []).length).toBe(2);
   expect(chat).not.toMatch(/Paid by \{billSplit\.paidBy\?\.name \|\| 'Unknown'\}/);
 });

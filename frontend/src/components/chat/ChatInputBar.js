@@ -373,9 +373,11 @@ export default function ChatInputBar({
             <p style={{ margin: 0, fontSize: 'var(--t-meta)', fontWeight: '600', color: 'var(--text-primary)' }}>
               {imageError ? 'That photo did not send' : pendingImageLabel}
             </p>
-            <p style={{ margin: '2px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {imageError || 'Add a caption below if you want one.'}
-            </p>
+            {imageError ? (
+              <p style={{ margin: '2px 0 0', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {imageError}
+              </p>
+            ) : null}
           </div>
           {imageError && typeof onRetryImage === 'function' ? (
             <button

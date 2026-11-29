@@ -2952,10 +2952,7 @@ export default function ChatDetail({
          reasoning as the vote tally's votesError further down. */
       <div role="alert" style={{ textAlign: 'center', padding: '40px 24px 48px' }}>
         <BirdieStill bird={WARM_BIRD} size={96} style={{ margin: '0 auto 10px' }} />
-        <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 4px' }}>This conversation did not load</p>
-        <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: '1.5' }}>
-          Nothing has been lost. The messages are on the server and this screen could not reach them.
-        </p>
+        <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 16px' }}>This conversation did not load</p>
         <button className="hit44 glass-btn glass-navy" onClick={reloadFlockMessages} style={{ padding: '10px 16px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
       </div>
     ) : (!messagesLoading && flock.messages.length === 0 ? (
@@ -4142,7 +4139,7 @@ export default function ChatDetail({
                         <p style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.steel, margin: 0 }}>
                           Group budget: up to ${budgetStatus.ceiling} per person
                         </p>
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0' }}>{budgetStatus.submissionCount} of {budgetStatus.totalMembers} answered. This number is set and does not change.</p>
+                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0' }}>{budgetStatus.submissionCount} of {budgetStatus.totalMembers} answered</p>
                       </div>
                     ) : budgetStatus?.budgetLocked ? (
                       /* Closed with no number behind it: a budget closed before
@@ -4155,9 +4152,6 @@ export default function ChatDetail({
                          "waiting" when answers are closed. */
                       <div style={{ padding: '14px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-primary)', marginBottom: '14px' }}>
                         <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>The group number is not being shown</p>
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
-                          Flock only shows one when at least three people's amounts are behind it, and this budget does not have three. The budget is closed, so nobody can add an amount now.
-                        </p>
                       </div>
                     ) : planClosed ? (
                       /* The plan ended with the budget still open. Finishing a
@@ -4166,9 +4160,6 @@ export default function ChatDetail({
                          waiting on answers nobody can give. */
                       <div style={{ padding: '14px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-primary)', marginBottom: '14px' }}>
                         <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>Budget answers are closed</p>
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
-                          This plan has ended, so nobody can add or change an amount now.
-                        </p>
                       </div>
                     ) : (
                       /* "Waiting for budgets, 2 of 2 submitted" was the single
@@ -4192,15 +4183,9 @@ export default function ChatDetail({
                         ) : (
                           <>
                             <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>Waiting on more answers</p>
-                            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
-                              {budgetStatus?.submissionCount || 0} of {budgetStatus?.totalMembers || '?'} have answered. The group number shows once everyone has.
+                            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0' }}>
+                              {budgetStatus?.submissionCount || 0} of {budgetStatus?.totalMembers || '?'} have answered
                             </p>
-                            {/* The rule behind the wait, one tap away rather
-                                than a paragraph in the box (audit 2026-11-07). */}
-                            <details style={{ marginTop: '6px' }}>
-                              <summary style={{ fontSize: 'var(--t-meta)', fontWeight: '600', color: colors.steel, cursor: 'pointer' }}>How this works</summary>
-                              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>There is a group number only if at least three people in the group chat shared an amount. Skips and guest answers do not count towards those three.</p>
-                            </details>
                           </>
                         )}
                       </div>
@@ -4228,15 +4213,6 @@ export default function ChatDetail({
                         used to be offered whenever the creator was looking,
                         and answered "Budget locks once 3 people have shared an
                         amount" from a 400 after the tap. */}
-                    {isCreator && !budgetStatus?.budgetLocked && budgetStatus?.isReady && (
-                      /* Say what the button does before it is pressed. It
-                         publishes the group number from the amounts shared so
-                         far and closes the budget, so anyone who has not
-                         answered yet no longer can. */
-                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 8px', lineHeight: 1.5 }}>
-                        Locking sets the group number from the answers so far and closes the budget.
-                      </p>
-                    )}
                     {/* No reminder once the plan has ended. Nobody can answer
                         a finished plan's budget (POST /submit refuses it with
                         FLOCK_CLOSED, and so does /remind now), so the push
@@ -4288,18 +4264,18 @@ export default function ChatDetail({
                         group's budget for good. The creator can start over:
                         every answer goes and the next number is a first
                         publication (routes/budget.js POST /reset). Quiet, under
-                        the number, and it says what it costs before the tap.
-                        Not on a plan that has ended: starting over asks
-                        everyone again, and nobody can answer a finished plan,
+                        the number, and the armed label says what the second
+                        tap costs. Not on a plan that has ended: starting over
+                        asks everyone again, and nobody can answer a finished plan,
                         so the server refuses it (FLOCK_CLOSED). */}
                     {isCreator && budgetStatus?.budgetLocked && !showCreateBill && !planClosed && (
                       <div style={{ marginBottom: '12px' }}>
                         <button
                           className="hit44"
                           onClick={async () => {
-                            // First tap arms, second tap clears. The label and
-                            // the sentence below both change, so the state is
-                            // readable without a dialog.
+                            // First tap arms, second tap clears. The label
+                            // changes, so the state is readable without a
+                            // dialog.
                             if (!budgetResetArmed) { setBudgetResetArmed(true); return; }
                             setBudgetResetArmed(false);
                             try {
@@ -4321,11 +4297,6 @@ export default function ChatDetail({
                             Keep it
                           </button>
                         )}
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '4px 0 0', lineHeight: 1.5 }}>
-                          {budgetResetArmed
-                            ? 'This cannot be undone. Nobody else can re-enter their amount for them.'
-                            : 'Clears every answer, the group number with them, and asks everyone again.'}
-                        </p>
                       </div>
                     )}
                     {/* The same rule as the composer tile (billFormOffered),
@@ -4354,15 +4325,13 @@ export default function ChatDetail({
                     happened and offer the read again instead. */}
                 {moneyError && !showCreateBill && (
                   <div role="alert" style={{ padding: '16px', textAlign: 'center', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)' }}>
-                    <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 4px', fontWeight: '500' }}>{moneyError}</p>
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 12px' }}>Nothing has been lost. Any bill or budget for this plan is still on the server.</p>
+                    <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 12px', fontWeight: '500' }}>{moneyError}</p>
                     <button className="hit44 glass-btn glass-navy" onClick={reloadMoneyState} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
                   </div>
                 )}
                 {/* Budget disabled — direct to bill split */}
                 {!moneyError && !hasBudget && !showCreateBill && (!billSplit || billSplitIsShell) && (
                   <div>
-                    <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', marginBottom: '16px' }}>Split the bill after the night out</p>
                     <button className="hit44 glass-btn glass-primary" onClick={() => setShowCreateBill(true)} style={{ ...styles.gradientButton, padding: '14px' }}>Split the bill</button>
                   </div>
                 )}
@@ -4511,20 +4480,21 @@ export default function ChatDetail({
                           : (typeof billSplit.totalWithTip === 'number' ? `Total: $${billSplit.totalWithTip.toFixed(2)}` : `Total · ${HIDDEN_TOTAL}`)}</span>
                         {billSplit.tipPercent > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>includes {billSplit.tipPercent}% tip</span>}
                       </div>
-                      {/* "Nobody has paid yet" is the estimate's sentence
-                          only. Over a posted bill whose payer has gone it was
-                          false twice: somebody paid for the dinner, and rows
-                          under it can be marked paid. A quarantined bill
-                          carries no figure at all, so it says why. */}
-                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px' }}>
-                        {billSplitQuarantined
-                          ? 'This bill is from before August 27. Its amounts are no longer shown, and it can no longer be settled here.'
-                          : billSplitIsEstimate
-                            ? 'Nobody has paid yet. These are estimates from the group budget. Whoever pays can post the real bill.'
+                      {/* Who paid, as the card in the stream says it.
+                          "Nobody has paid yet" is the estimate's line only.
+                          Over a posted bill whose payer has gone it was false
+                          twice: somebody paid for the dinner, and rows under
+                          it can be marked paid. A quarantined bill gets no
+                          line: its total and rows already read "not shown". */}
+                      {!billSplitQuarantined && (
+                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px' }}>
+                          {billSplitIsEstimate
+                            ? 'Nobody has paid yet'
                             : (billSplit.hasPayer === false
-                              ? 'Paid by someone who has deleted their account. There is nobody left to pay here.'
+                              ? 'Paid by someone who has deleted their account'
                               : `Paid by ${billSplit.paidBy?.name || 'a member'}`)}
-                      </p>
+                        </p>
+                      )}
                       <div style={{ borderTop: '1px solid var(--divider)', paddingTop: '8px' }}>
                         {(billSplit.shares || []).map(s => (
                           <div key={s.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
@@ -4552,8 +4522,7 @@ export default function ChatDetail({
                                    nobody owes anything on a shell: nobody has
                                    paid, so there is nobody to owe. A posted bill
                                    whose payer has gone keeps its figures but
-                                   has nobody here to owe either, which the line
-                                   above the rows says. */
+                                   has nobody here to owe either. */
                                 billSplit.hasPayer !== false && typeof s.amount === 'number' && !(Number(s.paidAmount) > 0) && (
                                   <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>Owes</span>
                                 )
@@ -4811,7 +4780,7 @@ export default function ChatDetail({
                                 const guestLabel = guests > 0 ? `${guests} guest${guests !== 1 ? 's' : ''}` : '';
                                 if (names && guestLabel) return `${names} and ${guestLabel}`;
                                 if (names || guestLabel) return names || guestLabel;
-                                return isAssigned ? 'Current flock venue. Tap to vote' : 'No votes yet';
+                                return 'No votes yet';
                               })()}</p>
                             </div>
                             </button>
@@ -4851,8 +4820,7 @@ export default function ChatDetail({
                 ) : votesError ? (
                   <div role="alert" style={{ padding: '20px', textAlign: 'center', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--r-md)', marginBottom: '16px' }}>
                     <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 8px' }} />
-                    <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 4px', fontWeight: '500' }}>{votesError}</p>
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '0 0 12px' }}>Nobody's vote has been lost. This is the tally failing to load.</p>
+                    <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 12px', fontWeight: '500' }}>{votesError}</p>
                     <button className="hit44 glass-btn glass-navy" onClick={() => loadFlockVotes(selectedFlockId)} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
                   </div>
                 ) : (
@@ -4863,18 +4831,10 @@ export default function ChatDetail({
                         <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-tertiary)', margin: 0, fontWeight: '500' }}>{suggestedVenues.length > 0
                           ? 'No votes yet. Vote for a place below, or share one of your own.'
                           : 'No votes yet. Be the first to suggest a venue!'}</p>
-                        {/* WHOSE CITY THIS IS. The list below is fed by a
-                            coordinate, and when the device has not given one
-                            the app falls back to a city rather than showing an
-                            empty panel. Saying so is the whole licence for that
-                            fallback: a list headed "nearby" that is not near
-                            you is a claim, and this app does not make claims it
-                            cannot support. Absent once a real location lands. */}
-                        {venuesFromLabel && (
-                          <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '6px 0 0' }}>
-                            These are in {venuesFromLabel}. Flock does not know where you are yet.
-                          </p>
-                        )}
+                        {/* WHOSE CITY THIS IS is said by the list's own heading
+                            below ("Popular in <city>" rather than "nearby")
+                            when the app has fallen back to a city for want of
+                            a coordinate. */}
                         {/* A BUTTON USED TO SIT HERE AND IT COULD NEVER DO
                             ANYTHING. It was added because "Be the first to
                             suggest a venue" was an instruction with no control
@@ -5314,7 +5274,7 @@ export default function ChatDetail({
                   bird={WARM_BIRD}
                   role="alert"
                   title={flockInviteFriendsError}
-                  body="Nobody has been lost. The share link above still works while this is down."
+                  body="The share link above still works while this is down."
                   action={<button className="hit44 glass-btn glass-navy" onClick={loadFlockInviteFriends} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Try again</button>}
                   style={{ padding: '8px 0' }}
                 />

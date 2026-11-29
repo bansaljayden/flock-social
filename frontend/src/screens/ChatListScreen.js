@@ -236,10 +236,9 @@ export default function ChatListScreen({
             </div>
           )}
 
-          {/* Edit mode banner */}
+          {/* Edit mode: the way out, at the right of the header. */}
           {editingFlockList && (
-            <div style={{ marginTop: '10px', padding: '8px 12px', backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.9)', fontWeight: '500', flex: 1 }}>Tap arrows to reorder, pin to keep on top</span>
+            <div style={{ marginTop: '10px', padding: '8px 12px', backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
               <button className="hit44" onClick={() => setEditingFlockList(false)} style={{ background: 'none', border: 'none', color: colors.cream, cursor: 'pointer', fontSize: 'var(--t-meta)', fontWeight: '600', padding: '2px 8px' }}>Done</button>
             </div>
           )}
@@ -554,7 +553,6 @@ export default function ChatListScreen({
                 bird={WARM_BIRD}
                 role="alert"
                 title={conversationsError}
-                body="Nothing has been deleted. This is the list failing to load."
                 action={<button className="hit44 glass-btn glass-navy" onClick={retryConversations} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Try again</button>}
               />
             </div>

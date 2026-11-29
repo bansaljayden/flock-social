@@ -639,7 +639,7 @@ describe('BillCard, the ghost state before a payer exists', () => {
     expect(all).not.toContain('undefined');
     expect(all).not.toContain('NaN');
     expect(screen.queryByRole('button', { name: /Commit/ })).toBeNull();
-    expect(screen.getByText('Nobody has paid yet, and there is no group number to show.')).toBeTruthy();
+    expect(screen.getByText('Nobody has paid yet')).toBeTruthy();
   });
 
   test('a bill with a withheld total prints the word and not a broken figure', () => {
@@ -720,8 +720,8 @@ describe('BillCard, a quarantined bill from before August 27', () => {
   // 089), when an early pre-commit could copy one person's budget answer into
   // it. GET sends its members' names and every amount, total, settled flag
   // and count as null, to everyone, the share's own member included, and
-  // refuses every change to it. So the card draws the names and a sentence,
-  // and no figure, count or action, whatever the parent hands in.
+  // refuses every change to it. So the card draws its title and the names,
+  // and no figure, count, second line or action, whatever the parent hands in.
   const frozen = (over = {}) => ({
     id: 7,
     flockId: 3,
@@ -749,16 +749,15 @@ describe('BillCard, a quarantined bill from before August 27', () => {
     ...over,
   });
 
-  test('its members and one sentence, and not a figure, a count or a badge', () => {
+  test('its members under the title, and not a figure, a count or a badge', () => {
     const { container } = render(
       <BillCard bill={frozen()} viewerId={3} estimatedShare={40} onSettle={() => {}} onUndo={() => {}} onCommit={() => {}} />
     );
     expect(container.querySelector('[data-bill-quarantined="true"]')).not.toBeNull();
     expect(container.querySelector('[data-bill-shell="false"]')).not.toBeNull();
     expect(screen.getByText('Bill')).toBeTruthy();
-    expect(screen.getByText('Amounts on bills from before August 27 are no longer shown.')).toBeTruthy();
-    // The date in the sentence is the only digit on the card.
-    expect(textOf(container).replace('August 27', 'August')).not.toMatch(/\d|\$|settled|Waiting on|Paid|Pre-committed|Estimated share/);
+    // No digit anywhere, no figure, and no payer line over withheld amounts.
+    expect(textOf(container)).not.toMatch(/\d|\$|settled|Waiting on|Paid|Pre-committed|Estimated share/);
     // An avatar carries its badge in its name ("Maya, settled"), so a badge
     // drawn off a withheld flag would show here.
     expect(screen.getAllByRole('img').map((el) => el.getAttribute('aria-label'))).toEqual(['Maya', 'Ben', 'Ava']);
