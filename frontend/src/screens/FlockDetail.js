@@ -483,10 +483,7 @@ export default function FlockDetail({
             reliability score. Creator only, same as the sheet itself. */}
         {attendanceOwed && isCreator && (
           <div style={{ padding: '10px 16px', flexShrink: 0, borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>Who showed up?</p>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>This is what sets everyone's reliability score for the night.</p>
-            </div>
+            <p style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>Who showed up?</p>
             <button className="hit44 glass-btn glass-primary" onClick={(e) => { confirmClick(e); openAttendanceSheet(flock.id); }} style={{ padding: '9px 14px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', flexShrink: 0 }}>Mark it</button>
           </div>
         )}
@@ -615,10 +612,7 @@ export default function FlockDetail({
               }
             }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 14px', marginBottom: '12px', borderRadius: 'var(--r-md)', border: '1.5px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', textAlign: 'left' }}>
               {Icons.mapPin(colors.navyMid, 16)}
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-label)' }}>{isCreator ? (hasVenue ? 'Change the venue' : 'Pick a venue') : 'Vote on venues'}</span>
-                <span style={{ display: 'block', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)' }}>{isCreator ? (hasVenue ? 'Search somewhere new' : 'Search places nearby') : 'Say where you want to go'}</span>
-              </span>
+              <span style={{ flex: 1, minWidth: 0, color: colors.navy, fontWeight: '600', fontSize: 'var(--t-label)' }}>{isCreator ? (hasVenue ? 'Change the venue' : 'Pick a venue') : 'Vote on venues'}</span>
               {Icons.chevronRight('var(--text-tertiary)', 14)}
             </button>
           )}
@@ -987,32 +981,32 @@ export default function FlockDetail({
               the header's host, When was the header's time and Status was
               the header's badge in other words ("Still Planning" under
               "Planning"). The one thing the list held that nothing else did
-              is the control that moves a plan out of planning, so that stays,
-              with its sentence, for the host of a plan still being made.
+              is the control that moves a plan out of planning, so that stays
+              for the host of a plan still being made.
 
               The control is here because the only other confirm in the app
               was behind the vote panel and hidden again on the venue already
               assigned, so a host who picked a venue from search had no way to
               lock a plan in, and every flock stayed in planning forever.
-              Creator only, because PUT /api/flocks/:id is. The sentence is
-              said before the tap, not after it: locking sends every other
-              member a push, and it is what makes the slide-to-done bar and
-              the attendance step exist at all. */}
+              Creator only, because PUT /api/flocks/:id is. Locking sends
+              every other member a push, and it is what makes the
+              slide-to-done bar and the attendance step exist at all. With no
+              venue the row says what it needs instead of offering the tap;
+              the sentence that explained the lock-in went with the fine print
+              (2026-11-28), and the button is the row's width. */}
           {isCreator && !isConfirmed && !isCompleted && (
             <>
             <div style={{ height: '1px', background: 'var(--border-default)', margin: '0 -16px' }} />
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 0', minHeight: '44px', boxSizing: 'border-box' }}>
-              <p style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                {hasVenue
-                  ? 'Locking it in tells everyone the plan is on, and the done step appears afterwards.'
-                  : 'Pick a venue and you can lock the plan in.'}
-              </p>
+              {!hasVenue && (
+                <p style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.45 }}>Pick a venue and you can lock the plan in.</p>
+              )}
               {hasVenue && (
                 <button className="hit44 glass-btn glass-primary" disabled={confirmingPlan} onClick={async (e) => {
                   confirmClick(e);
                   setConfirmingPlan(true);
                   try { await confirmFlockPlan(flock.id); } finally { setConfirmingPlan(false); }
-                }} style={{ padding: '7px 12px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', flexShrink: 0, opacity: confirmingPlan ? 0.6 : 1 }}>
+                }} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', opacity: confirmingPlan ? 0.6 : 1 }}>
                   {confirmingPlan ? 'Locking...' : 'Lock it in'}
                 </button>
               )}
@@ -1032,9 +1026,8 @@ export default function FlockDetail({
                   edges of the sheet. The layout is what it was. */}
               <div className="sheet-grab" {...timeSheetDrag.handleProps} style={{ margin: '-20px -20px 0', padding: '20px 20px 0' }}>
               <div aria-hidden="true" style={{ width: '40px', height: '4px', backgroundColor: 'var(--pill-bg)', borderRadius: '2px', margin: '0 auto 16px' }} />
-              <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 4px' }}>When are you going?</h3>
+              <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 14px' }}>When are you going?</h3>
               </div>
-              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 14px' }}>Everyone in the flock sees the new time, and it moves on your Plans calendar.</p>
 
               <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Day</label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '14px' }}>

@@ -166,26 +166,40 @@ describe('the hourly chart caption comes from the bars drawn', () => {
 
 test('every surface that credits the crowd model reads the number source first', () => {
   const card = read('components/venue/ConsumerVenueCard.js');
-  // The line under the dial is chosen by lib/crowd cardSourceLine, which is
-  // exercised with real payloads below.
-  expect(card).toMatch(/\{cardSourceLine\(cd\)\}/);
+  // The source line under the dial went with the app's fine print
+  // (2026-11-28). The card credits no engine at all now: the label beside the
+  // dial says "Flock estimate" for every number that is not the owner's, which
+  // is true whatever made it. lib/crowd cardSourceLine is still exercised with
+  // real payloads below, for any surface that takes it up again.
+  expect(card).not.toMatch(/cardSourceLine/);
+  expect(card).not.toMatch(/crowd model/i);
+  expect(card).toMatch(/\{label\}\{!ownersNumber && <span style=\{\{ fontWeight: '500' \}\}> · Flock estimate<\/span>\}/);
   // The blended reports come from a four-week window for this time of week,
   // so no line may say the people adjusting the number are there now.
   expect(card).not.toMatch(/adjusted by people who are there/);
   expect(card).not.toMatch(/From the crowd model, /);
   // No chip reads the reply to call a number LIVE any more (the venue's
-  // pattern alone included); the line above carries where it came from.
+  // pattern alone included).
   expect(card).not.toMatch(/isLiveNow|'LIVE'/);
 
   const insights = read('components/VenueInsightCards.js');
-  // The hourly charts read the bars they draw FIRST, before the current
-  // score's model version: a rule-engine current hour must not caption
-  // pattern bars as the rule engine's.
-  expect(insights).toMatch(/\{hourlySourcePhrase\(hourly\)\s*\? `Today hour by hour, our estimate from \$\{hourlySourcePhrase\(hourly\)\}\.`\s*: intel\?\.model/);
-  expect(insights).not.toMatch(/intel\.numberSource/);
-
   const dashboard = read('screens/VenueDashboard.js');
-  expect(dashboard).toMatch(/\{hourlySourcePhrase\(venueIntel\.todayHourly\)\s*\? `From \$\{hourlySourcePhrase\(venueIntel\.todayHourly\)\}\.`\s*: venueIntel\.model\s*\? `Flock crowd model v\$\{venueIntel\.model\}`\s*: 'Flock rule engine/);
+  // The hourly charts read the bars they draw FIRST, before the current
+  // score's model version: a rule-engine current hour must not title pattern
+  // bars as the rule engine's. The caption under each chart went with the fine
+  // print (2026-11-28); its one qualifier, whether the bars are this venue's
+  // or what is typical for its category, is in the chart's title, worded by
+  // hourlyTypicalWords (one copy in each file: the dashboard imports the
+  // cards, so they cannot share one).
+  const HELPER = /const hourlyTypicalWords = \(bars, modelVersion\) => \{\s*const phrase = hourlySourcePhrase\(bars\);\s*if \(phrase === null\) return modelVersion \? null : 'typical for your category';\s*if \(hourlyTypicalOnly\(bars\)\) return 'typical for your category';\s*return \/what is typical\/\.test\(phrase\) \? 'some hours typical for your category' : null;/;
+  expect(insights).toMatch(HELPER);
+  expect(dashboard).toMatch(HELPER);
+  expect(insights).toMatch(/`Today hour by hour \(\$\{hourlyTypicalWords\(hourly, intel\?\.model\) \|\| 'projected'\}\)`/);
+  expect(dashboard).toMatch(/`Today, hour by hour \(\$\{hourlyTypicalWords\(venueIntel\.todayHourly, venueIntel\.model\) \|\| 'projected'\}\)`/);
+  // Every phrase that names an hour not measured here says "what is typical",
+  // which is what the helper reads.
+  expect(hourlySourcePhrase([{ predictionMethod: 'rule_engine_no_baseline' }, { predictionMethod: 'ml', numberSource: 'venue_pattern' }])).toMatch(/what is typical/);
+  expect(insights).not.toMatch(/intel\.numberSource/);
   expect(dashboard).not.toMatch(/venueIntel\.numberSource/);
 
   const demo = read('website/LiveDemo.js');
@@ -208,14 +222,16 @@ test('every surface that credits the crowd model reads the number source first',
   expect(demo).not.toMatch(/'Live from the model inside Flock'/);
   expect(demo).not.toMatch(/`Live from \$\{/);
 
-  // The strip's caption reads each row's peak, not the model by default.
-  expect(dashboard).toMatch(/peersSourcePhrase\(stripPeakBars\(\[venueStrip\.you, \.\.\.\(venueStrip\.competitors \|\| \[\]\)\]\)\)/);
-  // Each row's label reads what made its peak, not its current hour.
+  // The strip's caption went with the fine print (2026-11-28), so no line
+  // under it can credit the crowd model with peaks it did not make. What
+  // keeps a row honest is its own label, which reads what made its peak, not
+  // its current hour.
+  expect(dashboard).not.toMatch(/stripPeaksFrom|from Flock's crowd model\./);
   expect(dashboard).toMatch(/\{stripRowMethod\(v\) && stripRowMethod\(v\) !== 'ml' && \(/);
+  expect(dashboard).toMatch(/>typical for its category<\/span>/);
   expect(dashboard).not.toMatch(/v\.method && v\.method !== 'ml'/);
   // (Which peaks, evening or the whole day, follows the strip's own window;
   // stripWindowWords.test.js holds that part.)
-  expect(dashboard).toMatch(/\{stripPeaksFrom\s*\? `Projected \$\{stripAllDay \? 'peaks today' : 'evening peaks'\} within 1\.5 km, from \$\{stripPeaksFrom\}\.`\s*: `Projected \$\{stripAllDay \? 'peaks today' : 'evening peaks'\} within 1\.5 km, from Flock's crowd model\.`\}/);
 });
 
 // THE PUBLIC DEMO'S NOTE. With a serving switch on, a venue with no weekly

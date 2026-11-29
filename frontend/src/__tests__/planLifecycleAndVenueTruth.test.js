@@ -283,7 +283,10 @@ describe('a venue search that fails', () => {
 describe('picking exactly one person', () => {
   test('the screen names the direct message and the person before the tap', () => {
     expect(APP).toMatch(/const dmTarget = flockFriends\.length === 1 && flockFriends\[0\]\?\.id/);
-    expect(APP_SRC).toMatch(/One person is a message, not a flock\./);
+    // The paragraph that explained the DM went with the fine print
+    // (2026-11-28). The read-back and the button carry it: "Just Dana" over
+    // "Message Dana", pinned here and in the next test.
+    expect(APP_SRC).not.toMatch(/One person is a message, not a flock\./);
     // The footer read-back used to say "You and 1 more" about a DM.
     expect(APP).toMatch(/dmTarget \? `Just \$\{dmTarget\.name\}`/);
   });

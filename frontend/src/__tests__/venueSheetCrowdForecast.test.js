@@ -171,22 +171,25 @@ describe('the venue sheet shows the forecast on the first tap', () => {
     expect(screen.getByText('Group:')).toBeTruthy();
   });
 
-  test('no LIVE or ESTIMATED label, whatever made the number: the line under the dial says what did', () => {
+  test('no LIVE or ESTIMATED label, whatever made the number: the label beside the dial says it is Flock\'s estimate', () => {
+    // The source line under the dial went with the app's fine print
+    // (2026-11-28); its qualifier rides in the label now.
+    const dialLabel = (container) => Array.from(container.querySelectorAll('p')).find((p) => /^Not Busy( · |$)/.test(p.textContent));
     // The model's own fresh number.
     const first = render(<VenueDetailSheet {...sheetProps()} />);
-    expect(screen.getByText('From the Flock crowd model.')).toBeTruthy();
+    expect(dialLabel(first.container).textContent).toBe('Not Busy · Flock estimate');
     expect(first.container.textContent).not.toMatch(/\bLIVE\b|ESTIMATED/);
     first.unmount();
     // A category estimate says it is one.
     const second = render(<VenueDetailSheet {...sheetProps({ venueDetailCrowd: sheetRead(read30({ predictionMethod: 'rule_engine', confidenceBasis: 'category_pattern' })) })} />);
-    expect(screen.getByText('An estimate from typical patterns for this kind of place.')).toBeTruthy();
+    expect(dialLabel(second.container).textContent).toBe('Not Busy · Flock estimate');
     expect(second.container.textContent).not.toMatch(/\bLIVE\b|ESTIMATED/);
     second.unmount();
     // The case a recording caught: a fresh reply whose number is the venue's
     // reading from an hour ago, carried forward. The chip said LIVE beside it.
-    // Now the line gives its age and does not call it live.
+    // Now it is Flock's estimate, and nothing calls it live.
     const third = render(<VenueDetailSheet {...sheetProps({ venueDetailCrowd: sheetRead(read30({ numberSource: 'live_reading_1h', confidenceBasis: 'model_holdout' })) })} />);
-    expect(screen.getByText("From this venue's reading taken an hour ago.")).toBeTruthy();
+    expect(dialLabel(third.container).textContent).toBe('Not Busy · Flock estimate');
     expect(third.container.textContent).not.toMatch(/\bLIVE\b|ESTIMATED|live reading taken/);
   });
 
@@ -197,6 +200,8 @@ describe('the venue sheet shows the forecast on the first tap', () => {
     expect(screen.getByText("The bar says it's at 40% right now")).toBeTruthy();
     expect(screen.queryByText('LIVE')).toBeNull();
     expect(screen.queryByText('ESTIMATED')).toBeNull();
+    // And never Flock's estimate.
+    expect(screen.queryByText(/Flock estimate/)).toBeNull();
   });
 
   test('a closed venue reads closed, never a crowd', () => {

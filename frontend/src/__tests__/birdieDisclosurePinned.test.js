@@ -96,6 +96,11 @@ const PANEL = fs.readFileSync(path.join(__dirname, '..', 'components', 'birdie',
 
 const GEMINI = "Birdie is an assistant built on Google's Gemini. Its answers are generated and can be wrong.";
 const UNDER = 'Answers are generated and can be wrong.';
+// The empty state's one line under the greeting. The Gemini sentence was a
+// tertiary micro line of its own under it until the fine-print pass
+// (2026-11-28); it is in this line now, word for word, in secondary ink.
+const ASK = 'Ask where to go and how busy it gets.';
+const EMPTY_LINE = `${ASK} ${GEMINI}`;
 
 // Every ancestor's inline opacity, multiplied: what the reader actually sees.
 const seenOpacity = (el) => {
@@ -112,8 +117,14 @@ describe.each([
 ])('%s', (_, mode) => {
   test('the empty state names Gemini in the Terms\' own words, at full strength', () => {
     render(<BirdiePanel {...birdiePanelProps({ ...mode })} />);
-    const line = screen.getByText(GEMINI);
+    const line = screen.getByText(EMPTY_LINE);
+    expect(line.textContent).toContain(GEMINI);
     expect(seenOpacity(line)).toBe(1);
+    // In the greeting line's secondary ink, never the faint tertiary.
+    const p = PANEL.match(/<p style=\{\{([^}]*)\}\}>Ask where to go and how busy it gets\. Birdie is an assistant/);
+    expect(p).not.toBeNull();
+    expect(p[1]).toContain("color: 'var(--text-secondary)'");
+    expect(p[1]).not.toMatch(/opacity|text-tertiary/);
   });
 
   test('the line under the box says answers can be wrong, at full strength in secondary ink', () => {
@@ -157,7 +168,7 @@ test('the empty state line is two things, not a list of three, in the app\'s sen
   // gets. ask away.": lower case on a page that is not, ending on a chatbot's
   // sign-off.
   expect(PANEL).toContain(">Hi, I'm Birdie.</p>");
-  expect(PANEL).toContain('>Ask where to go and how busy it gets.</p>');
+  expect(PANEL).toContain(`>${EMPTY_LINE}</p>`);
   expect(PANEL).not.toContain('what your flock is up to');
   // The words on the screen, not the comment that remembers the old ones.
   const code = PANEL.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -178,7 +189,8 @@ describe('on the Nest\'s page (inline, 2026-11-06)', () => {
   test('the section says the Terms\' Gemini sentence before anyone types, the same words as the panel', () => {
     const { BIRDIE_STANDFIRST } = require('../components/nest/NestBirdieSection');
     expect(BIRDIE_STANDFIRST).toBe(GEMINI);
-    expect(PANEL).toContain(`>${GEMINI}</p>`);
+    // The panel's empty state ends on the same sentence, word for word.
+    expect(PANEL).toContain(` ${GEMINI}</p>`);
   });
 
   test('once the consent question or a thread shows, the section keeps the Gemini sentence and leaves "can be wrong" to them', () => {

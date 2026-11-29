@@ -134,10 +134,12 @@ describe('the details list is gone, and Lock it in is a step of its own', () => 
     expect(R_CODE).not.toContain('Still Planning');
   });
 
-  it('the lock-in step is the host\'s, on a plan still being made, with its sentence first', () => {
+  it('the lock-in step is the host\'s, on a plan still being made: the button, or what it needs', () => {
     expect(lock).toContain('{isCreator && !isConfirmed && !isCompleted && (');
-    expect(lock).toContain("'Locking it in tells everyone the plan is on, and the done step appears afterwards.'");
-    expect(lock).toContain("'Pick a venue and you can lock the plan in.'");
+    // The sentence that explained the lock-in went with the fine print
+    // (2026-11-28); with no venue the row still says what it needs.
+    expect(lock).not.toContain('Locking it in tells everyone');
+    expect(lock).toMatch(/\{!hasVenue && \(\s*\n\s*<p [^>]*>Pick a venue and you can lock the plan in\.<\/p>/);
     expect(lock).toMatch(/\{hasVenue && \(\s*\n\s*<button className="hit44 glass-btn glass-primary" disabled=\{confirmingPlan\}/);
     expect(lock).toContain("{confirmingPlan ? 'Locking...' : 'Lock it in'}");
   });

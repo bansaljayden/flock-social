@@ -522,7 +522,10 @@ export default function BirdiePanel({
                 <BirdieStill size={isAiPanel || isInline ? 64 : 96} eager />
                 <p id="birdie-consent-title" style={{ fontSize: isAiPanel ? 'var(--t-label)' : 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>Before Birdie answers</p>
                 <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Birdie runs on Google's Gemini. To answer you, it sends Google your messages to Birdie, your first name, your age range if your account has one, your time zone with the date and time it is there, and what you have open in Flock. If location is on, your area goes too, rounded to about a kilometer. If you ask about your plans or friends, your plans and your friends' names go as well.</p>
-                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Your email, your exact location and your chats with friends are not sent. Answers are generated and can be wrong.</p>
+                {/* How to take the yes back is said here, before the answer,
+                    in the consent text's own size: it was a micro line under
+                    the two buttons until the fine-print pass (2026-11-28). */}
+                <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Your email, your exact location and your chats with friends are not sent. Answers are generated and can be wrong. You can turn this off later in You, under Safety and privacy.</p>
                 <button type="button" className="hit44" onClick={() => openExternal('https://www.flockcorp.com/privacy#ai')} style={{ background: 'none', border: 'none', padding: isInline ? '2px 0' : '2px 4px', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '600', textDecoration: 'underline', cursor: 'pointer' }}>What Birdie sends, in full</button>
                 {birdieConsentError && (
                   <p role="alert" style={{ fontSize: 'var(--t-meta)', color: 'var(--accent-red-text)', fontWeight: '600', margin: 0, lineHeight: 1.4 }}>{birdieConsentError}</p>
@@ -538,7 +541,6 @@ export default function BirdiePanel({
                   <button type="button" className="hit44" onClick={closeAiChat} disabled={birdieConsentBusy} style={{ ...consentChoice, cursor: birdieConsentBusy ? 'default' : 'pointer' }}>Not now</button>
                   <button type="button" className="hit44" onClick={() => answerBirdieConsent(true)} disabled={birdieConsentBusy} style={{ ...consentChoice, cursor: birdieConsentBusy ? 'wait' : 'pointer', opacity: birdieConsentBusy ? 0.6 : 1 }}>{birdieConsentBusy ? 'Saving…' : 'Allow'}</button>
                 </div>
-                <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: 0, lineHeight: 1.45 }}>You can turn this off later in You, under Safety and privacy.</p>
               </div>
             </div>
           ) : (<>
@@ -568,7 +570,6 @@ export default function BirdiePanel({
               <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '0 16px 12px', pointerEvents: 'none', zIndex: 1 }}>
                 <BirdieBird size={isAiPanel ? 120 : 168} dark={isDark} style={{ marginBottom: '2px' }} />
                 <p style={{ fontSize: isAiPanel ? 'var(--t-label)' : 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, textAlign: 'center' }}>Hi, I'm Birdie.</p>
-                <p style={{ fontSize: isAiPanel ? 'var(--t-micro)' : 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, textAlign: 'center', maxWidth: '260px', lineHeight: 1.5 }}>Ask where to go and how busy it gets.</p>
                 {/* THE AI DISCLOSURE, IN THE PRODUCT.
                     Terms sec.7 and the privacy policy both name Google's Gemini
                     and say Birdie's answers are generated and can be wrong, but
@@ -576,8 +577,10 @@ export default function BirdiePanel({
                     was rejected by App Review for exactly that gap. This is the
                     one screen a first-time user reads before typing, so it says
                     it here, in the same words as the Terms so the two cannot
-                    drift. */}
-                <p style={{ fontSize: 'var(--t-micro)', color: 'var(--text-tertiary)', margin: 0, textAlign: 'center', maxWidth: '280px', lineHeight: 1.45 }}>Birdie is an assistant built on Google's Gemini. Its answers are generated and can be wrong.</p>
+                    drift. It is part of the greeting's own line, in secondary
+                    ink, where it was a tertiary micro line of its own under it
+                    until the fine-print pass (2026-11-28). */}
+                <p style={{ fontSize: isAiPanel ? 'var(--t-micro)' : 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, textAlign: 'center', maxWidth: '280px', lineHeight: 1.5 }}>Ask where to go and how busy it gets. Birdie is an assistant built on Google's Gemini. Its answers are generated and can be wrong.</p>
                 {/* No chips while the day's messages are spent: each one sends,
                     and a send that cannot go through is a dead button. */}
                 {!outOfChirps && (
@@ -984,14 +987,12 @@ export default function BirdiePanel({
               <div data-share-sheet className={isInline ? 'sheet-rise' : undefined} style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl) var(--r-xl) 0 0', width: '100%', maxHeight: isInline ? 'calc(100% - var(--safe-top) - 24px)' : 'calc(100% - 16px)', minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: isInline ? 'var(--safe-bottom)' : undefined }}>
                 {isInline && <div aria-hidden="true" style={{ width: '36px', height: '5px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--border-mid)', margin: '8px auto 0', flexShrink: 0 }} />}
                 <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--divider)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: 0 }}>
-                      Send {aiShareVenue.name}
-                    </h3>
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>
-                      {aiShareVenue._shareToDm ? 'Choose a friend' : shareFriends.length ? 'Choose a flock or a friend' : 'Choose a flock'}
-                    </p>
-                  </div>
+                  {/* The heading alone: the "Choose a flock or a friend" line
+                      under it went with the fine print (2026-11-28), and the
+                      rows below are the choice. */}
+                  <h3 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: 0 }}>
+                    Send {aiShareVenue.name}
+                  </h3>
                   <button aria-label="Close" className="hit44" onClick={() => setAiShareVenue(null)} style={{ width: '28px', height: '28px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-hover)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.x('var(--text-secondary)', 14)}</button>
                 </div>
                 <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '8px' }}>
@@ -1043,8 +1044,7 @@ export default function BirdiePanel({
                       )) : (
                         <div data-share-empty style={{ padding: '14px 16px 12px', textAlign: 'center' }}>
                           <BirdieStill bird={WARM_BIRD} size={56} style={{ margin: '0 auto 8px' }} />
-                          <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 4px' }}>No flocks to send this to yet</p>
-                          <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px' }}>Start a flock and this venue can go straight into the chat.</p>
+                          <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 12px' }}>No flocks to send this to yet</p>
                           <button className="hit44" onClick={() => { setAiShareVenue(null); closeAiChat(); setSelectedVenueForCreate({ name: aiShareVenue.name, addr: aiShareVenue.address, rating: aiShareVenue.rating, price_level: aiShareVenue.price_level, place_id: aiShareVenue.place_id }); setCurrentScreen('create'); }} style={{ padding: '10px 20px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>
                             Start a flock here
                           </button>
