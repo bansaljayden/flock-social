@@ -69,7 +69,11 @@ test('a quota refusal that names its window, or search turned off, does not offe
   expect(explore).toMatch(/\{!\/again in \\d\+\/i\.test\(venueLoadError \|\| ''\) && !\(!locationError && \/turned off right now\/i\.test\(venueLoadError \|\| ''\)\) && <button className="hit44" onClick=\{\(\) => \{ setLocationError\(''\); setVenueLoadError\(''\);/);
 });
 
-test('a category-shaped hourly curve says so under the bars', () => {
-  expect(card).toMatch(/\{cd && !cd\.hourly && !crowdFetchFailed && \(/);
-  expect(card).toMatch(/at these hours, not a read of this spot\./);
+test('a category-shaped hourly curve says so in the chart\'s heading', () => {
+  // The note under the bars went with the app's fine print (2026-11-28); the
+  // heading says the bars are typical for a place like this, never "Expected"
+  // as if they were this spot's own forecast.
+  expect(card).toMatch(/const categoryShape = !!cd && !cd\.hourly && !crowdFetchFailed;/);
+  expect(card).toMatch(/\{categoryShape \? 'Typical crowd for a place like this' : isLaterDay\(planDate\) \? "Today's crowd by hour" : 'Expected crowd by hour'\}/);
+  expect(card).not.toMatch(/not a read of this spot\./);
 });

@@ -7,16 +7,17 @@
  * was a reading carried forward from an hour before. The first fix swapped
  * the chip's word for the reading's age ("1 HR AGO"); the same evening every
  * LIVE label and status dot left the product (noLiveDotLabel.test.js), so the
- * panel draws no chip at all and the line under the dial gives the age in
- * words without calling the reading live. This pins the tester's case and the
- * adjusted, older one against the chip coming back in either form.
+ * panel draws no chip at all. The line under the dial that gave the age in
+ * words went with the app's fine print on 2026-11-28; the label beside the
+ * dial says "Flock estimate", which claims no freshness. This pins the
+ * tester's case and the adjusted, older one against the chip coming back in
+ * either form, and against the word live anywhere on the panel.
  *
  * FRONTEND test (jest via react-scripts).
  */
 import React from 'react';
 import { render } from '@testing-library/react';
 import { CrowdForecastPanel } from '../components/venue/ConsumerVenueCard';
-import { REPORTS_ADJUSTED_WORDS } from '../lib/crowd';
 
 const PLACE = 'ChIJcopperFinch01';
 const colors = {
@@ -51,16 +52,19 @@ const noChip = (container) => {
   expect(pulsing).toHaveLength(0);
 };
 
-test('the tester\'s case: a reading carried from an hour ago draws no chip, and the line gives its age without "live"', () => {
-  const { container, getByText } = render(panel(read({ numberSource: 'live_reading_1h' })));
-  const line = getByText("From this venue's reading taken an hour ago.");
-  expect(line.textContent).not.toMatch(/\blive\b/i);
+// The label beside the dial: the read's own word, then whose number it is.
+const dialLabel = (container) => Array.from(container.querySelectorAll('p')).find((p) => /^Not Busy( · |$)/.test(p.textContent));
+
+test('the tester\'s case: a reading carried from an hour ago draws no chip, is Flock\'s estimate, and is never called live', () => {
+  const { container } = render(panel(read({ numberSource: 'live_reading_1h' })));
+  expect(dialLabel(container).textContent).toBe('Not Busy · Flock estimate');
+  expect(container.textContent).not.toMatch(/\blive\b/i);
   noChip(container);
 });
 
-test('three hours old and adjusted by reports: no chip, and the line says both', () => {
-  const { container, getByText } = render(panel(read({ numberSource: 'live_reading_3h_adjusted', confidenceBasis: 'user_reports' })));
-  const line = getByText(`From this venue's reading taken 3 hours ago, ${REPORTS_ADJUSTED_WORDS}.`);
-  expect(line.textContent).not.toMatch(/\blive\b/i);
+test('three hours old and adjusted by reports: no chip, Flock\'s estimate, never live', () => {
+  const { container } = render(panel(read({ numberSource: 'live_reading_3h_adjusted', confidenceBasis: 'user_reports' })));
+  expect(dialLabel(container).textContent).toBe('Not Busy · Flock estimate');
+  expect(container.textContent).not.toMatch(/\blive\b/i);
   noChip(container);
 });

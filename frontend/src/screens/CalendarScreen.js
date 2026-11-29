@@ -318,7 +318,6 @@ export default function CalendarScreen({
                 bird={WARM_BIRD}
                 role="alert"
                 title={calendarError || flocksError}
-                body="Nothing has been cancelled. This is the list failing to load, not the list being empty."
                 action={<button className="hit44 glass-btn glass-navy" onClick={() => { loadFlocks(); loadCalendar(); }} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>}
               />
             </div>
@@ -330,7 +329,6 @@ export default function CalendarScreen({
                   under the calendar. The birds are the same size either way. */}
               <EmptyMark name="steps" height={120} />
               <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '12px 0 0', letterSpacing: '-0.005em' }}>Nothing on this day</h3>
-              <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: '6px 0 0', maxWidth: '280px' }}>Flocks you join land here automatically.</p>
               <button className="hit44" onClick={() => { setCurrentTab('home'); setCurrentScreen('create'); }} style={{ marginTop: '10px', minHeight: '44px', padding: '10px 14px', background: 'none', border: 'none', color: 'var(--accent-purple-text)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Start a flock</button>
             </div>
           )}

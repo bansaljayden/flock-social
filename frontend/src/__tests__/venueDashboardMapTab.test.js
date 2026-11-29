@@ -178,9 +178,18 @@ describe('owner view of the card', () => {
   it('consumer actions are gated out, informational sections are not', () => {
     expect(card).toContain('{!venueOwnerView && (crowdAlternatives.length > 0');
     expect(card).toMatch(/\{!venueOwnerView && \(\s*\n\s*<m\.div initial=\{\{ opacity: 0, y: 14 \}\} animate=\{\{ opacity: 1, y: 0 \}\} transition=\{\{ delay: 1\.1/);
-    // The source line is the honesty label; it must carry no owner-view fork.
-    const sourceLine = card.slice(card.indexOf("cd.confidenceBasis === 'owner_report'"), card.indexOf('An estimate from typical patterns'));
-    expect(sourceLine).not.toContain('venueOwnerView');
+    // The honesty label is the "Flock estimate" beside the dial since the
+    // source line under it went with the fine print (2026-11-28); it, and the
+    // test that decides it, must carry no owner-view fork.
+    const decideAt = card.indexOf('const ownersNumber');
+    expect(decideAt).toBeGreaterThan(-1);
+    const decide = card.slice(decideAt, card.indexOf('\n', decideAt));
+    expect(decide).not.toContain('venueOwnerView');
+    const labelAt = card.indexOf('{label}{!ownersNumber');
+    expect(labelAt).toBeGreaterThan(-1);
+    const labelLine = card.slice(labelAt, card.indexOf('</p>', labelAt));
+    expect(labelLine).toContain('Flock estimate');
+    expect(labelLine).not.toContain('venueOwnerView');
   });
 
   it('the attribution words come from the API payload, never a literal', () => {
@@ -189,10 +198,11 @@ describe('owner view of the card', () => {
     // here would put the wrong word on most venues, and the backend's
     // venueLabel.test.js greps this tree for exactly that mistake.
     expect(card).toContain("cd.ownerReport.noun");
-    // The line under the dial is built in lib/crowd cardSourceLine now, and
-    // reads the same field.
+    // The nearby list's attribution reads the same field.
+    expect(card).toContain("v.ownerReport?.noun");
+    // lib/crowd cardSourceLine (no longer drawn on the card, 2026-11-28)
+    // reads it too.
     const crowdLib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'crowd.js'), 'utf8');
-    expect(card).toContain('{cardSourceLine(cd)}');
     expect(crowdLib).toContain("cd.ownerReport?.noun");
     expect(card).not.toMatch(/bar says/i);
     expect(crowdLib).not.toMatch(/bar says/i);

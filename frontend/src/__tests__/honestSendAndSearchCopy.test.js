@@ -260,8 +260,13 @@ describe('nothing offers an email lookup the server cannot do', () => {
   });
 
   it('the empty state does not send anyone looking for an email either', () => {
+    // Its "Find friends by name" line went with the app's fine print
+    // (2026-11-28); the heading is the whole empty state, and it names no
+    // email.
     const app = codeOnly(read('screens', 'ExploreScreen.js'));
-    expect(app).toContain('>Find friends by name<');
+    const at = app.indexOf('>Search for people<');
+    expect(at).toBeGreaterThan(-1);
+    expect(app.slice(at - 600, at + 200)).not.toMatch(/email/i);
   });
 
   it('and the route this is describing really does match names only', () => {

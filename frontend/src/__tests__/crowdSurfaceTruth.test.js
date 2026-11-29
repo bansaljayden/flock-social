@@ -66,16 +66,19 @@ test('a venue with no reading is not the quietest place nearby', () => {
   expect(appAndCard).not.toMatch(/v\.category === activeVenue\.category && v\.crowd < score/);
 });
 
-test('no chip claims LIVE or ESTIMATED; the line under the dial says what made the number', () => {
+test('no chip claims LIVE or ESTIMATED; the label beside the dial says whose number it is', () => {
   // The chip in the panel's corner was wrong three ways, each fixed in turn:
   // LIVE over a cached reply, LIVE over a category curve (lastUpdated is
   // stamped when the route BUILDS the payload, so it was green for every
   // venue), and LIVE beside a number that was the venue's reading from an
   // hour ago. It went on 2026-11-06 (noLiveDotLabel.test.js keeps every such
-  // label out). What it was trying to say is said in words: the source line,
-  // chosen by lib/crowd cardSourceLine off predictionMethod and numberSource,
-  // and a carried reading's age in it.
-  expect(card).toMatch(/\{cardSourceLine\(cd\)\}/);
+  // label out). The source line under the dial that said it in words went
+  // with the app's fine print (2026-11-28), so the qualifier moved into the
+  // label: every number that is not the owner's reads "Flock estimate" beside
+  // it, which claims no freshness and no engine.
+  expect(card).toMatch(/const ownersNumber = cd\?\.confidenceBasis === 'owner_report' \|\| !!cd\?\.ownerReport\?\.applied;/);
+  expect(card).toMatch(/\{label\}\{!ownersNumber && <span style=\{\{ fontWeight: '500' \}\}> · Flock estimate<\/span>\}/);
+  expect(card).not.toMatch(/cardSourceLine/);
   expect(card).not.toMatch(/isLiveNow/);
   expect(card).not.toMatch(/'LIVE'|'ESTIMATED'/);
   // Nothing in the panel reads the reply's own stamp to call a number current.
@@ -87,9 +90,11 @@ test('a venue\'s own reading is said as theirs, never as Flock\'s estimate or a 
   // (services/ownerReports.js). A pulsing LIVE once sat beside "From the bar
   // itself, not a Flock estimate", and ESTIMATED would have been the opposite
   // untruth. With no chip, the owner line says whose number it is and when it
-  // was set, and the source line says it is not a Flock estimate.
+  // was set, and the label beside the dial does not call it a Flock estimate
+  // (ownersNumber, pinned above).
   expect(card).toMatch(/The \{cd\.ownerReport\.noun \|\| 'venue'\} says it's at \{cd\.score\}% right now/);
   expect(card).toMatch(/mins <= 1 \? 'set just now' : `set \$\{mins\} min ago`/);
+  expect(card).toMatch(/!ownersNumber && <span[^>]*> · Flock estimate</);
 });
 
 test('the Now bar and the trend arrow copy every reading the dial draws, 0 included', () => {
@@ -149,9 +154,9 @@ test('a venue that set its own number says so in the nearby list', () => {
   // Flock reading, recommended over the venue the person was looking at. It is
   // the surface where the conflict of interest is sharpest and the one place
   // the attribution was missing; services/ownerReports.js says the source is
-  // labelled on every surface.
-  expect(card).toMatch(/\{v\.confidenceBasis === 'owner_report' && \(/);
-  expect(card).toMatch(/`The \$\{v\.ownerReport\?\.noun \|\| 'venue'\} says so`/);
+  // labelled on every surface. Said in the row's own label since 2026-11-28
+  // ("Quiet, the [noun] says"), where a micro line under it used to say it.
+  expect(card).toMatch(/\{v\.confidenceBasis === 'owner_report' \? `, the \$\{v\.ownerReport\?\.noun \|\| 'venue'\} says` : ''\}/);
 });
 
 test('the owner slider names the scale it is asking about', () => {
@@ -177,8 +182,10 @@ test('the badge embed code never tells a screen reader the pill is live', () => 
   expect(snippet).not.toBeNull();
   expect(snippet[1]).toBe('How busy is ${venueData.name}? From Flock');
   expect(snippet[1]).not.toMatch(/\blive\b/i);
-  // The words the owner reads over the button do not promise it either.
-  expect(dash).toMatch(/>A "how busy is it" badge, updated every 15 minutes from Flock's crowd numbers\./);
+  // The words the owner reads over the button do not promise it either. The
+  // line under the heading went with the fine print (2026-11-28), so the
+  // heading is all the owner reads there, and it calls nothing live.
+  expect(dash).toMatch(/>Crowd badge for your website<\/h3>/);
   expect(dash).not.toMatch(/>Live Badge for Your Website</);
   expect(dash).not.toMatch(/A live "how busy is it" badge/);
 });
