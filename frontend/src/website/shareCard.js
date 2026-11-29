@@ -28,8 +28,8 @@ const ORIGIN = 'https://www.flockcorp.com';
 // out of that file and holds these equal.
 export const DEFAULT_CARD = {
   title: 'Flock | Nurturing friendship, one flock at a time',
-  description: 'Plan nights out with friends and see how busy each place will be before you go. On iPhone and the web.',
-  image: 'https://www.flockcorp.com/og-image.png?v=a71b92de',
+  description: 'Plan nights out with friends and bring people to venues. On iPhone and the web.',
+  image: 'https://www.flockcorp.com/og-image.png?v=b3512f5c',
   imageAlt: 'Flock. Nurturing friendship, one flock at a time.',
 };
 
