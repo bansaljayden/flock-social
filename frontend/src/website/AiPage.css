@@ -38,6 +38,9 @@
 .lp-on-navy .ai-plate { border-color: transparent; }
 .ai-plate img { width: 100%; height: auto; }
 .ai-wide { margin-top: var(--ai-far); }
+/* A figure that draws its own panels (the city map) sits without the plate's
+   edge, so its rounded panels are not boxed twice. */
+.ai-bare .ai-plate { border: 0; border-radius: 0; }
 
 /* The four-models figure: each model's box is a link down to its section,
    laid exactly over the box drawn in the picture (MODEL_LINKS in AiPage.js).

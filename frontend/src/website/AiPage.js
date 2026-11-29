@@ -51,7 +51,12 @@ export const FIGURES = {
   // of real lines, in file order with "…" for lines left out, from
   // model_metadata.json (3.0.0-starling) and mlPredictor.js reconstructScore.
   trees: { base: '/ai-figures/starling-trees-v2', one: 1100, two: 2200, height: 197 },
-  map: { base: '/ai-figures/starling-map', one: 640, two: 1280, height: 256 },
+  // map-v2 (2026-11-29, his ask: "a bigger map and a more detailed map ...
+  // where the cities are pointed out"): Natural Earth countries, every one of
+  // the 31 training cities named (model_metadata.json training_cities), the
+  // three held-out cities ringed, the two real live-reading cities marked, and
+  // zooms for the US and Canada and for Europe. Drawn by scratchpad mapgen.
+  map: { base: '/ai-figures/starling-map-v2', one: 640, two: 1280, height: 473 },
   settings: { base: '/ai-figures/starling-settings', one: 640, two: 1280, height: 459 },
   serve: { base: '/ai-figures/starling-serve', one: 1100, two: 2200, height: 214 },
   band: { base: '/ai-figures/estimate-band', one: 900, two: 1800, height: 453 },
@@ -270,7 +275,8 @@ export default function AiPage() {
             <Figure
               img={FIGURES.map}
               sizes={HALF}
-              alt="A world map of the cities Starling learned from, with Miami, Barcelona and Tokyo circled: they were held out of training. Beijing, the 31st city, is not marked."
+              className="ai-bare"
+              alt="A map of the 31 cities Starling learned from, each named: Mexico City, São Paulo, Buenos Aires, Cape Town, Dubai, Delhi, Mumbai, Bangkok, Singapore, Beijing, Seoul and Sydney on the world map; Seattle, Los Angeles, Denver, Dallas, Austin, Chicago, Nashville, New Orleans, Toronto, Boston and New York in a zoom of the United States and Canada, with Philadelphia and the Lehigh Valley marked as the real live readings it learned from; and London, Amsterdam, Paris, Berlin and Madrid in a zoom of Europe, with Rome. Miami, Barcelona and Tokyo are ringed: they were kept out of training to test it."
             />
             <Figure
               img={FIGURES.settings}
