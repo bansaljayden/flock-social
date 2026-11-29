@@ -1,7 +1,7 @@
 # Where the shipped captures are used
 
-Captured on 2026-11-07 by `frontend/scripts/capture-screenshots.mjs
---story=site --suffix=-v3` against a seeded local stack. The rig blanks every
+Captured on 2026-11-29 by `frontend/scripts/capture-screenshots.mjs
+--story=site --suffix=-v4` against a seeded local stack. The rig blanks every
 paid service's key, answers every venue search, venue detail, crowd figure,
 weather reading and Birdie answer inside the browser, in the shapes the server
 returns, and refuses a request for any other host. Nothing in the frames comes
@@ -18,7 +18,9 @@ own dashboard and card are shown), Juniper Bowl, Bluewing Diner, Kestrel Pizza
 Co., Saltmarsh Tacos, Snow Bunting Creamery, Plover Sushi, Wren & Rye Bakery
 and Fernway Greens, each a name no business in Philadelphia uses, placed on Old
 City's streets with addresses on a Main St that has no such numbers. Every
-venue picture is a drawing from `frontend/scripts/shot-art.mjs`. The app's own
+venue picture is a photograph Flock generated for the rig
+(`frontend/scripts/shot-photos/`, served by `frontend/scripts/shot-art.mjs`):
+food and rooms, no people, no lettering, no real place. The app's own
 "Google Maps" labels appear where the app draws them on venue data; here they
 sit on invented places. No frame shows the map: the run had no map key, so
 Discover is its search list.
@@ -31,8 +33,7 @@ last Thursday's dinner at Kestrel Pizza Co., $120.85 and an 18% tip, $142.60,
 $28.52 each, which Asad paid.
 
 The crowd figures and Birdie's answer were written for the capture. The crowd
-card says what such a figure is, "An estimate from typical patterns for this
-kind of place.", and its label is hedged ("Usually busy"); no frame carries a
+card's label is hedged ("Usually busy · Flock estimate"); no frame carries a
 LIVE or ESTIMATED badge. What the card says about the figures is not written:
 its quietest hour and its busiest hours are the ones the server's crowd engine
 names for them (the rig calls the same functions). The frames are shot at 7 PM
@@ -42,15 +43,15 @@ Every capture the site shows is the dark theme. Each ships as the 780 x 1688
 WebP plus a 480px WebP (`-480w`) for the plates, which paint at about 186 to
 312 CSS px (How it works 186 to 242, the reel 200 to 230, the home page's
 annotated phones 224 to 312). The home screen also ships as
-`home-reel-v3.avif` (under 40,000 bytes) and `nest-dark-v3@2x.png` (full
-colour, not a palette). Every name carries `-v3`: the site's CDN keeps a
+`home-reel-v4.avif` (under 40,000 bytes) and `nest-dark-v4@2x.png` (full
+colour, not a palette). Every name carries `-v4`: the site's CDN keeps a
 same-named file for a day.
 
 ## src/website/HeroReel.js and reelShots.js
 
-- The reel: the home screen leads as `home-reel-v3.avif`, preloaded on `/` from
+- The reel: the home screen leads as `home-reel-v4.avif`, preloaded on `/` from
   vercel.json, cloudflare/_headers and functions/_middleware.js, with
-  `nest-dark-v3@2x.webp` and `nest-dark-v3@2x.png` as fallbacks. Then
+  `nest-dark-v4@2x.webp` and `nest-dark-v4@2x.png` as fallbacks. Then
   crowd-dial, still-in (the roster), birdie-pick, crowd-list, plans-tab,
   profile, messages, bill-chat and the Flux sensor's own screen
   (`flux-screen*`, the sensor's panel with sample readings, not a capture of
@@ -58,21 +59,21 @@ same-named file for a day.
 
 ## src/website/landingAnnotations.js (the home page's annotated plates)
 
-- The Friday plan: `chat-dark-v3`, then `budget-dark-v3-sheet` and
-  `bill-split-dark-v3-sheet`: the budget and bill captures cut down to their
+- The Friday plan: `chat-dark-v4`, then `budget-dark-v4-sheet` and
+  `bill-split-dark-v4-sheet`: the budget and bill captures cut down to their
   sheets, from each sheet's own top edge with its grabber, its first whole
   row (rows 610 and 750 of 1688, so 36.14% and 44.43% off the top, the
   `crop` on each shot and the rig's `sheetRow` for each frame), by
   `frontend/scripts/cut_sheet_captures.py`. Run it again after the rig
   retakes either capture.
-- Safety: `sos-dark-v3`. Venues: `owner-dashboard-dark-v3`.
+- Safety: `sos-dark-v4`. Venues: `owner-dashboard-dark-v4`.
 - Their callout boxes were measured as the frames were taken (the rig's
-  anchors-v3.json), on the whole capture; a cut plate maps them into its cut.
+  anchors-v4.json), on the whole capture; a cut plate maps them into its cut.
 
 ## src/website/HowItWorksPage.js
 
-- Steps: `create-dark-v3`, `vote-dark-v3`, `budget-dark-v3`, `sos-dark-v3`,
-  `bill-split-dark-v3`. Venues: `venue-card-events-dark-v3`.
+- Steps: `create-dark-v4`, `vote-dark-v4`, `budget-dark-v4`, `sos-dark-v4`,
+  `bill-split-dark-v4`. Venues: `venue-card-events-dark-v4`.
 - Not one of these captures: the poster of the app's video at the top of the
   page (`public/how/video-poster-*`), a frame of the video. It and the video
   show the app's older screens on Google Maps photos of real places, so that
@@ -81,8 +82,8 @@ same-named file for a day.
 
 ## public/manifest.json (PWA screenshots)
 
-`nest-dark-v3@2x.png`, `create-dark-v3@2x.webp`, `chat-dark-v3@2x.webp`,
-`bill-split-dark-v3@2x.webp`.
+`nest-dark-v4@2x.png`, `create-dark-v4@2x.webp`, `chat-dark-v4@2x.webp`,
+`bill-split-dark-v4@2x.webp`.
 
 ## Kept out
 

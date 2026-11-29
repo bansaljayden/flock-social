@@ -11,8 +11,7 @@
    make Flock), and every place is invented, with a drawing for its picture,
    so no frame holds a Google Maps photo or a real business. The crowd figures
    and Birdie's answer were written for the capture and given to the app in
-   the shapes its server answers with; the crowd forecast says what such a
-   figure is, "An estimate from typical patterns for this kind of place." (see
+   the shapes its server answers with; the crowd card's label is hedged, "Usually busy · Flock estimate" (see
    public/screenshots/WIRING.md). The Flux readings are samples. `width` and
    `height` are the 2x file's own.
 
@@ -27,8 +26,8 @@
 export const REEL = [
   {
     name: 'nest',
-    src: '/screenshots/nest-dark-v3@2x.webp',
-    srcSet: '/screenshots/nest-dark-v3-480w.webp 480w, /screenshots/nest-dark-v3@2x.webp 780w',
+    src: '/screenshots/nest-dark-v4@2x.webp',
+    srcSet: '/screenshots/nest-dark-v4-480w.webp 480w, /screenshots/nest-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'The Flock home screen: tonight’s trivia night at The Copper Finch, locked in for 9 PM, a budget and a vote that still need an answer, and two friends down for tonight.',
@@ -36,8 +35,8 @@ export const REEL = [
   },
   {
     name: 'crowd-dial',
-    src: '/screenshots/crowd-dial-dark-v3@2x.webp',
-    srcSet: '/screenshots/crowd-dial-dark-v3-480w.webp 480w, /screenshots/crowd-dial-dark-v3@2x.webp 780w',
+    src: '/screenshots/crowd-dial-dark-v4@2x.webp',
+    srcSet: '/screenshots/crowd-dial-dark-v4-480w.webp 480w, /screenshots/crowd-dial-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'The Copper Finch’s card: usually busy at this hour, 78 on Flock’s crowd scale, a 20 to 35 minute wait, and the expected crowd for the next hours.',
@@ -45,8 +44,8 @@ export const REEL = [
   },
   {
     name: 'still-in',
-    src: '/screenshots/still-in-dark-v3@2x.webp',
-    srcSet: '/screenshots/still-in-dark-v3-480w.webp 480w, /screenshots/still-in-dark-v3@2x.webp 780w',
+    src: '/screenshots/still-in-dark-v4@2x.webp',
+    srcSet: '/screenshots/still-in-dark-v4-480w.webp 480w, /screenshots/still-in-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'Trivia Night on the night: locked in at The Copper Finch for 9 PM, with two of the three going already marked still in.',
@@ -54,8 +53,8 @@ export const REEL = [
   },
   {
     name: 'birdie-pick',
-    src: '/screenshots/birdie-pick-dark-v3@2x.webp',
-    srcSet: '/screenshots/birdie-pick-dark-v3-480w.webp 480w, /screenshots/birdie-pick-dark-v3@2x.webp 780w',
+    src: '/screenshots/birdie-pick-dark-v4@2x.webp',
+    srcSet: '/screenshots/birdie-pick-dark-v4-480w.webp 480w, /screenshots/birdie-pick-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'Birdie, asked for somewhere cheaper than The Copper Finch for five, answering with Bluewing Diner, open now and usually not busy.',
@@ -63,8 +62,8 @@ export const REEL = [
   },
   {
     name: 'crowd-list',
-    src: '/screenshots/crowd-list-dark-v3@2x.webp',
-    srcSet: '/screenshots/crowd-list-dark-v3-480w.webp 480w, /screenshots/crowd-list-dark-v3@2x.webp 780w',
+    src: '/screenshots/crowd-list-dark-v4@2x.webp',
+    srcSet: '/screenshots/crowd-list-dark-v4-480w.webp 480w, /screenshots/crowd-list-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'Discover, searched for dinner: places nearby with their ratings, how far each is, and how busy each usually is at this hour.',
@@ -72,8 +71,8 @@ export const REEL = [
   },
   {
     name: 'plans-tab',
-    src: '/screenshots/plans-tab-dark-v3@2x.webp',
-    srcSet: '/screenshots/plans-tab-dark-v3-480w.webp 480w, /screenshots/plans-tab-dark-v3@2x.webp 780w',
+    src: '/screenshots/plans-tab-dark-v4@2x.webp',
+    srcSet: '/screenshots/plans-tab-dark-v4-480w.webp 480w, /screenshots/plans-tab-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'The Plans tab: November’s calendar, tonight’s weather, and Trivia Night at The Copper Finch at 9 PM.',
@@ -81,8 +80,8 @@ export const REEL = [
   },
   {
     name: 'profile',
-    src: '/screenshots/profile-dark-v3@2x.webp',
-    srcSet: '/screenshots/profile-dark-v3-480w.webp 480w, /screenshots/profile-dark-v3@2x.webp 780w',
+    src: '/screenshots/profile-dark-v4@2x.webp',
+    srcSet: '/screenshots/profile-dark-v4-480w.webp 480w, /screenshots/profile-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'the maintainer’s profile: four flocks, four friends and 92% reliable, with Add friends at the top.',
@@ -90,8 +89,8 @@ export const REEL = [
   },
   {
     name: 'messages',
-    src: '/screenshots/messages-dark-v3@2x.webp',
-    srcSet: '/screenshots/messages-dark-v3-480w.webp 480w, /screenshots/messages-dark-v3@2x.webp 780w',
+    src: '/screenshots/messages-dark-v4@2x.webp',
+    srcSet: '/screenshots/messages-dark-v4-480w.webp 480w, /screenshots/messages-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'The Messages tab: a direct message from Asad and four flock chats, from the Friday Night Crew vote to last Thursday’s dinner at Kestrel Pizza Co.',
@@ -99,8 +98,8 @@ export const REEL = [
   },
   {
     name: 'bill-chat',
-    src: '/screenshots/bill-chat-dark-v3@2x.webp',
-    srcSet: '/screenshots/bill-chat-dark-v3-480w.webp 480w, /screenshots/bill-chat-dark-v3@2x.webp 780w',
+    src: '/screenshots/bill-chat-dark-v4@2x.webp',
+    srcSet: '/screenshots/bill-chat-dark-v4-480w.webp 480w, /screenshots/bill-chat-dark-v4@2x.webp 780w',
     width: 780,
     height: 1688,
     alt: 'Thursday’s dinner chat at Kestrel Pizza Co.: Asad paid the $142.60 bill, three of five have settled up, and the rest owe $28.52 each.',

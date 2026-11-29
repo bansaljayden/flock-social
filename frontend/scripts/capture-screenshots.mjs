@@ -2905,7 +2905,10 @@ const SITE_DRIVERS = {
       await sheet.waitFor({ timeout: 15000 });
       await sheet.getByText('Loading details...').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
     }
-    await page.getByText('An estimate from typical patterns for this kind of place.').first().waitFor({ timeout: 20000 });
+    // The card's own label, "Usually busy · Flock estimate". Its grey line
+    // ("An estimate from typical patterns for this kind of place.") left the
+    // card with the rest of the fine print on 2026-11-28.
+    await page.getByText(/Flock estimate/).first().waitFor({ timeout: 20000 });
     await blurAll(page);
     await settle(page, { quiet: 1500 });
   },

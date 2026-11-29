@@ -149,8 +149,8 @@ const STEPS = [
       'Pick a day and time and invite your friends. Anyone without the app gets a link and joins from the browser, budget included, no account needed.',
     ],
     shot: {
-      src: '/screenshots/create-dark-v3@2x.webp',
-      srcSet: '/screenshots/create-dark-v3-480w.webp 480w, /screenshots/create-dark-v3@2x.webp 780w',
+      src: '/screenshots/create-dark-v4@2x.webp',
+      srcSet: '/screenshots/create-dark-v4-480w.webp 480w, /screenshots/create-dark-v4@2x.webp 780w',
       alt: 'Starting a flock: tomorrow at 8 PM, and four friends invited.',
     },
   },
@@ -163,8 +163,8 @@ const STEPS = [
       'Out of ideas? Ask Birdie for spots near you that fit the group. Birdie is AI, built on Google’s Gemini, and it asks before it does anything for you.',
     ],
     shot: {
-      src: '/screenshots/vote-dark-v3@2x.webp',
-      srcSet: '/screenshots/vote-dark-v3-480w.webp 480w, /screenshots/vote-dark-v3@2x.webp 780w',
+      src: '/screenshots/vote-dark-v4@2x.webp',
+      srcSet: '/screenshots/vote-dark-v4-480w.webp 480w, /screenshots/vote-dark-v4@2x.webp 780w',
       alt: 'Vote for a Venue: five votes cast, The Copper Finch ahead with three, Bluewing Diner and Juniper Bowl with one each.',
     },
   },
@@ -176,8 +176,8 @@ const STEPS = [
       'Everyone types what they can spend, and only they see it. Once at least three members have put in an amount, and everyone going has answered or the creator locks it, the group gets one number. It’s rounded down, so it’s never anyone’s exact budget, and the places Flock suggests stay under it.',
     ],
     shot: {
-      src: '/screenshots/budget-dark-v3@2x.webp',
-      srcSet: '/screenshots/budget-dark-v3-480w.webp 480w, /screenshots/budget-dark-v3@2x.webp 780w',
+      src: '/screenshots/budget-dark-v4@2x.webp',
+      srcSet: '/screenshots/budget-dark-v4-480w.webp 480w, /screenshots/budget-dark-v4@2x.webp 780w',
       alt: 'The budget sheet: preset amounts, a custom $35, and a note that no one else sees the answer.',
     },
   },
@@ -190,8 +190,8 @@ const STEPS = [
       'You can share your live location with the group while the plan is on, if you want. If something goes wrong, two taps on SOS send where you are to the people you picked.',
     ],
     shot: {
-      src: '/screenshots/sos-dark-v3@2x.webp',
-      srcSet: '/screenshots/sos-dark-v3-480w.webp 480w, /screenshots/sos-dark-v3@2x.webp 780w',
+      src: '/screenshots/sos-dark-v4@2x.webp',
+      srcSet: '/screenshots/sos-dark-v4-480w.webp 480w, /screenshots/sos-dark-v4@2x.webp 780w',
       alt: 'The SOS sheet: call 911, alert two trusted contacts by email, or share your location.',
     },
   },
@@ -203,8 +203,8 @@ const STEPS = [
       'Whoever paid enters the total, and Flock splits it. Everyone gets a Venmo or Cash App link for their share, or Zelle instructions.',
     ],
     shot: {
-      src: '/screenshots/bill-split-dark-v3@2x.webp',
-      srcSet: '/screenshots/bill-split-dark-v3-480w.webp 480w, /screenshots/bill-split-dark-v3@2x.webp 780w',
+      src: '/screenshots/bill-split-dark-v4@2x.webp',
+      srcSet: '/screenshots/bill-split-dark-v4-480w.webp 480w, /screenshots/bill-split-dark-v4@2x.webp 780w',
       alt: 'Split the Bill: $142.60 with an 18% tip, paid by Asad Ali, $28.52 each for five people.',
     },
   },
@@ -367,8 +367,8 @@ export default function HowItWorksPage() {
                 <PhoneDevice>
                   <img
                     className="lp-shot"
-                    src="/screenshots/venue-card-events-dark-v3@2x.webp"
-                    srcSet="/screenshots/venue-card-events-dark-v3-480w.webp 480w, /screenshots/venue-card-events-dark-v3@2x.webp 780w"
+                    src="/screenshots/venue-card-events-dark-v4@2x.webp"
+                    srcSet="/screenshots/venue-card-events-dark-v4-480w.webp 480w, /screenshots/venue-card-events-dark-v4@2x.webp 780w"
                     sizes="(min-width: 860px) 224px, (min-width: 760px) 186px, min(242px, 65vw)"
                     width="390" height="844"
                     loading="lazy" decoding="async"
