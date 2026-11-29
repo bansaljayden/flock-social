@@ -790,7 +790,6 @@ export default function GuestInvite() {
   const say = (where, text) => setFeedback({ where, kind: 'note', text });
   const complain = (where, text) => setFeedback({ where, kind: 'problem', text });
   const hush = (where) => setFeedback({ where, kind: '', text: '' });
-  const rsvpProblem = feedback.where === 'rsvp' && feedback.kind === 'problem';
 
   // The stored identity is dead server-side. Drop it and put them back on the
   // name field, which is the only step that can actually get them unstuck.
@@ -1605,11 +1604,6 @@ export default function GuestInvite() {
       {closed && (
         <div className="gi-notice">
           <p><strong>{calledOff ? 'This plan was called off.' : 'This one already happened.'}</strong></p>
-          <p>
-            {calledOff
-              ? 'Nothing to answer. Here is what it was, in case you were looking for it.'
-              : 'You can still see how it went. Answers and votes are closed.'}
-          </p>
         </div>
       )}
 
@@ -1721,9 +1715,21 @@ export default function GuestInvite() {
               </>
             ) : (
               <>
+                {/* THE STEP THIS PAGE USED TO LEAVE OUT, said in the band's one
+                    sentence. A password signup writes users.email_verified
+                    FALSE (routes/auth.js), and POST /api/guest/:token/join is
+                    behind requireVerified, so the membership is refused until
+                    the address is confirmed. "Making an account puts you in
+                    this group chat" on its own is not true of the default
+                    signup path, which is the claim DESIGN-STANDARD rule 5 forbids,
+                    so the qualifier rides in the same sentence. Google and
+                    Apple accounts arrive with the address already confirmed,
+                    so it stays true for every way in without naming one: which
+                    buttons the signup screen shows depends on build
+                    configuration this page cannot see. */}
                 <p className="gi-join-lead">
-                  Making an account puts you in this group chat, on the vote, and
-                  on the plan when it moves. It is free and it takes a minute.
+                  Making an account puts you in this group chat once your email
+                  is confirmed.
                 </p>
                 <button type="button" className="gi-join-btn" onClick={() => goJoin('/signup')}>
                   {/* Naming the plan makes the button specific, which is worth
@@ -1742,24 +1748,6 @@ export default function GuestInvite() {
                   <button type="button" className="gi-join-link" onClick={() => goJoin('/app')}>
                     Sign in and join
                   </button>
-                </p>
-                {/* THE STEP THIS PAGE USED TO LEAVE OUT, and it is the one that
-                    decides whether the trip finishes. A password signup writes
-                    users.email_verified FALSE (routes/auth.js), and
-                    POST /api/guest/:token/join is behind requireVerified, so
-                    the membership is refused until the address is confirmed.
-                    The refusal is the right one and it is not being argued
-                    with here: an unverified account never becomes an accepted
-                    member. What was wrong was the promise. The band above said
-                    making an account puts you in the chat, and for the default
-                    signup path it does not, not yet, which is exactly the
-                    claim DESIGN-STANDARD rule 5 forbids. Say the step instead.
-                    No provider is named: which buttons the signup screen shows
-                    depends on build configuration this page cannot see. */}
-                <p className="gi-join-note">
-                  If you sign up with an email and a password, open the
-                  confirmation email we send you. That is the step that puts you
-                  in the chat.
                 </p>
               </>
             )}
@@ -1851,9 +1839,12 @@ export default function GuestInvite() {
             </p>
           ) : (
           <>
+          {/* Who sees the name, said before it is typed: the one notice at
+              this field. And that answering is not joining, so the quieter
+              path is never read as the chat in fewer steps. */}
           <p className="gi-sub">
-            No account needed. Your name and your answer show up here and in
-            their app. It does not put you in the chat.
+            Your name and answer show up here and in their app. Answering does
+            not put you in the chat.
           </p>
 
           <form onSubmit={(e) => { e.preventDefault(); submitRsvp('in'); }}>
@@ -1920,14 +1911,6 @@ export default function GuestInvite() {
           )}
 
           <Feedback where="rsvp" feedback={feedback} />
-
-          {rsvpStatus && !rsvpProblem && (
-            <p className="gi-sub">
-              {rsvpStatus === 'in'
-                ? "You're down as coming. Tap the other button any time if that changes."
-                : "You're down as out. Tap I'm in if that changes."}
-            </p>
-          )}
         </section>
       )}
 
@@ -2002,18 +1985,14 @@ export default function GuestInvite() {
                   />
                 </span>
               </span>
-              {/* "Three people" was not the rule a guest is under: a guest's
-                  amount goes into the number but never counts toward the three
-                  (routes/budget.js), so two people in the chat and one guest
-                  can all answer and still see nothing. The people who count
-                  are the ones in the group chat, which is what the join band
-                  above calls a member. */}
+              {/* What happens to the amount, said before it is sent: the one
+                  notice at this field. When the number can appear, and that a
+                  guest's amount never counts toward the three, is said by the
+                  count line under the buttons, which shows whether or not
+                  the field does. */}
               <p className="gi-sub">
-                This is anonymous. No one sees your answer. One group number
-                appears after everyone has answered, and only if at least three
-                people in the group chat shared an amount. Answers from this
-                link go into the number but do not count toward the three. It
-                is rounded down to a range, and it does not change after that.
+                This is anonymous. No one sees your answer. The group sees only
+                one number, rounded down.
               </p>
               {/* Outline and quiet, never filled: the join band stays the only
                   filled control on the page. */}
@@ -2036,25 +2015,27 @@ export default function GuestInvite() {
           <Feedback where="budget" feedback={feedback} />
 
           {/* The aggregate, always. A ceiling is shown only to a guest who is
-              in, which is the only guest the server ever sends one to, and
-              the sentences under it are the app's own. */}
+              in, which is the only guest the server ever sends one to.
+              "Three amounts from people in the group chat" is the rule a
+              guest is under: a guest's amount goes into the number but never
+              counts toward the three (routes/budget.js), so two people in the
+              chat and one guest can all answer and still see nothing, and the
+              line says so while the three are still missing. */}
           {ceiling != null && answered && rsvpStatus === 'in' ? (
             <>
               <p><strong>Group budget: up to {money(ceiling)} per person.</strong></p>
               <p className="gi-sub">
                 {Number(budget.submissionCount) || 0} of {Number(budget.totalMembers) || 0} answered.
-                {' '}This number is set and does not change.
               </p>
             </>
           ) : (
             <p className="gi-sub">
               {Number(budget.submissionCount) || 0} of {Number(budget.totalMembers) || 0} answered.
-              {' '}
               {budget.locked
-                ? 'The budget is set.'
+                ? ' The budget is set.'
                 : ((Number(budget.totalMembers) || 0) < 3 || budget.isReady !== true)
-                  ? 'It takes three amounts from people in the group chat before Flock can show one, because with fewer than that the number would give away what somebody answered.'
-                  : 'Flock shows one group number once everyone has answered.'}
+                  ? ' It takes three amounts from people in the group chat before Flock can show one. Answers from this link go into the number but do not count toward the three.'
+                  : ''}
             </p>
           )}
         </section>
@@ -2068,21 +2049,22 @@ export default function GuestInvite() {
           <p className="gi-sub">
             {closed
               ? 'No places were put up for a vote on this one.'
-              : 'Nobody has suggested a place yet. The group adds them in the app, and they show up here when they do.'}
+              : 'Nobody has suggested a place yet.'}
           </p>
         ) : (
           <>
-            <p className="gi-sub">
-              {closed
-                ? 'How the votes landed.'
-                : canVote
-                  ? 'Pick one. You can change it.'
-                  : answered
-                    ? "The vote only counts people who are going. Tap I'm in above if that changes."
-                    : guestsFull
-                      ? 'The guest list on this plan is full, so voting here is closed.'
-                      : 'Answer above first, then you can vote.'}
-            </p>
+            {/* Only when the rows are not buttons, to say why and what opens
+                them. A list that can be voted on, or one that is over, needs
+                no line. */}
+            {!closed && !canVote && (
+              <p className="gi-sub">
+                {answered
+                  ? "The vote only counts people who are going. Tap I'm in above if that changes."
+                  : guestsFull
+                    ? 'The guest list on this plan is full, so voting here is closed.'
+                    : 'Answer above first, then you can vote.'}
+              </p>
+            )}
             <ul className="gi-venues">
               {venues.map((v) => {
                 const pct = topVotes > 0 ? Math.round((v.votes / topVotes) * 100) : 0;
