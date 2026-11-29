@@ -270,8 +270,13 @@ describe('what the two pages say', () => {
     expect(flux).toContain('Venue trials come next.');
     // /ai states only what has been done (2026-11-28, the papers are final).
     expect(ai).not.toMatch(/come next/);
-    expect(flux).toContain('The planned build with its back off, made from the CAD.');
-    expect(flux).toContain('One frame through Owl, made from generated heat.');
+    // The pictures that are not of a real unit say so. Since 2026-11-28 the
+    // qualifier is in each picture's alt text, where the captions under them
+    // carried it before.
+    expect(flux).toContain('A mockup of the planned Flux build with its back sheet off');
+    expect(flux).toContain('Owl’s path through one frame of generated heat');
+    expect(flux).toContain('A dining room in generated heat');
+    expect(flux).toContain('The Tables tab on a computer, with demo data');
   });
 
   test('the table camera says what the privacy policy says, no more, and speaks of fitting it in the future', () => {

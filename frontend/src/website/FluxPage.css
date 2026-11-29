@@ -52,15 +52,7 @@
 .fx-hero { padding-top: clamp(44px, 6vw, 80px); }
 .fx-hero-in { display: grid; gap: clamp(28px, 4vw, 40px); align-items: center; }
 .fx-hero h1 { max-width: 8em; }
-.fx-lead { margin-top: 18px; max-width: 34ch; }
-.fx-proto {
-  margin-top: 20px;
-  max-width: 44ch;
-  font-size: 15px;
-  line-height: 1.55;
-  color: var(--ink-3);
-}
-.fx-proto strong { color: var(--ink); font-weight: 700; }
+.fx-lead { margin-top: 18px; max-width: 40ch; }
 @media (min-width: 960px) {
   .fx-hero-in { grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: clamp(40px, 6vw, 88px); }
 }
@@ -98,7 +90,6 @@
 }
 .lp-on-navy .fx-measure p { color: var(--cream-2); }
 .lp-on-navy .fx-measure a { color: var(--steel-lift); text-decoration: underline; text-underline-offset: 3px; }
-.lp-on-navy .fx-figure .lp-fig-cap { color: var(--cream-3); }
 .fx-sends {
   display: grid;
   gap: 24px clamp(40px, 6vw, 88px);
@@ -113,7 +104,6 @@
 
 .fx-zoom { cursor: zoom-in; }
 .fx-zoom:focus-visible { outline: 2px solid var(--steel); outline-offset: 3px; }
-.fx-figure .lp-fig-cap a { color: var(--steel); text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- the viewer ---------- */
 
@@ -243,7 +233,6 @@ button.fx-chip:hover { border-color: var(--ink-3); }
 .fx-step-num { font-size: 14.5px; font-weight: 700; color: var(--steel); font-variant-numeric: tabular-nums; }
 .fx-step-title { font-family: var(--font-display); font-weight: 600; font-size: clamp(20px, 1rem + 0.8vw, 24px); color: var(--ink); }
 .fx-step-cap { margin-top: 6px; max-width: 62ch; font-size: 16px; line-height: 1.55; color: var(--ink-2); }
-.fx-hint { margin-top: 8px; min-height: 3em; font-size: 14px; line-height: 1.5; color: var(--ink-3); }
 
 /* ---------- inside ---------- */
 

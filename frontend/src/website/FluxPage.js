@@ -29,7 +29,7 @@ import { shareThisPage } from './shareCard';
 // tab with alerts; worked out on the box, only table number, head count,
 // state and duration leave; table spots can be learned from where people sit.
 // The room picture is generated heat and the tab shots use demo data, and
-// the captions say so.
+// their alt text says so (the captions under the pictures went 2026-11-28).
 // The table camera (2026-10-28: the privacy policy's "Table camera (optional,
 // off by default)" went live and the case gained its bay): a small color camera
 // in the pill beside the heat camera, behind a lens cover a spring holds shut.
@@ -132,13 +132,13 @@ export default function FluxPage() {
           <div className="lp-wrap fx-hero-in">
             <div className="fx-hero-copy">
               <h1 id="fx-h1">Flux</h1>
+              {/* Flux's stage is part of the lead, not a note under it:
+                  nothing on the page may read as a shipping product. */}
               <p className="lp-lead fx-lead">
                 A box for a venue’s counter or doorway that counts the people in
-                the room and sends Flock the numbers.
-              </p>
-              <p className="fx-proto">
-                <strong>We’re building it now.</strong> A working unit runs on our
-                bench, and the case on this page is its 3D design.
+                the room and sends Flock the numbers. We’re building it now. A
+                working unit runs on our bench, and the case on this page is its
+                3D design.
               </p>
             </div>
             {/* The page's largest paint, so it is not lazy and goes first. */}
@@ -151,7 +151,6 @@ export default function FluxPage() {
                   eager
                 />
               </div>
-              <figcaption className="lp-fig-cap">On its stand, rendered from the CAD.</figcaption>
             </figure>
           </div>
         </section>
@@ -210,12 +209,9 @@ export default function FluxPage() {
                 <Pic
                   img={IMAGES.pipeline}
                   sizes="(min-width: 1160px) 1080px, calc(100vw - 40px)"
-                  alt="Owl's path through a frame: a 160 by 120 thermal frame goes in, through the network's layers (718,550 weights), and out comes a 40 by 30 map where each person is a peak. Here it finds 3 people."
+                  alt="Owl's path through one frame of generated heat: a 160 by 120 thermal frame goes in, through the network's layers (718,550 weights), and out comes a 40 by 30 map where each person is a peak. Here it finds 3 people."
                 />
               </div>
-              <figcaption className="lp-fig-cap">
-                One frame through Owl, made from generated heat.
-              </figcaption>
             </figure>
             <div className="fx-sends">
               <div className="fx-measure">
@@ -286,9 +282,6 @@ export default function FluxPage() {
                     alt="An illustration of a dining room seen from above the door, with faceless figures at eight tables. Each table is outlined in its state's color with a label, and a side panel lists three of eight tables free and two alerts."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">
-                  Flux counts people from heat alone and never films them.
-                </figcaption>
               </figure>
               <figure className="fx-figure">
                 <div className="fx-plate">
@@ -298,10 +291,6 @@ export default function FluxPage() {
                     alt="A dining room in generated heat, seen from above the door, with eight tables outlined. Each has a label: free and for how long, seated with a timer and a head count, one needing a server, one needing clearing."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">
-                  What Flux sees, in generated heat. White dots are the people Owl
-                  found.
-                </figcaption>
               </figure>
             </div>
             <div className="fx-tabs">
@@ -310,22 +299,18 @@ export default function FluxPage() {
                   <Pic
                     img={IMAGES.tablesDesktop}
                     sizes="(min-width: 1160px) 866px, (min-width: 760px) calc(82vw - 40px), calc(100vw - 40px)"
-                    alt="The Tables tab on a computer: 3 of 8 tables free, two alerts at the top for a table waiting on a server and one needing clearing, a card for each table, and a chart of tables in use by hour."
+                    alt="The Tables tab on a computer, with demo data: 3 of 8 tables free, two alerts at the top for a table waiting on a server and one needing clearing, a card for each table, and a chart of tables in use by hour."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">
-                  The Tables tab on the venue dashboard.
-                </figcaption>
               </figure>
               <figure className="fx-figure fx-phone">
                 <div className="fx-plate">
                   <Pic
                     img={IMAGES.tablesPhone}
                     sizes="(min-width: 760px) 190px, 260px"
-                    alt="The same Tables tab on a phone, with the table cards two to a row."
+                    alt="The same Tables tab on a phone, with demo data, the table cards two to a row."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">The same tab on a phone.</figcaption>
               </figure>
             </div>
           </div>
@@ -342,13 +327,9 @@ export default function FluxPage() {
                 <Pic
                   img={IMAGES.exploded}
                   sizes="(min-width: 1160px) 1080px, calc(100vw - 40px)"
-                  alt="Every part of the Flux case pulled apart and named, front to back: the cream sensor pill, with the thermal camera and the status light behind it, and the Flux wordmark; the table camera in its clamp and the lens cover's servo, set out below the front; the printed navy body with the door counter in its chin; the sound meter and 4G antenna to one side; the 7 inch touchscreen; the battery; the 4G board, Active Cooler, Raspberry Pi 5 and power board; and the navy acrylic back sheet with its CHARGE, USB and Ethernet ports."
+                  alt="A render from the CAD of every part of the Flux case pulled apart and named, front to back: the cream sensor pill, with the thermal camera and the status light behind it, and the Flux wordmark; the table camera in its clamp and the lens cover's servo, set out below the front; the printed navy body with the door counter in its chin; the sound meter and 4G antenna to one side; the 7 inch touchscreen; the battery; the 4G board, Active Cooler, Raspberry Pi 5 and power board; and the navy acrylic back sheet with its CHARGE, USB and Ethernet ports."
                 />
               </a>
-              <figcaption className="lp-fig-cap">
-                Rendered from the CAD. <a href={`/sensor/flux-exploded@2x.webp${RENDER_QUERY}`}>Open it full size</a> to
-                read every name.
-              </figcaption>
             </figure>
           </div>
         </section>
@@ -379,9 +360,6 @@ export default function FluxPage() {
                     alt="A mockup of the planned Flux build with its back sheet off: the back of the 7 inch screen, the battery standing on its end, the Raspberry Pi 5 with its cooler fan, the ports along the top and orange power cables between them."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">
-                  The planned build with its back off, made from the CAD.
-                </figcaption>
               </figure>
               <figure className="fx-figure">
                 <div className="fx-plate">
@@ -391,7 +369,6 @@ export default function FluxPage() {
                     alt="The same view in the CAD: the Flux body from behind with the back sheet off, with the screen, battery, Raspberry Pi and cables in view."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">The same view in the CAD.</figcaption>
               </figure>
             </div>
           </div>
@@ -434,20 +411,18 @@ export default function FluxPage() {
                   <Pic
                     img={IMAGES.arm}
                     sizes="(min-width: 1160px) 516px, (min-width: 760px) calc(48vw - 40px), calc(100vw - 40px)"
-                    alt="Flux on a black camera arm, tilted down from a wall."
+                    alt="A render of Flux on a black camera arm, tilted down from a wall over a door."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">On the arm, over a door.</figcaption>
               </figure>
               <figure className="fx-figure">
                 <div className="fx-plate">
                   <Pic
                     img={IMAGES.back}
                     sizes="(min-width: 1160px) 516px, (min-width: 760px) calc(48vw - 40px), calc(100vw - 40px)"
-                    alt="The back of Flux: a navy sheet with the Ethernet, USB and CHARGE ports along the top, two vent grilles and the Flux wordmark."
+                    alt="A render of the back of Flux: a navy sheet with the Ethernet, USB and CHARGE ports along the top, two vent grilles and the Flux wordmark."
                   />
                 </div>
-                <figcaption className="lp-fig-cap">The back, with its three ports.</figcaption>
               </figure>
             </div>
           </div>
