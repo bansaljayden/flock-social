@@ -72,7 +72,7 @@ export const PAPER_CITATION = {
 // November's score belongs to 2.8.0-starling, not the current model.
 // It measures within-10-point agreement with the provider's stored labels.
 // Section 7.2 reports their weekly repetition and separate real-reading results.
-const DESCRIPTION = 'Two papers from Flock: forecasting how busy a place will be, and counting the people in a room with a thermal camera. What we found and how we tested it.';
+const DESCRIPTION = 'Two papers from Flock: forecasting how busy a place will be, and counting the people in a room with a thermal camera, with every test behind them.';
 
 // Share of readings or frames, in percent. `us` is Flock's number, `them` the
 // thing it is measured against on the same data.
