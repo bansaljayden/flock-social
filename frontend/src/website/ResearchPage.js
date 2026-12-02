@@ -26,7 +26,7 @@ const SUMMARY_PAGES = 3;
 const PAPER_URL = '/papers/flock-research-paper.pdf';
 const PAPER_PAGES = 24;
 const OWL_URL = '/papers/flock-owl-paper.pdf';
-const OWL_PAGES = 16;
+const OWL_PAGES = 15;
 export const FORECAST_TITLE = 'Starling: Real-Time Venue Crowd Forecasting from Weekly Patterns and Live Readings';
 export const OWL_TITLE = 'Owl: Counting People on a 160 × 120 Thermal Camera, on the Device';
 
