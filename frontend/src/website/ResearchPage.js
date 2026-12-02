@@ -28,7 +28,7 @@ const PAPER_PAGES = 24;
 const OWL_URL = '/papers/flock-owl-paper.pdf';
 const OWL_PAGES = 15;
 export const FORECAST_TITLE = 'Starling: Real-Time Venue Crowd Forecasting from Weekly Patterns and Live Readings';
-export const OWL_TITLE = 'Owl: Counting People on a 160 × 120 Thermal Camera, on the Device';
+export const OWL_TITLE = 'Owl: A Real-Time Thermal Vision Model for Counting People in Restaurants and Other Venues';
 
 // The forecast paper as Google Scholar indexes it (scholarCitation.js), in the
 // words of its first page (one citation per page, so the main study's): the title, the one author, the affiliation and
