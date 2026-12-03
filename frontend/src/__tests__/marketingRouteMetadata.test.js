@@ -485,7 +485,7 @@ describe('/research names its paper for Google Scholar', () => {
     const { container, unmount } = mount('ResearchPage.js');
     const forecast = [...container.querySelectorAll('a')].find((a) => /^Forecast paper/.test(collapse(a.textContent)));
     expect(forecast.getAttribute('title')).toBe(PAPER_CITATION.title);
-    expect(PAPER_CITATION.title).toBe('Starling: Real-Time Venue Crowd Forecasting from Weekly Patterns and Live Readings');
+    expect(PAPER_CITATION.title).toBe('Starling: Real-Time Venue Crowd Forecasting with Gradient-Boosted Trees and Live Readings');
     const byline = container.querySelector('.rs-paper-by').textContent;
     for (const author of PAPER_CITATION.authors) expect(byline).toContain(author);
     expect(byline).toContain(PAPER_CITATION.institution);
