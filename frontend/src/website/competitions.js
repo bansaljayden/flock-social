@@ -195,7 +195,11 @@ export const COMPETITIONS = [
 // api/marketing-page.js), which uses these words. The event is in the
 // company's competition records. Its month is left out until the results page
 // or the certificate confirms it.
+// Jacobson: the Jacobson Institute's email of 2026-12-04 ("Top 11 Announced!", from
+// jacobson-institute@uiowa.edu) lists Flock Social LLC among the 11 teams going on to
+// pitch in its Fall 2026 Innovator Competition.
 export const HONORS = [
+  { when: 'December 4, 2026', date: '2026-12-04', what: 'One of 11 finalists in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.' },
   { when: 'November 25, 2026', date: '2026-11-25', what: 'One of 10 finalists in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.' },
   { when: 'November 6, 2026', date: '2026-11-06', what: '2nd place in the Technology category and the Rising Entrepreneur Award at the LionCage Pitch Competition, Penn State Great Valley.' },
   { when: '2026', what: '1st place in Innovation Plan at Pennsylvania DECA States.' },
