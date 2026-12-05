@@ -86,7 +86,7 @@ test('no competition entry or pitch; the three results carry their competition\'
   const text = list.map((li) => flat(li.textContent)).join(' | ');
   expect(text).not.toMatch(/pitch|submitted|entered|applied/i);
   const withLogo = list.filter((li) => li.querySelector('.ab-tl-logo img'));
-  expect(withLogo.map((li) => li.querySelector('.ab-tl-stage').textContent)).toEqual(['First win', 'Recognized', 'Named a finalist']);
+  expect(withLogo.map((li) => li.querySelector('.ab-tl-stage').textContent)).toEqual(['First win', 'Recognized', 'Named a finalist', 'Finalist again']);
   for (const li of withLogo) {
     for (const img of li.querySelectorAll('.ab-tl-logo img')) {
       expect(img.getAttribute('src')).toMatch(/^\/logos\/competitions\/[a-z0-9-]+\.png$/);
