@@ -105,7 +105,7 @@ async function searchPeople(page, name) {
   // reported "Test timeout of 150000ms exceeded" with a correct Nest on screen
   // and nothing naming the locator that was starving.
   await page.getByRole('button', { name: /^add friends/i }).click();
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await page.getByRole('tab', { name: 'Search', exact: true }).click();
   const box = page.getByRole('textbox', { name: 'Search by name' });
   await expect(box).toBeVisible({ timeout: 15_000 });
   // Cleared first: the screen remembers the last query, and re-typing the same
