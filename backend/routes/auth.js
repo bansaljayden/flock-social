@@ -4085,14 +4085,26 @@ router.post('/google', [
         // The avatar is not touched. It used to take Google's photo when the row
         // had none (see NOT THE PICTURE where the token is read); whatever the
         // row holds came in through the upload screen or the drawn-avatar save.
+        //
+        // THE WRITE NAMES WHAT THE DECISION READ. It was keyed on the row id
+        // alone and stamps `verified_email = email`, so a profile edit that
+        // changed the address between the lookup above and this statement got
+        // the NEW address recorded as confirmed, on Google's word about a
+        // different one. The row must still hold the address it was found by
+        // and still be a confirmed one. If it moved, nothing is written and the
+        // person signs in again, which reads the row as it now is.
         const claimed = await pool.query(
           `UPDATE users SET oauth_provider = 'google', oauth_id = $1, password = NULL,
              email_verified = TRUE, verified_email = email,
              venmo_username = NULL, cashapp_cashtag = NULL, zelle_identifier = NULL,
              token_version = token_version + 1, updated_at = NOW()
-           WHERE id = $2 RETURNING *`,
-          [googleId, claimTarget.id]
+           WHERE id = $2 AND email = $3 AND email_verified = TRUE RETURNING *`,
+          [googleId, claimTarget.id, claimTarget.email]
         );
+        if (claimed.rows.length === 0) {
+          console.warn(`[auth] Google claim of account ${claimTarget.id} not written: the account changed while the sign-in was in flight`);
+          return res.status(503).json({ error: "Google sign-in didn't complete. Try again in a moment." });
+        }
         user = claimed.rows[0];
         // Round 15: the bump kills REST sessions on the next request, but a
         // Socket.io connection authenticates ONCE at the handshake. Without
@@ -4586,14 +4598,20 @@ router.post('/apple', [
           // verification link the victim clicks arrives here loaded with the
           // attacker's payout handles, and clearing the password does not
           // remove them.
+          // The write names what the decision read, as at the Google claim
+          // above: the row must still hold the address it was found by.
           const claimed = await pool.query(
             `UPDATE users SET oauth_provider = 'apple', oauth_id = $1, password = NULL,
                email_verified = TRUE, verified_email = email,
                venmo_username = NULL, cashapp_cashtag = NULL, zelle_identifier = NULL,
                token_version = token_version + 1, updated_at = NOW()
-             WHERE id = $2 RETURNING *`,
-            [appleId, existingByEmail.id]
+             WHERE id = $2 AND email = $3 AND email_verified = TRUE RETURNING *`,
+            [appleId, existingByEmail.id, existingByEmail.email]
           );
+          if (claimed.rows.length === 0) {
+            console.warn(`[auth] Apple claim of account ${existingByEmail.id} not written: the account changed while the sign-in was in flight`);
+            return res.status(503).json({ error: "Apple sign-in didn't complete. Try again in a moment." });
+          }
           user = claimed.rows[0];
           // Round 15: kill the squatter's live Socket.io connection too — the
           // token_version bump alone never reaches an already-open socket.

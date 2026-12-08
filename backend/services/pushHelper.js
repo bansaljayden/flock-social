@@ -2148,7 +2148,11 @@ async function afterSend(userId, title, body, data, type, opts, tally) {
     sent,
     failed,
   });
-  if (outcome === OUTCOME.NO_DEVICE) emailInstead(userId, data);
+  // Not for a retry aimed at named devices. That retry exists because an
+  // earlier attempt found devices, and another of them may have taken the
+  // notification; if the named ones have gone since, "no device" here says
+  // nothing about whether the person was told.
+  if (outcome === OUTCOME.NO_DEVICE && !Array.isArray(opts.onlyIds)) emailInstead(userId, data);
 }
 
 // NO DEVICE AT ALL is the one outcome where nothing can ever ring, however

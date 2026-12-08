@@ -755,3 +755,93 @@ test('F: Apple reconfirm on an address a confirmed password account holds is noA
   await assertUntouched(zRow);
   assert.equal(apple.exchanges.length, before, 'no code exchanged');
 });
+
+// G. A claim writes only onto the row it decided on
+
+// Runs `change` once, just before the first statement whose text matches, the
+// way another request's write lands between this one's read and its write.
+function justBefore(pattern, change) {
+  const real = pool.query;
+  let done = false;
+  pool.query = function patched(text, ...rest) {
+    if (!done && typeof text === 'string' && pattern.test(text)) {
+      done = true;
+      return change().then(() => real.call(pool, text, ...rest));
+    }
+    return real.call(pool, text, ...rest);
+  };
+  return () => { pool.query = real; };
+}
+
+test('G: Google claims a confirmed password account whose address it vouches for', async () => {
+  const who = person();
+  const old = await passwordAccount(who.email, { confirmed: true });
+  const r = await call('/api/auth/google', { body: { credential: googleToken(who) } });
+  assert.equal(r.status, 200, r.text);
+  const row = await rowById(old.id);
+  assert.equal(row.oauth_provider, 'google');
+  assert.equal(row.oauth_id, who.sub);
+  assert.equal(row.password, null);
+  assert.equal(row.email, who.email);
+  assert.equal(row.verified_email, who.email);
+});
+
+test('G: a Google claim does not confirm an address the account moved to while the sign-in was in flight', async () => {
+  const who = person();
+  const old = await passwordAccount(who.email, { confirmed: true });
+  const moved = `moved${old.id}.${Date.now()}@example.com`;
+  // A profile edit commits between the lookup and the claim.
+  const restore = justBefore(/UPDATE users SET oauth_provider = 'google'/, () => pool.query(
+    'UPDATE users SET email = $1, email_verified = FALSE WHERE id = $2', [moved, old.id]
+  ));
+  let r;
+  try {
+    r = await call('/api/auth/google', { body: { credential: googleToken(who) } });
+  } finally {
+    restore();
+  }
+  assert.equal(r.status, 503, r.text);
+  assert.deepEqual(r.body, { error: "Google sign-in didn't complete. Try again in a moment." });
+  const row = await rowById(old.id);
+  assert.equal(row.email, moved);
+  assert.equal(row.email_verified, false, 'the new address was not stamped as confirmed');
+  assert.equal(row.verified_email, who.email, 'what it proved is still what it proved');
+  assert.equal(row.oauth_provider, null);
+  assert.equal(row.password, 'not-a-real-hash', 'and nothing else of the claim was written');
+  assert.equal((await rowsFor(who.sub)).length, 0);
+});
+
+test('G: an Apple claim does not confirm an address the account moved to while the sign-in was in flight', async () => {
+  const who = person();
+  const old = await passwordAccount(who.email, { confirmed: true });
+  const moved = `moved${old.id}.${Date.now()}@example.com`;
+  const restore = justBefore(/UPDATE users SET oauth_provider = 'apple'/, () => pool.query(
+    'UPDATE users SET email = $1, email_verified = FALSE WHERE id = $2', [moved, old.id]
+  ));
+  let r;
+  try {
+    r = await call('/api/auth/apple', { body: { identityToken: appleToken(who), authorizationCode: appleCode() } });
+  } finally {
+    restore();
+  }
+  assert.equal(r.status, 503, r.text);
+  assert.deepEqual(r.body, { error: "Apple sign-in didn't complete. Try again in a moment." });
+  const row = await rowById(old.id);
+  assert.equal(row.email, moved);
+  assert.equal(row.email_verified, false);
+  assert.equal(row.verified_email, who.email);
+  assert.equal(row.oauth_provider, null);
+  assert.equal(row.password, 'not-a-real-hash');
+  assert.equal((await rowsFor(who.sub)).length, 0);
+});
+
+test('G: Apple claims a confirmed password account whose address it vouches for', async () => {
+  const who = person();
+  const old = await passwordAccount(who.email, { confirmed: true });
+  const r = await call('/api/auth/apple', { body: { identityToken: appleToken(who), authorizationCode: appleCode() } });
+  assert.equal(r.status, 200, r.text);
+  const row = await rowById(old.id);
+  assert.equal(row.oauth_provider, 'apple');
+  assert.equal(row.oauth_id, who.sub);
+  assert.equal(row.verified_email, who.email);
+});
