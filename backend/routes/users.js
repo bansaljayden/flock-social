@@ -44,6 +44,7 @@ const {
   authenticateAllowBanned,
   revokeUserSessions,
   signedInAt,
+  currentTokenVersion,
   TOKEN_ALGORITHMS,
   UNVERIFIED_MESSAGE,
 } = require('../middleware/auth');
@@ -1340,6 +1341,18 @@ router.put('/profile',
       }
 
       const user = userResult.rows[0];
+
+      // THE SESSION IS THE ONE THE REQUEST CAME IN UNDER. The sign-in check
+      // (middleware/auth.js) read the account a moment ago and this is a
+      // second read. If every session was ended between the two (an under-13
+      // date given at another sign-in, an eviction, sign out everywhere), this
+      // request's session is over, and a password change below must not
+      // answer it with a new one. The write further down names this same
+      // version, so the two together cover the request from its sign-in check
+      // to its write.
+      if (currentTokenVersion(user) !== currentTokenVersion(req.user)) {
+        return res.status(401).json({ error: 'Session expired, please sign in again' });
+      }
 
       // Verify current password. OAuth accounts have no password (round 3:
       // bcrypt.compare against null threw and locked Google/Apple users out
