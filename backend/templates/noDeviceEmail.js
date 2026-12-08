@@ -33,7 +33,9 @@ const MAX_PLAN = 60;
 // the full-width forms are folded to these by the NFKC step in shown().
 // Marks count as letters on both sides: a label can end in a combining mark,
 // and an ending in Devanagari or Thai has vowel marks inside it.
-const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|:\/\//u;
+// Four numbers with dots between them are an address too ("10.0.0.1"), and
+// some mail apps make a link of one. "Room 2.5" and "v1.2.3" pass.
+const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|\p{Nd}{1,3}(?:[.\u3002]\p{Nd}{1,3}){3}|:\/\//u;
 
 function shown(value, max) {
   if (typeof value !== 'string') return '';

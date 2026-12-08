@@ -110,6 +110,27 @@ test('a web address in another script, or written with look-alike dots, is not p
   }
 });
 
+test('an address written as four numbers is not printed, and ordinary numbers are', () => {
+  const c = (...points) => String.fromCodePoint(...points);
+  const addresses = [
+    '10.0.0.1',
+    'meet at 192.168.1.20:8080/join',
+    'x 203.0.113.7',
+    `203${c(0x3002)}0${c(0x3002)}113${c(0x3002)}7`,                       // ideographic full stops
+    c(0xff11, 0xff10, 0xff0e, 0xff10, 0xff0e, 0xff10, 0xff0e, 0xff11),    // full-width digits and dots
+  ];
+  for (const bad of addresses) {
+    assert.strictEqual(shown(bad, 60), '', JSON.stringify(bad));
+    assert.strictEqual(t.noDeviceEmailSubject({ ...request, fromName: bad }), 'Someone wants to be friends on Flock');
+    assert.strictEqual(t.noDeviceEmailSubject({ ...invite, planName: bad }), 'Maya Patel invited you to a plan on Flock');
+    const text = t.renderNoDeviceEmailText({ ...invite, planName: bad });
+    assert.ok(!text.includes(bad.split(' ').pop()), JSON.stringify(bad));
+  }
+  for (const fine of ['Room 2.5', 'v1.2.3 launch party', '5.30 at the park', 'Pi day 3.14', '12.25 dinner', '1.5 mile walk 2.0']) {
+    assert.strictEqual(shown(fine, 60), fine, fine);
+  }
+});
+
 test('line breaks, control characters and invisible characters cannot shape a subject line', () => {
   const nasty = 'Maya' + String.fromCharCode(13, 10) + 'Bcc: x' + String.fromCharCode(0x200b, 0x202e, 0x2028, 9, 0) + '  Patel';
   const subject = t.noDeviceEmailSubject({ ...request, fromName: nasty });
