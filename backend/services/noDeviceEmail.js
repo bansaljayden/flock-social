@@ -14,8 +14,15 @@
 // at all". By then the push pipeline has already refused a blocked pair, a
 // banned sender and a finished plan, and has not rung anybody who has the app
 // open. Nothing here leans on that: every rule below is read again from the
-// database, so the catch-up script and a push released hours after it was
-// written get the same answer.
+// database, so a push released hours after it was written gets the answer
+// that is true when it is released.
+//
+// ONLY FROM HERE ON. Nothing goes back over requests and invites that were
+// already waiting when this was added. An old row does not say whether it was
+// ever announced, who invited, or whether it is a request put back to pending
+// after a decline (which is not announced on purpose), and the push ledger
+// names the person rung and not who asked. An email that cannot be shown to
+// be owed is not sent.
 //
 // THE RULES, each one a refusal:
 //   * OFF unless NO_DEVICE_EMAIL_ENABLED=true. Nothing is read or written
@@ -34,14 +41,23 @@
 //   * AN ADDRESS ITS OWNER PROVED. email_verified alone is not that: a profile
 //     edit before round 18 left the flag on for an address nobody confirmed,
 //     and accounts older than migration 011 were waved through without a
-//     link. So the address the row holds must be the address it proved
-//     (verified_email), and the account must have been made after address
-//     confirmation existed. From then on the flag is written in three places
-//     only: a clicked link, a provider that vouched for the address, and the
-//     script that seeds Flock's own review account. An older account is left
-//     out even if it has confirmed an address since, because the links table
-//     cannot show that: a link's used_at is also stamped when a newer link
-//     replaces it. An address that fails this may be a stranger's, and this
+//     link. Three things must all hold.
+//       1. The address the row holds is the address it proved
+//          (verified_email). That column is written only when a confirmation
+//          succeeds, and it records which address.
+//       2. The account was made after address confirmation existed, so that
+//          column was never filled in by the migration that waved older
+//          accounts through.
+//       3. There is a trace of HOW it was proved: a confirmation link issued
+//          for this address and since used up, or a sign-up through a
+//          provider that vouched for it. The seed scripts write the first two
+//          for demo and review accounts with neither trace, and those
+//          addresses were never confirmed by anybody.
+//     A used-up link is not proof on its own (a link is also used up when a
+//     newer one replaces it), and neither is any one of the three. Links are
+//     issued only to an account that is not yet confirmed, so on an account
+//     that holds all three the address was confirmed by the click or by the
+//     provider. An address that fails this may be a stranger's, and this
 //     would be mail about somebody's social life.
 //   * NOT ON THE DO-NOT-MAIL LIST, read fresh from the table in the same
 //     statement. The shared lookup (services/emailSuppression.js) caches for
@@ -99,13 +115,19 @@ function enabled() {
 // an address it proved. The date is the day after address confirmation went
 // live (migration 011, 2026-08-14): an account made from then on starts
 // unconfirmed, and one made before it was waved through with whatever address
-// the row held.
+// the row held. The last clause before the device check is the trace of how
+// the address was proved, which a seeded account does not have.
 const RECIPIENT_SQL = `r.is_banned IS NOT TRUE
      AND r.email IS NOT NULL
      AND r.email_verified = true
      AND r.verified_email IS NOT NULL
      AND lower(btrim(r.verified_email)) = lower(btrim(r.email))
      AND r.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'
+     AND (r.oauth_provider IS NOT NULL
+          OR EXISTS (SELECT 1 FROM email_verifications ev
+                      WHERE ev.user_id = r.id
+                        AND ev.used_at IS NOT NULL
+                        AND lower(btrim(ev.email)) = lower(btrim(r.email))))
      AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = r.id)`;
 
 // The sender (alias s) is in good standing, and neither has blocked the other.
@@ -115,7 +137,7 @@ const PAIR_SQL = `s.is_banned IS NOT TRUE
                          OR (b.blocker_id = s.id AND b.blocked_id = r.id))`;
 
 // Returned, not filtered on, so "this address asked us to stop" is told apart
-// from "nothing is waiting" in the log and in the catch-up's counts.
+// from "nothing is waiting" in the log.
 const SUPPRESSED_SQL = `EXISTS (SELECT 1 FROM email_suppressions es
                   WHERE es.email = lower(btrim(r.email))) AS suppressed`;
 
@@ -161,12 +183,6 @@ const FLOCK_INVITE_SQL = `SELECT r.name AS to_name, r.email AS to_email,
    LIMIT 1`;
 
 const LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('no-device-email:' || $1::text))";
-
-const SEEN_SQL = `SELECT 1 FROM push_sends
-   WHERE user_id = $1::int
-     AND outcome = 'emailed'
-     AND created_at > NOW() - make_interval(hours => $2::int)
-   LIMIT 1`;
 
 // The read and the claim in one statement, so both come from one snapshot:
 // the row that says "mail this person" (w), whether they were mailed in the
@@ -348,26 +364,13 @@ async function emailInsteadOfPush(userId, data = {}) {
   }
 }
 
-// What emailInsteadOfPush would decide for this person right now, without a
-// lock, a claim or a send (scripts/announceWaiting.js counts with it). Throws
-// when the database cannot answer, so a count is never a guess.
-async function wouldEmail(userId, data = {}) {
-  const want = wanted(userId, data);
-  if (want.skipped) return want.skipped;
-  const why = refusal(await readWaiting(pool, want));
-  if (why) return why;
-  const seen = await pool.query(SEEN_SQL, [want.to, RECIPIENT_WINDOW_HOURS]);
-  return seen.rows.length > 0 ? 'already_today' : 'would_mail';
-}
-
 module.exports = {
   emailInsteadOfPush,
-  wouldEmail,
   enabled,
   KINDS,
   EMAILED,
   RECIPIENT_WINDOW_HOURS,
   SENDER_HOURLY,
   SENDER_DAILY,
-  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, FRIEND_REQUEST_CLAIM_SQL, FLOCK_INVITE_CLAIM_SQL, LOCK_SQL, SEEN_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
+  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, FRIEND_REQUEST_CLAIM_SQL, FLOCK_INVITE_CLAIM_SQL, LOCK_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
 };
