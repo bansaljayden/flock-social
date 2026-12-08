@@ -1001,6 +1001,29 @@ test('H: a password change in flight when the account is frozen as under 13 writ
   assert.equal(me.status, 401, 'and the session the save was sent under stays ended');
 });
 
+test('H: a save that arrives just after the sessions were ended is answered as an ended session', async () => {
+  const who = person();
+  const { row, session } = await typedPasswordAccount(who.email);
+  // The request has passed its sign-in check and is about to read the account
+  // when the freeze lands. The read then sees the new version, the password
+  // still matches, and nothing has moved since that read.
+  const restore = justBefore(/^SELECT \* FROM users WHERE id = \$1$/, () => pool.query(
+    "UPDATE users SET date_of_birth = (NOW() - INTERVAL '10 years')::date, token_version = token_version + 1 WHERE id = $1",
+    [row.id]
+  ));
+  let r;
+  try {
+    r = await saveProfile(session, { current_password: OLD_PASSWORD, new_password: NEW_PASSWORD });
+  } finally {
+    restore();
+  }
+  assert.equal(r.status, 401, r.text);
+  assert.deepEqual(r.body, { error: 'Session expired, please sign in again' });
+  const after = await rowById(row.id);
+  assert.ok(await bcrypt.compare(OLD_PASSWORD, after.password), 'the password is the one it had');
+  assert.equal(after.token_version, row.token_version + 1, 'only the freeze ended the sessions');
+});
+
 test('H: an address change on an account nobody else touched is written, and unconfirmed', async () => {
   const who = person();
   const { row, session } = await typedPasswordAccount(who.email);
