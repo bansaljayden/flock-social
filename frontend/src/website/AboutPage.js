@@ -61,6 +61,7 @@ const PEOPLE = [
   {
     name: 'Jayden Bansal',
     initials: 'JB',
+    linkedin: 'https://www.linkedin.com/in/jayden-bansal-9b968a3bb',
     role: 'Solo Technical Founder & CEO',
     line: 'An 11th grader in Pennsylvania who started Flock and builds all of it, from the app to the Flux sensor.',
     more: 'That covers the iPhone app and the website, Birdie, Starling, and Owl, the model inside Flux that counts people from heat. He also published Flock’s research on forecasting crowds and counting people, in two papers.',
@@ -230,6 +231,11 @@ export default function AboutPage() {
                     <span className="ab-portrait ab-portrait-initials" aria-hidden="true">{p.initials}</span>
                   )}
                   <h3>{p.name}</h3>
+                  {p.linkedin && (
+                    <p className="ab-link">
+                      <a href={p.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                    </p>
+                  )}
                   <p className="ab-role">{p.role}</p>
                   {p.line && <p>{p.line}</p>}
                   {p.more && <p>{p.more}</p>}
