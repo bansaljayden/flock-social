@@ -1042,9 +1042,9 @@ test('the un-verify assertion is load-bearing on the CASE clause', async () => {
     id: 12, email: 'attacker@example.com', password: PASSWORD_HASH,
     email_verified: true, verified_email: 'attacker@example.com',
   });
-  // $7 to $10 are untouched fields; $11 and $12 are the provider and the
-  // password hash the row was read with, which the write names.
-  await pool.query(mutated, [null, 'victim2@gmail.com', null, null, null, 12, null, null, null, null, null, PASSWORD_HASH]);
+  // $7 to $10 are untouched fields; $11 to $13 are the provider, the password
+  // hash and the session version the row was read with, which the write names.
+  await pool.query(mutated, [null, 'victim2@gmail.com', null, null, null, 12, null, null, null, null, null, PASSWORD_HASH, userById(12).token_version]);
   assert.strictEqual(userById(12).email, 'victim2@gmail.com');
   assert.strictEqual(userById(12).email_verified, true,
     'without the clause the badge survives the move — the bug this pins');
