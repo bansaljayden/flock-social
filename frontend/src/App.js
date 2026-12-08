@@ -24300,7 +24300,7 @@ const FlockApp = () => {
       .then((data) => {
         if (data?.mailRefused || data?.verificationSent === false) return;
         const where = authUser.email ? ` to ${authUser.email}` : '';
-        setLinkNote(`That link had ${EMAIL_VERIFIED_OUTCOME === 'expired' ? 'expired' : 'stopped working'}, so a new one is on its way${where}. Open it within 24 hours.`);
+        setLinkNote(`That link had ${EMAIL_VERIFIED_OUTCOME === 'expired' ? 'expired' : 'stopped working'}, so a new one is on its way${where}. It lasts 24 hours.`);
       })
       .catch(() => { /* the original note stays, and the banner's Send the link still works */ });
   }, [authUser]);
