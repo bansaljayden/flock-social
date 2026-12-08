@@ -46,7 +46,10 @@
 //     A plan invite is mailed on the same terms, with "the two are friends"
 //     in the place of the code. Everything else about a stranger's request
 //     is unchanged: it waits in the app, and the push path treats it as it
-//     always did.
+//     always did. One case is left as it was on purpose: somebody whose
+//     request is already waiting through the id door, and who then uses the
+//     recipient's code, is answered "already sent". Nothing is written and
+//     nobody is rung a second time, so nothing is mailed for it either.
 //   * NO DEVICE, READ HERE. The push path can also report "nothing sent,
 //     nothing failed" for a retry aimed at one device that has since gone, or
 //     when the push provider is not running. The email says the account has no
