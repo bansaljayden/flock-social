@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 // ---------------------------------------------------------------------------
-// THE REQUESTS AND INVITES THAT WERE ALREADY WAITING.
+// THE FRIEND REQUESTS THAT WERE ALREADY WAITING.
 //
 // services/noDeviceEmail.js mails a friend request or a plan invite at the
 // moment its push finds no device. That does nothing for the ones sent before
 // it existed, which reached nobody and are still sitting unanswered. This
-// walks those once and hands each to the same function, so every rule there
-// (confirmed address, still waiting, one a day per person, the do-not-mail
-// list, the sender's allowance) decides here too, and so does the push
-// path's own visibility gate (a block, a ban, a plan that is over).
+// walks the waiting friend requests once and hands each to the same function,
+// so every rule there (an address its owner proved, still waiting, no device,
+// no block, the do-not-mail list, one a day per person) decides here too, and
+// so does the push path's own visibility gate.
 //
 //   node scripts/announceWaiting.js           counts only. Reads; writes and
 //                                             sends nothing.
@@ -20,19 +20,26 @@
 //
 // It prints counts and reasons, never a name or an address.
 //
-// WHO "INVITED" SOMEBODY is not stored, only that they were invited. So an
-// old invite is announced only when the plan's host is the one person in it,
-// which makes the host the only person who could have sent it. The rest are
-// counted and left alone: an email naming the wrong person is worse than none.
+// PLAN INVITES ARE COUNTED AND LEFT ALONE. Who invited somebody is not stored,
+// only that they were invited. The live path knows, because the push names its
+// sender; an old row does not, and guessing the host is wrong whenever a
+// member invited somebody and then left the plan: the email would name the
+// wrong person, and a block against the real inviter would not be seen. An
+// email naming the wrong person is worse than none.
+//
+// SAFE TO RUN AGAIN. Anybody with an email in the ledger (thirty days of it)
+// is skipped, so a run that was interrupted, or run a second time next week,
+// does not mail the same person about the same request. A person gets at most
+// one email from a run, and one sender causes at most three: this process has
+// its own copy of the sender allowance, so it keeps its share small.
 // ---------------------------------------------------------------------------
 const pool = require('../config/database');
-const emailService = require('../services/emailService');
-const suppression = require('../services/emailSuppression');
 const pushHelper = require('../services/pushHelper');
 const noDeviceEmail = require('../services/noDeviceEmail');
 
 const SEND = process.argv.includes('--send');
 const PAUSE_MS = 700;
+const PER_SENDER = 3;
 
 const REQUESTS_SQL = `SELECT f.addressee_id AS user_id, f.requester_id AS from_id
     FROM friendships f
@@ -40,71 +47,62 @@ const REQUESTS_SQL = `SELECT f.addressee_id AS user_id, f.requester_id AS from_i
      AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = f.addressee_id)
    ORDER BY f.created_at DESC, f.id DESC`;
 
-const INVITES_SQL = `SELECT m.user_id, m.flock_id, fl.creator_id AS from_id,
-         (SELECT COUNT(*)::int FROM flock_members a
-           WHERE a.flock_id = fl.id AND a.status = 'accepted' AND a.user_id <> fl.creator_id) AS others_in
+const INVITES_SQL = `SELECT COUNT(*)::int AS n
     FROM flock_members m
-    JOIN flocks fl ON fl.id = m.flock_id
    WHERE m.status = 'invited'
-     AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = m.user_id)
-   ORDER BY m.joined_at DESC, m.id DESC`;
+     AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = m.user_id)`;
+
+const EMAILED_BEFORE_SQL = `SELECT 1 FROM push_sends
+   WHERE user_id = $1::int AND outcome = 'emailed'
+   LIMIT 1`;
 
 function bump(tally, key) {
   tally[key] = (tally[key] || 0) + 1;
 }
 
-// What emailInsteadOfPush would decide, without claiming anything.
-async function wouldMail(item) {
-  const { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL } = noDeviceEmail.__test;
-  const found = item.data.type === 'flock_invite'
-    ? await pool.query(FLOCK_INVITE_SQL, [item.userId, item.data.fromUserId, item.data.flockId])
-    : await pool.query(FRIEND_REQUEST_SQL, [item.userId, item.data.fromUserId]);
-  const row = found.rows[0];
-  if (!row) return 'not_waiting';
-  if (!emailService.isMailableAddress(row.to_email)) return 'unmailable';
-  const allowed = await suppression.checkSendAllowed(row.to_email, suppression.ACTIVITY_CATEGORY);
-  if (allowed.blocked) return 'suppressed';
-  return 'would_mail';
-}
-
 async function main() {
   const requests = (await pool.query(REQUESTS_SQL)).rows;
-  const invites = (await pool.query(INVITES_SQL)).rows;
-  const items = [];
-  for (const r of requests) {
-    items.push({ userId: r.user_id, data: { type: 'friend_request', fromUserId: String(r.from_id) } });
-  }
-  let ambiguous = 0;
-  for (const i of invites) {
-    if (i.others_in > 0) { ambiguous += 1; continue; }
-    items.push({ userId: i.user_id, data: { type: 'flock_invite', flockId: String(i.flock_id), fromUserId: String(i.from_id) } });
-  }
+  const invites = (await pool.query(INVITES_SQL)).rows[0].n;
 
   console.log(`friend requests waiting on an account with no device: ${requests.length}`);
-  console.log(`plan invites waiting on an account with no device: ${invites.length} (${ambiguous} left alone: more than one person could have sent them)`);
-  console.log(`people those belong to: ${new Set([...requests, ...invites].map((x) => x.user_id)).size}`);
+  console.log(`plan invites waiting on an account with no device: ${invites} (left alone: who sent them is not recorded)`);
+
+  if (SEND && !noDeviceEmail.enabled()) {
+    console.log('NO_DEVICE_EMAIL_ENABLED is not true in this environment, so nothing was sent.');
+    return;
+  }
 
   const tally = {};
   const done = new Set();
-  for (const item of items) {
-    const kind = item.data.type;
-    if (done.has(item.userId)) { bump(tally, `${kind}: person already covered`); continue; }
-    if (!(await pushHelper.canNotify(item.userId, item.data))) { bump(tally, `${kind}: refused by the push gate`); continue; }
+  const perSender = new Map();
+  for (const r of requests) {
+    const data = { type: 'friend_request', fromUserId: String(r.from_id) };
+    if (done.has(r.user_id)) { bump(tally, 'person already covered by this run'); continue; }
+    if ((await pool.query(EMAILED_BEFORE_SQL, [r.user_id])).rows.length > 0) { bump(tally, 'emailed in the last thirty days'); continue; }
+    if ((perSender.get(r.from_id) || 0) >= PER_SENDER) { bump(tally, 'sender already caused three'); continue; }
+    if (!(await pushHelper.canNotify(r.user_id, data))) { bump(tally, 'refused by the push gate'); continue; }
+
     if (!SEND) {
-      const verdict = await wouldMail(item);
-      if (verdict === 'would_mail') done.add(item.userId);
-      bump(tally, `${kind}: ${verdict}`);
+      const verdict = await noDeviceEmail.wouldEmail(r.user_id, data);
+      if (verdict === 'would_mail') {
+        done.add(r.user_id);
+        perSender.set(r.from_id, (perSender.get(r.from_id) || 0) + 1);
+      }
+      bump(tally, verdict);
       continue;
     }
-    const out = await noDeviceEmail.emailInsteadOfPush(item.userId, item.data);
-    if (out.sent) done.add(item.userId);
-    bump(tally, `${kind}: ${out.sent ? 'sent' : out.skipped}`);
-    if (out.sent) await new Promise((r) => setTimeout(r, PAUSE_MS));
+
+    const out = await noDeviceEmail.emailInsteadOfPush(r.user_id, data);
+    bump(tally, out.sent ? 'sent' : out.skipped);
+    if (out.sent) {
+      done.add(r.user_id);
+      perSender.set(r.from_id, (perSender.get(r.from_id) || 0) + 1);
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    }
   }
 
-  console.log(SEND ? 'sent:' : 'counts only (nothing written, nothing sent):');
+  console.log(SEND ? 'friend requests, sent:' : 'friend requests, counts only (nothing written, nothing sent):');
   for (const key of Object.keys(tally).sort()) console.log(`  ${key}: ${tally[key]}`);
-  if (SEND && !noDeviceEmail.enabled()) console.log('NO_DEVICE_EMAIL_ENABLED is not true in this environment, so nothing was sent.');
 }
 
 main()

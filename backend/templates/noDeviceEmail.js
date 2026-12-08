@@ -27,12 +27,16 @@ const MAX_PLAN = 60;
 
 // A letter or digit, a dot, then two or more letters with no space between
 // them ("flock.app", "bit.ly/x"), or a scheme. "Dr. Lee" and "J.R. Smith" pass.
-const LOOKS_LIKE_A_LINK = /[a-z0-9]\.[a-z]{2,}|:\/\//i;
+// Letters in any script, because a web address does not have to be ASCII and
+// an inbox turns one with an accent or in Cyrillic into a link just the same.
+// The second dot is the ideographic full stop, which a browser reads as one;
+// the full-width forms are folded to these by the NFKC step in shown().
+const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}][.\u3002]\p{L}{2,}|:\/\//u;
 
 function shown(value, max) {
   if (typeof value !== 'string') return '';
   // eslint-disable-next-line no-control-regex
-  const flat = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ')
+  const flat = value.normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!flat || LOOKS_LIKE_A_LINK.test(flat)) return '';
