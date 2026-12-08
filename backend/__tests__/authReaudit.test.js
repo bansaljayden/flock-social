@@ -184,6 +184,13 @@ function evalCondition(cond, row, params) {
 function evalAtom(atom, row, params) {
   const c = atom.trim().replace(/^\(([\s\S]*)\)$/, '$1').trim();
   let m;
+  // Equality that counts two NULLs as the same: the profile save names the
+  // provider and the password hash it read, either of which may be NULL.
+  if ((m = /^([\s\S]+?)\s+IS\s+NOT\s+DISTINCT\s+FROM\s+([\s\S]+)$/i.exec(c))) {
+    const l = evalExpr(m[1], row, params) ?? null;
+    const r = evalExpr(m[2], row, params) ?? null;
+    return l === r;
+  }
   if ((m = /^([\s\S]+?)\s+IS\s+NOT\s+TRUE$/i.exec(c))) return evalExpr(m[1], row, params) !== true;
   if ((m = /^([\s\S]+?)\s+IS\s+NOT\s+NULL$/i.exec(c))) {
     const v = evalExpr(m[1], row, params);
@@ -1035,7 +1042,9 @@ test('the un-verify assertion is load-bearing on the CASE clause', async () => {
     id: 12, email: 'attacker@example.com', password: PASSWORD_HASH,
     email_verified: true, verified_email: 'attacker@example.com',
   });
-  await pool.query(mutated, [null, 'victim2@gmail.com', null, null, null, 12]);
+  // $7 to $10 are untouched fields; $11 and $12 are the provider and the
+  // password hash the row was read with, which the write names.
+  await pool.query(mutated, [null, 'victim2@gmail.com', null, null, null, 12, null, null, null, null, null, PASSWORD_HASH]);
   assert.strictEqual(userById(12).email, 'victim2@gmail.com');
   assert.strictEqual(userById(12).email_verified, true,
     'without the clause the badge survives the move — the bug this pins');
