@@ -211,6 +211,7 @@ const PAGE_BLOCKS = {
     ["p", "Asad Ali joined in August 2026 to grow it and take it to competitions. The timeline below has the rest, from the first website to the App Store."],
     ["h2", "Who makes it"],
     ["h3", "Jayden Bansal"],
+    ["p", "LinkedIn"],
     ["p", "Solo Technical Founder & CEO"],
     ["p", "An 11th grader in Pennsylvania who started Flock and builds all of it, from the app to the Flux sensor."],
     ["p", "That covers the iPhone app and the website, Birdie, Starling, and Owl, the model inside Flux that counts people from heat. He also published Flock’s research on forecasting crowds and counting people, in two papers."],
