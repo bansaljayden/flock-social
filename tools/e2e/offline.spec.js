@@ -767,7 +767,7 @@ test('a guest RSVP that never reached Flock is not reported back as done', async
   // It must not be printed for a write that never left the phone.
   await expect(stranger.getByText(/did not go through|try again|check your connection/i))
     .toBeVisible({ timeout: 20_000 });
-  await expect(stranger.getByText(/you.re down as coming/i)).toHaveCount(0);
+  await expect(stranger.getByText(/you.re in\./i)).toHaveCount(0);
 
   // And the host's roster does not grow, because nothing happened.
   await host.page.reload();

@@ -912,7 +912,10 @@ test.describe('direct messages, with two people watching them', () => {
     await eli.page.getByRole('button', { name: 'Nest' }).click();
     await eli.page.getByRole('button', { name: /add friends/i }).first().click();
     const accept = eli.page.getByRole('button', { name: 'Accept friend request' }).first();
-    await eli.page.getByRole('textbox', { name: /search by name/i }).waitFor({ timeout: 30_000 });
+    // With a request waiting, the screen opens on its Requests tab (since the
+    // 11-24 rebuild), which has no search box, so the tab strip is the thing
+    // every arrival has.
+    await eli.page.getByRole('tablist', { name: 'Ways to add friends' }).waitFor({ timeout: 30_000 });
     await eli.page.waitForTimeout(2_000); // the pending-request read lands after the screen
     if (await accept.count()) await accept.click();
     await openDmWith(eli.page, dee.name);
