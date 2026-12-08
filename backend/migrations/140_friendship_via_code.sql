@@ -1,0 +1,32 @@
+-- @requires column friendships.via_code
+--
+-- 140: whether a friend request came through the other person's own code.
+--
+-- ASCII only, like 094, 100-102, 136 and 137: the embedded server the
+-- boot-safety suite runs is WIN1252.
+--
+-- WHY. There are two doors to a friend request. One takes an account id, and
+-- the id comes from a name search, a suggestion or a profile: anybody can ask
+-- anybody. The other takes the code or link a person hands out themselves
+-- (POST /api/friends/add-by-code), and a request through it is from somebody
+-- that person, or somebody they gave it to, let in. The row did not say which
+-- door it came through, and the email that stands in for a notification
+-- (services/noDeviceEmail.js) has to know: a request shows in the app either
+-- way, but mail leaves the app for an address the asker was never given, and
+-- it is not sent for a stranger.
+--
+-- WHO WRITES IT. routes/friends.js, in the two places a request becomes
+-- pending: the insert of a new row and reRequestDeclined, which rewrites an
+-- old row in its new asker's direction. The code door writes TRUE, the id
+-- door leaves or writes FALSE, so the value is always about the request the
+-- row holds now and never about an earlier one.
+--
+-- WHO READS IT. services/noDeviceEmail.js, in the statement that decides
+-- whether a waiting request is mailed. Nothing shown to either person depends
+-- on it.
+--
+-- ADDITIVE. A column with a constant default is a catalog change: no rewrite,
+-- no scan, every existing row reads FALSE, which is the answer for a request
+-- whose door nobody recorded. A replay is a no-op.
+
+ALTER TABLE friendships ADD COLUMN IF NOT EXISTS via_code BOOLEAN NOT NULL DEFAULT FALSE;
