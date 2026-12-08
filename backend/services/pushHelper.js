@@ -2143,10 +2143,35 @@ async function afterSend(userId, title, body, data, type, opts, tally) {
     }
   }
 
-  record(userId, data, sent > 0 ? OUTCOME.DELIVERED : failed > 0 ? OUTCOME.FAILED : attendedOnly ? OUTCOME.ONLINE : OUTCOME.NO_DEVICE, {
+  const outcome = sent > 0 ? OUTCOME.DELIVERED : failed > 0 ? OUTCOME.FAILED : attendedOnly ? OUTCOME.ONLINE : OUTCOME.NO_DEVICE;
+  record(userId, data, outcome, {
     sent,
     failed,
   });
+  if (outcome === OUTCOME.NO_DEVICE) emailInstead(userId, data);
+}
+
+// NO DEVICE AT ALL is the one outcome where nothing can ever ring, however
+// many times it is retried. A friend request and a plan invite then go by
+// email (services/noDeviceEmail.js, which holds every rule about when and how
+// often, and does nothing unless its switch is on). Asked here because this is
+// where every delivery path ends, the outbox release included, and after the
+// visibility gate above has already refused a blocked pair, a banned sender
+// and a finished plan. Never awaited: the push's caller has its answer, and an
+// email that cannot be sent is not a failed push.
+function emailInstead(userId, data) {
+  try {
+    // Required here, not at the top. emailService pages its own alarms
+    // through opsAlert, which sends pushes through this file, and it requires
+    // that lazily too: neither file ever needs the other at load time.
+    // eslint-disable-next-line global-require
+    const noDeviceEmail = require('./noDeviceEmail');
+    if (!noDeviceEmail.KINDS.has(typeOf(data))) return;
+    noDeviceEmail.emailInsteadOfPush(userId, data)
+      .catch((err) => console.error('[Push] the email in place of a push failed:', err && err.message));
+  } catch (err) {
+    console.error('[Push] the email in place of a push failed:', err && err.message);
+  }
 }
 
 function forgetOutboxRow(id) {

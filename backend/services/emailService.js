@@ -1194,6 +1194,17 @@ function locationShareStopUrl(address) {
   return `${baseApiUrl()}/api/unsubscribe/location-share?token=${encodeURIComponent(token)}`;
 }
 
+// The stop link in the email that stands in for a notification
+// (services/noDeviceEmail.js). Same signed token, same write, on a page whose
+// words are about friend requests and plan invites. Null without JWT_SECRET,
+// like the two above, so the caller prints the reply-to-stop sentence instead
+// of a dead link.
+function activityStopUrl(address) {
+  const token = mintUnsubscribeToken(address);
+  if (!token) return null;
+  return `${baseApiUrl()}/api/unsubscribe/activity?token=${encodeURIComponent(token)}`;
+}
+
 async function sendWaitlistConfirmation({ to }) {
   // Built from the recipient, which sendEmail is about to re-check; a missing
   // JWT_SECRET yields no link rather than a broken one, and the body then says
@@ -1348,6 +1359,7 @@ module.exports = {
   maskAddress,
   unsubscribeUrl,
   locationShareStopUrl,
+  activityStopUrl,
   PER_RECIPIENT_DAILY_CAP,
   resetRecipientBudget,
   escapeHtml,
