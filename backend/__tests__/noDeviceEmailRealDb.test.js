@@ -13,6 +13,10 @@
 //      still on, mails the recipient's confirmed address once. Anything that
 //      is no longer waiting, an address nobody confirmed and a banned account
 //      on either side mail nobody.
+//   2b. Not from a stranger: a request is mailed only when it came through
+//      the recipient's own code, or the two have a friend in common or a plan
+//      both said yes to; an invite only between friends or on the same terms.
+//      The code door writes that on the row and the id door does not.
 //   3. One email a day per person, whoever asks and whichever kind, including
 //      when several land in the same instant. The claim is a row in the push
 //      ledger and is handed back when nothing left the building.
@@ -60,6 +64,7 @@ let noDeviceEmail;
 let pushHelper;
 let firebaseService;
 let mintUnsubscribeToken;
+let signUserToken;
 
 // ---- the email stand-in ----------------------------------------------------
 const sent = [];
@@ -98,9 +103,14 @@ test.before(async () => {
   noDeviceEmail = require('../services/noDeviceEmail');
   ({ mintUnsubscribeToken } = require('../services/emailUnsubscribe'));
 
+  ({ signUserToken } = require('../middleware/auth'));
+
   const app = express();
   app.use(express.urlencoded({ extended: false }));
+  app.use(express.json());
+  app.set('io', io);
   app.use('/api/unsubscribe', require('../routes/unsubscribe'));
+  app.use('/api/friends', require('../routes/friends'));
   server = await new Promise((resolve) => {
     const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -156,12 +166,33 @@ async function usedLink(userId, email) {
   );
 }
 
-async function request(from, to, status = 'pending') {
+// A friendship row, and the push data its door would send. door 'code' is a
+// request that came through the addressee's own code or link, which is what
+// routes/friends.js add-by-code writes; 'id' is the door that takes an account
+// id, which anybody can reach from a name search.
+async function request(from, to, status = 'pending', { door = 'code' } = {}) {
   await pool.query(
-    'INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, $3)',
-    [from.id, to.id, status]
+    'INSERT INTO friendships (requester_id, addressee_id, status, via_code) VALUES ($1, $2, $3, $4)',
+    [from.id, to.id, status, door === 'code']
   );
   return { type: 'friend_request', fromUserId: String(from.id) };
+}
+
+async function befriend(a, b) {
+  await pool.query(
+    "INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, 'accepted')",
+    [a.id, b.id]
+  );
+}
+
+// Somebody both of them are friends with. One row is written from each end,
+// so the statement is read with the common friend as requester and as
+// addressee.
+async function commonFriend(a, b, opts) {
+  const x = await user('Casey Common', opts);
+  await befriend(x, a);
+  await befriend(b, x);
+  return x;
 }
 
 async function plan(host, { name = 'Friday tacos', status = 'planning', when = null } = {}) {
@@ -177,10 +208,33 @@ async function plan(host, { name = 'Friday tacos', status = 'planning', when = n
   return id;
 }
 
-async function invite(flockId, from, to, status = 'invited') {
+// An invite row, and the push data for it. The two are friends unless told
+// otherwise: link 'common' gives them a friend in common and no friendship of
+// their own, 'none' leaves them strangers.
+async function invite(flockId, from, to, status = 'invited', { link = 'friends' } = {}) {
   await pool.query('INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, $3)', [flockId, to.id, status]);
+  if (link === 'friends') await befriend(from, to);
+  if (link === 'common') await commonFriend(from, to);
   return { type: 'flock_invite', flockId: String(flockId), fromUserId: String(from.id) };
 }
+
+async function signedIn(name, opts) {
+  const u = await user(name, opts);
+  return { ...u, token: signUserToken(u) };
+}
+
+async function post(path, who, body) {
+  const res = await fetch(base + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+const viaCode = async (from, to) => (await pool.query(
+  'SELECT status, via_code FROM friendships WHERE requester_id = $1 AND addressee_id = $2', [from.id, to.id]
+)).rows[0];
 
 async function ledger(userId) {
   const r = await pool.query(
@@ -408,12 +462,16 @@ test('an invite waits for a recipient who has since chosen friends only', async 
   const maya = await user('Maya Patel');
   const sam = await user('Sam Lee');
   const flockId = await plan(maya, { when: '2 days' });
-  const data = await invite(flockId, maya, sam);
+  // Not friends, and not strangers either: they have a friend in common, so
+  // the only thing that refuses below is Sam's own choice.
+  const data = await invite(flockId, maya, sam, 'invited', { link: 'common' });
+  const open = await pool.query(noDeviceEmail.__test.FLOCK_INVITE_SQL, [sam.id, maya.id, flockId]);
+  assert.strictEqual(open.rows[0].to_email, sam.email, 'while invites are open, this one is mailed');
   await pool.query('UPDATE users SET invites_friends_only = true WHERE id = $1', [sam.id]);
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'not_eligible' });
   assert.strictEqual(sent.length, 0);
   // From a friend it still goes.
-  await request(maya, sam, 'accepted');
+  await befriend(maya, sam);
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { sent: true });
 });
 
@@ -569,7 +627,9 @@ test('an account that has a device is not emailed, whatever the push path report
   await pool.query("INSERT INTO device_tokens (user_id, token, device_type) VALUES ($1, $2, 'ios')", [sam.id, `tok-has-device-${sam.id}`]);
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { skipped: 'not_eligible' });
   const flockId = await plan(maya);
-  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await invite(flockId, maya, sam)), { skipped: 'not_eligible' });
+  // Maya's request to Sam is still waiting, so the link for the invite is a
+  // friend in common.
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await invite(flockId, maya, sam, 'invited', { link: 'common' })), { skipped: 'not_eligible' });
   assert.strictEqual(sent.length, 0);
   assert.deepStrictEqual(await ledger(sam.id), []);
 });
@@ -635,6 +695,180 @@ test('ids that are not ids, a request to oneself and other kinds are refused bef
 });
 
 // ---------------------------------------------------------------------------
+// 2b. Not from a stranger
+// ---------------------------------------------------------------------------
+
+test('a request from somebody with no link to the recipient waits in the app and is not mailed', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam, 'pending', { door: 'id' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'not_eligible' });
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+  assert.deepStrictEqual(await viaCode(maya, sam), { status: 'pending', via_code: false }, 'and the request is still there');
+
+  // The same row, had it come through Sam's own code: the door is the only
+  // thing that differs.
+  await pool.query('UPDATE friendships SET via_code = TRUE WHERE requester_id = $1 AND addressee_id = $2', [maya.id, sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { sent: true });
+});
+
+test('a friend in common is a link, whichever of them asked the other', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam, 'pending', { door: 'id' });
+  await commonFriend(maya, sam);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { sent: true });
+
+  // The rows the other way round: the common friend asked Sam, and Maya asked
+  // the common friend.
+  const noor = await user('Noor Khan');
+  const lee = await user('Lee Park');
+  const fromNoor = await request(noor, lee, 'pending', { door: 'id' });
+  await commonFriend(lee, noor);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(lee.id, fromNoor), { sent: true });
+});
+
+test('a friend of only one of them, a request not yet accepted and a banned account are not a link', async () => {
+  const maya = await user('Maya Patel');
+
+  // Somebody Maya is friends with and Sam is not.
+  const sam = await user('Sam Lee');
+  const mayasFriend = await user('Maya Friend');
+  await befriend(maya, mayasFriend);
+  assert.deepStrictEqual(
+    await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam, 'pending', { door: 'id' })),
+    { skipped: 'not_eligible' }, 'a friend of the asker alone'
+  );
+
+  // Somebody who accepted Maya, and whom the recipient has only asked.
+  const noor = await user('Noor Khan');
+  const asked = await user('Asked Only');
+  await befriend(maya, asked);
+  await request(noor, asked, 'pending');
+  assert.deepStrictEqual(
+    await noDeviceEmail.emailInsteadOfPush(noor.id, await request(maya, noor, 'pending', { door: 'id' })),
+    { skipped: 'not_eligible' }, 'a request to the common person that nobody accepted'
+  );
+
+  // A friend in common who has been banned vouches for nobody.
+  const lee = await user('Lee Park');
+  const data = await request(maya, lee, 'pending', { door: 'id' });
+  const common = await commonFriend(maya, lee);
+  await pool.query('UPDATE users SET is_banned = TRUE WHERE id = $1', [common.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(lee.id, data), { skipped: 'not_eligible' }, 'banned common friend');
+  await pool.query('UPDATE users SET is_banned = FALSE WHERE id = $1', [common.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(lee.id, data), { sent: true }, 'and the same friend, not banned, is one');
+  assert.strictEqual(sent.length, 1);
+});
+
+test('a plan both said yes to is a link, and a plan the recipient was only invited to is not', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam, 'pending', { door: 'id' });
+  // Maya makes a plan and invites Sam. Inviting somebody must not be what
+  // makes the inviter known to them.
+  const flockId = await plan(maya, { when: '2 days' });
+  await invite(flockId, maya, sam, 'invited', { link: 'none' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'not_eligible' });
+  // Nor does a plan Sam turned down.
+  await pool.query("UPDATE flock_members SET status = 'declined' WHERE flock_id = $1 AND user_id = $2", [flockId, sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'not_eligible' });
+  // Sam says yes to it.
+  await pool.query("UPDATE flock_members SET status = 'accepted' WHERE flock_id = $1 AND user_id = $2", [flockId, sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { sent: true });
+});
+
+test('a plan invite from a stranger is not mailed, and from a friend, a friend of a friend or a fellow member it is', async () => {
+  const maya = await user('Maya Patel');
+
+  const sam = await user('Sam Lee');
+  const first = await plan(maya, { name: 'Friday tacos', when: '2 days' });
+  const stranger = await invite(first, maya, sam, 'invited', { link: 'none' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, stranger), { skipped: 'not_eligible' }, 'no link');
+  assert.deepStrictEqual(await ledger(sam.id), []);
+  // A request Sam has not answered is not a link either.
+  await request(maya, sam, 'pending');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, stranger), { skipped: 'not_eligible' }, 'a pending request');
+  await pool.query("UPDATE friendships SET status = 'accepted' WHERE requester_id = $1 AND addressee_id = $2", [maya.id, sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, stranger), { sent: true }, 'friends');
+
+  const noor = await user('Noor Khan');
+  const second = await plan(maya, { name: 'Bowling', when: '2 days' });
+  assert.deepStrictEqual(
+    await noDeviceEmail.emailInsteadOfPush(noor.id, await invite(second, maya, noor, 'invited', { link: 'common' })),
+    { sent: true }, 'a friend in common'
+  );
+
+  // Lee and Maya were both in an earlier plan; Maya invites Lee to a new one.
+  const lee = await user('Lee Park');
+  const earlier = await plan(maya, { name: 'Last week', status: 'completed' });
+  await invite(earlier, maya, lee, 'accepted', { link: 'none' });
+  const third = await plan(maya, { name: 'Mini golf', when: '2 days' });
+  assert.deepStrictEqual(
+    await noDeviceEmail.emailInsteadOfPush(lee.id, await invite(third, maya, lee, 'invited', { link: 'none' })),
+    { sent: true }, 'a plan both were in'
+  );
+  assert.strictEqual(sent.length, 3);
+});
+
+test('the code door writes that the request came through the code, and the id door does not', async () => {
+  const maya = await signedIn('Maya Patel');
+  const sam = await signedIn('Sam Lee', { code: 'FLOCK-SAMXX222' });
+  const noor = await signedIn('Noor Khan');
+
+  // Maya has Sam's code. Nothing reaches a phone, so the email follows.
+  const byCode = await post('/api/friends/add-by-code', maya, { code: 'FLOCK-SAMXX222' });
+  assert.strictEqual(byCode.status, 200, JSON.stringify(byCode.body));
+  assert.deepStrictEqual(await viaCode(maya, sam), { status: 'pending', via_code: true });
+  assert.ok(await until(() => sent.length === 1), 'the request through the code is mailed');
+  assert.strictEqual(sent[0].to, sam.email);
+  assert.strictEqual(sent[0].subject, 'Maya Patel wants to be friends on Flock');
+
+  // Noor found Maya's account some other way and asks by id.
+  const byId = await post('/api/friends/request', noor, { user_id: maya.id });
+  assert.strictEqual(byId.status, 200, JSON.stringify(byId.body));
+  assert.deepStrictEqual(await viaCode(noor, maya), { status: 'pending', via_code: false });
+  assert.ok(await until(async () => {
+    const r = await pool.query("SELECT 1 FROM push_sends WHERE user_id = $1 AND outcome = 'no-device'", [maya.id]);
+    return r.rows.length === 1;
+  }), 'the push was tried and found no device');
+  await quiet();
+  assert.strictEqual(sent.length, 1, 'and nothing was mailed for it');
+  assert.deepStrictEqual(await ledger(maya.id), []);
+});
+
+test('a request put back to pending carries the door of the new request, not of the old one', async () => {
+  // Sam once asked Maya through Maya's code, Maya said no, and Sam took the
+  // request back. The row is still there, with the old door on it.
+  const maya = await signedIn('Maya Patel', { code: 'FLOCK-MAYA2222' });
+  const sam = await signedIn('Sam Lee', { code: 'FLOCK-SAM22222' });
+  await request(sam, maya, 'withdrawn', { door: 'code' });
+
+  // Maya now asks Sam by id. The row turns round, and it is a request through
+  // the id door: Sam is not mailed.
+  const byId = await post('/api/friends/request', maya, { user_id: sam.id });
+  assert.strictEqual(byId.status, 200, JSON.stringify(byId.body));
+  assert.deepStrictEqual(await viaCode(maya, sam), { status: 'pending', via_code: false });
+  assert.ok(await until(async () => {
+    const r = await pool.query("SELECT 1 FROM push_sends WHERE user_id = $1 AND outcome = 'no-device'", [sam.id]);
+    return r.rows.length === 1;
+  }), 'the push was tried');
+  await quiet();
+  assert.strictEqual(sent.length, 0);
+
+  // The same history between Noor and Lee, and Noor asks through Lee's code.
+  const noor = await signedIn('Noor Khan');
+  const lee = await signedIn('Lee Park', { code: 'FLOCK-PARK2222' });
+  await request(lee, noor, 'withdrawn', { door: 'id' });
+  const byCode = await post('/api/friends/add-by-code', noor, { code: 'FLOCK-PARK2222' });
+  assert.strictEqual(byCode.status, 200, JSON.stringify(byCode.body));
+  assert.deepStrictEqual(await viaCode(noor, lee), { status: 'pending', via_code: true });
+  assert.ok(await until(() => sent.length === 1), 'through the code it is mailed');
+  assert.strictEqual(sent[0].to, lee.email);
+});
+
+// ---------------------------------------------------------------------------
 // 3. One a day per person
 // ---------------------------------------------------------------------------
 
@@ -645,7 +879,7 @@ test('a second request the same day, from anybody and of either kind, sends noth
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { sent: true });
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(noor, sam)), { skipped: 'already_today' });
   const flockId = await plan(noor);
-  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await invite(flockId, noor, sam)), { skipped: 'already_today' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await invite(flockId, noor, sam, 'invited', { link: 'common' })), { skipped: 'already_today' });
   assert.strictEqual(sent.length, 1);
   assert.strictEqual((await ledger(sam.id)).length, 1);
 
