@@ -68,8 +68,16 @@ const MIN_HEALTHY_HOURS = 12;
 
 function heartbeatEnabled() {
   // Default ON wherever email can actually send; the sweep itself is one
-  // COUNT an hour. HEARTBEAT_DISABLED=true is the kill switch.
-  return String(process.env.HEARTBEAT_DISABLED || '').toLowerCase() !== 'true';
+  // COUNT an hour. HEARTBEAT_DISABLED=true is the kill switch for both ops
+  // heartbeats, this one and services/costHeartbeat.js.
+  //
+  // COLLECTION_HEARTBEAT_DISABLED=true turns off this one alone. A deployment
+  // whose collector is switched off on purpose has nothing to learn from
+  // "collection has stopped" every night, and the shared switch was the only
+  // way to quiet it, which also silenced the stale cost figures and the photo
+  // budget warning. Those are a different question and keep their own voice.
+  if (String(process.env.HEARTBEAT_DISABLED || '').toLowerCase() === 'true') return false;
+  return String(process.env.COLLECTION_HEARTBEAT_DISABLED || '').toLowerCase() !== 'true';
 }
 
 async function runCollectionHeartbeat() {
