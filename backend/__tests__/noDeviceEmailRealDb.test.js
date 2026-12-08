@@ -47,6 +47,9 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.RESEND_API_KEY;
 delete process.env.PUBLIC_WEB_URL;
 delete process.env.PUBLIC_API_URL;
+// No stand-in zone: with none reported by a device, a push is sent at any
+// hour, so nothing here depends on when the suite runs.
+delete process.env.PUSH_QUIET_DEFAULT_TZ;
 
 let pg;
 let pool;
@@ -753,6 +756,58 @@ test('a push that landed, one that failed, and any other kind send no email', as
   await quiet();
   assert.strictEqual(sent.length, 0);
   assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+test('a retry aimed at named devices that have since gone sends no email', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  const device = async (name) => (await pool.query(
+    "INSERT INTO device_tokens (user_id, token, device_type) VALUES ($1, $2, 'ios') RETURNING id",
+    [sam.id, `tok-${name}-${sam.id}`]
+  )).rows[0].id;
+  await device('phone');
+  const tablet = await device('tablet');
+
+  // The phone took it; the tablet answered with an error a second try can fix.
+  provider.answer = { sent: 1, failed: 1, retryIds: [tablet] };
+  await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  const queued = async () => (await pool.query('SELECT token_ids FROM push_outbox WHERE user_id = $1', [sam.id])).rows;
+  assert.ok(await until(async () => (await queued()).length === 1), 'the retry was queued');
+  assert.deepStrictEqual((await queued())[0].token_ids, [tablet], 'and names the tablet only');
+
+  // Sam signs out everywhere before the retry is due.
+  await pool.query('DELETE FROM device_tokens WHERE user_id = $1', [sam.id]);
+  await pool.query("UPDATE push_outbox SET next_attempt_at = NOW() - INTERVAL '1 second' WHERE user_id = $1", [sam.id]);
+  provider.answer = { sent: 0, failed: 0 };
+  await pushHelper.sweepPushOutbox();
+  await quiet();
+  assert.strictEqual(provider.calls, 2, 'the retry was tried');
+  assert.strictEqual(sent.length, 0, 'the phone already had it');
+  assert.ok(!(await ledger(sam.id)).some((row) => row.outcome === 'emailed'));
+  await pool.query('DELETE FROM push_outbox WHERE user_id = $1', [sam.id]);
+});
+
+test('a retry for the whole account that finds every device gone becomes the email', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  await pool.query("INSERT INTO device_tokens (user_id, token, device_type) VALUES ($1, $2, 'ios')", [sam.id, `tok-only-${sam.id}`]);
+
+  // Nothing was delivered and no device is named: the retry is for the account.
+  provider.answer = { sent: 0, failed: 1 };
+  await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  const queued = async () => (await pool.query('SELECT token_ids FROM push_outbox WHERE user_id = $1', [sam.id])).rows;
+  assert.ok(await until(async () => (await queued()).length === 1), 'the retry was queued');
+  assert.strictEqual((await queued())[0].token_ids, null);
+
+  await pool.query('DELETE FROM device_tokens WHERE user_id = $1', [sam.id]);
+  await pool.query("UPDATE push_outbox SET next_attempt_at = NOW() - INTERVAL '1 second' WHERE user_id = $1", [sam.id]);
+  provider.answer = { sent: 0, failed: 0 };
+  await pushHelper.sweepPushOutbox();
+  assert.ok(await until(() => sent.length === 1), 'nobody was told, so the email goes');
+  assert.strictEqual(sent[0].to, sam.email);
+  await pool.query('DELETE FROM push_outbox WHERE user_id = $1', [sam.id]);
 });
 
 test('a pair with a block between them gets neither the push nor the email', async () => {
