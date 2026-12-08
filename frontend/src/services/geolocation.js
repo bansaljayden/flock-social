@@ -231,6 +231,31 @@ function webOnDevice(onSuccess, onError, options, reason) {
   }
 }
 
+/* THE BROWSER GETS THE SAME SECOND CHANCE AS THE PHONE. A precise request on
+   a desktop (no GPS, so the browser waits on a network-location service) or
+   indoors can time out inside ten seconds while a coarse fix is there for the
+   asking. The analytics showed exactly that: code-3 timeouts, mostly on
+   desktop, each one a "Could not get your location" with the permission fine.
+   So a precise request that times out or comes back unavailable is asked once
+   more at low accuracy, the way the native path does. A refusal (code 1) is
+   passed straight through: asking again would not change the answer. */
+function webWithCoarseRetry(onSuccess, onError, options) {
+  const geo = navigator.geolocation;
+  const wantsPrecise = !!(options && options.enableHighAccuracy);
+  geo.getCurrentPosition(onSuccess, (err) => {
+    const code = err && err.code;
+    if (wantsPrecise && (code === TIMEOUT || code === POSITION_UNAVAILABLE)) {
+      try {
+        geo.getCurrentPosition(onSuccess, onError, COARSE_RETRY);
+      } catch (retryErr) {
+        if (typeof onError === 'function') onError(err);
+      }
+      return;
+    }
+    if (typeof onError === 'function') onError(err);
+  }, options);
+}
+
 /* NO SEEDED LOCATION FOR THE RECORDING RIG. The Simulator that Maestro
  * launches never delivers a fix to the app (the grant and `simctl location
  * set` both run clean and the read still times out; mobile-dev-inc/maestro
@@ -329,7 +354,7 @@ export function geolocationAvailable() {
  */
 export function getCurrentPosition(onSuccess, onError, options) {
   if (!isNative()) {
-    navigator.geolocation.getCurrentPosition(onSuccess, onError, options);
+    webWithCoarseRetry(onSuccess, onError, options);
     return;
   }
   /* THE `timeout` OPTION IS ENFORCED HERE, WHATEVER THE PLUGIN DOES WITH IT.
