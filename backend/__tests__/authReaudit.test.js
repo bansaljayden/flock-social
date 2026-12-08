@@ -708,7 +708,8 @@ test('the bump assertion is load-bearing on the clause, not on the fake', async 
     id: 9, email: 'me@gmail.com', password: PASSWORD_HASH,
     email_verified: true, verified_email: 'me@gmail.com', token_version: 3,
   });
-  await pool.query(mutated, ['g-mutant', 9]);
+  // The third value is the address the row was found by, which the claim names.
+  await pool.query(mutated, ['g-mutant', 9, 'me@gmail.com']);
   assert.strictEqual(userById(9).token_version, 3,
     'without the clause the version does NOT move — so the tests above are testing the clause');
   assert.strictEqual(userById(9).oauth_id, 'g-mutant', 'and the rest of the statement still ran');
@@ -719,7 +720,12 @@ test('the bump assertion is load-bearing on the clause, not on the fake', async 
     id: 10, email: 'me@gmail.com', password: PASSWORD_HASH,
     email_verified: true, verified_email: 'me@gmail.com', token_version: 3,
   });
-  await pool.query(claimSql, ['g-real', 10]);
+  await pool.query(claimSql, ['g-real', 10, 'me@gmail.com']);
+  assert.strictEqual(userById(10).token_version, 4);
+
+  // And it writes nothing onto a row that no longer holds that address.
+  await pool.query(claimSql, ['g-late', 10, 'someone.else@gmail.com']);
+  assert.strictEqual(userById(10).oauth_id, 'g-real');
   assert.strictEqual(userById(10).token_version, 4);
 });
 
