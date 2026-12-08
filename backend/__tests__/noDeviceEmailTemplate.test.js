@@ -86,6 +86,27 @@ test('a name that carries a web address is not printed', () => {
   }
 });
 
+test('a web address in another script, or written with look-alike dots, is not printed either', () => {
+  const c = (...points) => String.fromCodePoint(...points);
+  const addresses = [
+    `caf${c(0xe9)}.com`,                                                  // a label ending in an accented letter
+    `${c(0x43f, 0x440, 0x438, 0x43c, 0x435, 0x440)}.${c(0x440, 0x444)}`,  // Cyrillic name and ending
+    c(0xff45, 0xff56, 0xff49, 0xff4c, 0xff0e, 0xff43, 0xff4f, 0xff4d),    // full-width letters and dot
+    `evil${c(0x3002)}com`,                                                // ideographic full stop
+    `evil${c(0x2024)}com`,                                                // one dot leader
+    `win at caf${c(0xe9)}.com tonight`,
+  ];
+  for (const bad of addresses) {
+    assert.strictEqual(shown(bad, 60), '', JSON.stringify(bad));
+    assert.strictEqual(t.noDeviceEmailSubject({ ...request, fromName: bad }), 'Someone wants to be friends on Flock');
+    assert.strictEqual(t.noDeviceEmailSubject({ ...invite, planName: bad }), 'Maya Patel invited you to a plan on Flock');
+  }
+  // Names in those scripts with no address in them are printed as written.
+  for (const fine of [`Jos${c(0xe9)} Mart${c(0xed)}nez`, `${c(0x7530, 0x4e2d)} ${c(0x592a, 0x90ce)}`, `${c(0x410, 0x43d, 0x43d, 0x430)} K.`, 'St. Patrick party']) {
+    assert.strictEqual(shown(fine, 60), fine, JSON.stringify(fine));
+  }
+});
+
 test('line breaks, control characters and invisible characters cannot shape a subject line', () => {
   const nasty = 'Maya' + String.fromCharCode(13, 10) + 'Bcc: x' + String.fromCharCode(0x200b, 0x202e, 0x2028, 9, 0) + '  Patel';
   const subject = t.noDeviceEmailSubject({ ...request, fromName: nasty });

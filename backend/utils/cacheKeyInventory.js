@@ -831,6 +831,18 @@ const INVENTORY = [
     why: 'A MISS here is a database read, not money and not a security decision, and both outcomes are cached (a null means "checked, not suppressed") so a chosen address cannot be used to force repeated reads. Poisoning it is not possible from outside: the only writer is suppress(), which deletes the key rather than seeding it. Staleness costs at most one more send inside the TTL, in the safe direction.',
   },
 
+  // ── services/noDeviceEmail.js ───────────────────────────
+  {
+    file: 'services/noDeviceEmail.js', name: 'senderBudget', kind: 'counter',
+    key: "createUserBudget name:'no-device-email-sender' — the id of the account whose friend request or plan invite caused the email (10/hr, 20/day)",
+    callerControls: 'nothing in the key: it is the authenticated sender. They pick the recipient, and a different recipient still spends the same counter',
+    protects: 'outbound email under Flock\'s own name: one account cannot turn requests and invites into a mailer',
+    denominator: 'emails this account caused, charged after the recipient\'s one-a-day claim is won and before the provider is called',
+    bound: 'probeBudget: 20k, least-consumed-first',
+    verdict: 'SAFE',
+    why: 'Account-keyed, so no part of it is caller data. It is the second limit, not the only one: the recipient side is one email a day per person, held in Postgres (push_sends, outcome emailed) under an advisory lock, so a restart that clears this counter still cannot mail anybody twice in a day. The catch-up script runs in its own process with its own copy and caps itself at three per sender a run.',
+  },
+
   // ── services/forecastUsage.js ─────────────────────────────────────────────
   {
     file: 'services/forecastUsage.js', name: 'usage', kind: 'counter',
