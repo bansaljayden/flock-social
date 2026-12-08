@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
 
-const EFFECTIVE_DATE = 'November 26, 2026';
+const EFFECTIVE_DATE = 'December 8, 2026';
 const CONTACT_EMAIL = 'social@flockcorp.com';
 
 // THE OPERATOR IS A REGISTERED COMPANY NOW, and this name is its legal name.
@@ -428,6 +428,7 @@ export default function PrivacyPolicy() {
                 <li>Operate the core product: accounts and sign-in, flocks, chat, voting, budgets, bill splits, the calendar, notifications.</li>
                 <li>Show you crowd predictions, venue details, weather and nearby events for the area you are looking at.</li>
                 <li>Send transactional email (email verification at sign-up, password resets, SOS alerts) through Resend.</li>
+                <li>Email you when a friend request or a plan invite has no phone to reach, if it comes from someone who is your friend, used your friend code, or shares a friend or a plan with you. At most once a day, to an address you confirmed, and every one of these emails has a link that stops them.</li>
                 <li>Send push notifications you opted into, including the crowd alerts for a plan you have confirmed.</li>
                 <li>Answer questions in Birdie, and answer venue owners' questions in Roost. Both are described in <a href="#ai">Birdie and Roost</a>.</li>
                 <li>Improve our crowd forecasts. Crowd reports people submit at a venue correct the live prediction for that venue and go into the data the model is retrained on. Venue owners' occupancy readings do the same. Sensor readings are described in section 3.</li>
@@ -670,7 +671,7 @@ export default function PrivacyPolicy() {
 
               <h3>They receive something about you</h3>
               <ul>
-                <li><strong>Resend</strong> sends our email. It receives your email address and the contents of the message: the verification link, a password reset, an SOS alert (with your location when it has one), the waitlist confirmation and launch email, the Monday venue email. It also tells us when an address bounces or someone marks a message as spam, which is how our do-not-mail list gets written.</li>
+                <li><strong>Resend</strong> sends our email. It receives your email address and the contents of the message: the verification link, a password reset, an SOS alert (with your location when it has one), the waitlist confirmation and launch email, the Monday venue email, and the friend request and plan invite emails (with your first name, the other person's name and the plan's name). It also tells us when an address bounces or someone marks a message as spam, which is how our do-not-mail list gets written.</li>
                 <li><strong>Apple Push Notification service</strong> and <strong>Firebase Cloud Messaging</strong> deliver push notifications. They receive the device token and the notification.</li>
                 <li><strong>Google Cloud Vision</strong> screens every image you upload against our content rules before anyone can see it. The image is sent for that check and for nothing else. If the check cannot run, the upload is refused rather than let through.</li>
                 <li><strong>Google Gemini</strong> powers Birdie and Roost. <a href="#ai">Birdie and Roost</a> says exactly what each of them sends.</li>
@@ -846,9 +847,11 @@ export default function PrivacyPolicy() {
               </p>
               <p>
                 Everything else is optional and every message carries an unsubscribe link that
-                works without signing in. The waitlist emails and the Monday venue email
-                both do, and the two links work differently because the lists are different.
-                Unsubscribing from the waitlist writes your address to a do-not-mail list.
+                works without signing in. The waitlist emails, the Monday venue email
+                and the friend request and plan invite emails all do, and the links work
+                differently because the lists are different. Unsubscribing from the waitlist,
+                or stopping the friend request and plan invite emails, writes your address to
+                a do-not-mail list.
                 Turning off the Monday email switches off a setting on your venue account
                 instead, so it stops that one email and writes nothing about your address. The
                 Monday email is off by default and only sends if a venue owner switches it
@@ -943,7 +946,7 @@ export default function PrivacyPolicy() {
                     backend/services/pushHelper.js: LEDGER_RETENTION_DAYS 30, the
                     push_outbox sweep at one day past expires_at, and
                     TOKEN_MAX_IDLE_DAYS 270. Change one of those and change this. */}
-                <li><strong>Push notification bookkeeping,</strong> which is a delivery ledger that records that a notification was sent, with no message text, kept for thirty days and de-attributed the same way a report is. While you have an account, a notification held for quiet hours keeps its text on our server until it is delivered or a day past its expiry, and a device's push token is dropped after 270 days of silence.</li>
+                <li><strong>Push notification bookkeeping,</strong> which is a delivery ledger that records that a notification was sent, or that an email was sent in its place, with no message text, kept for thirty days and de-attributed the same way a report is. While you have an account, a notification held for quiet hours keeps its text on our server until it is delivered or a day past its expiry, and a device's push token is dropped after 270 days of silence.</li>
                 <li><strong>Sensor readings,</strong> which never contained anything belonging to you. See section 3.</li>
                 <li><strong>Your address on the do-not-mail list,</strong> if it is on it. That list is keyed on the address itself and has no link to your account, so deleting your account does not remove it, and it has no expiry. It exists so that an address that bounced or reported us as spam is not mailed again, which is a promise to whoever holds that mailbox rather than to the account. You can ask us to take an address off it at {mail}.</li>
                 <li><strong>Two references, emptied rather than removed.</strong> If a plan you did not create had a bill split, that split's record of who paid stops pointing at you rather than being deleted, because it belongs to the plan and the plan is somebody else's. The same is true of an invite link somebody else's flock still holds: it stops saying who made it. Neither carries anything about you once your account is gone.</li>
@@ -966,7 +969,7 @@ export default function PrivacyPolicy() {
                 <li><strong>Push notifications:</strong> Flock asks before it sends any. To stop them, turn notifications off for Flock in your device settings. Signing out also deletes that device's push token from our servers.</li>
                 <li><strong>Photos and contacts:</strong> both are asked for at the moment you use them, and both can be withdrawn in your device settings. Phone numbers you matched were never stored. Turning off "Let friends find me by my phone number" erases the code we matched you against.</li>
                 <li><strong>Usage analytics:</strong> in the app, switch it off under You &rarr; Share usage analytics. The choice is saved to your account and applies on every device you sign in on. On our website, nothing is counted unless you say yes when asked.</li>
-                <li><strong>Email:</strong> we don't send marketing email beyond the one launch email the waitlist was for. Optional email, which today means the waitlist emails and the Monday venue email, carries an unsubscribe link in every message and needs no sign-in. Transactional email cannot be turned off while your account is active.</li>
+                <li><strong>Email:</strong> we don't send marketing email beyond the one launch email the waitlist was for. Optional email, which today means the waitlist emails, the Monday venue email and the friend request and plan invite emails, carries an unsubscribe link in every message and needs no sign-in. Transactional email cannot be turned off while your account is active.</li>
                 <li><strong>Blocking and reporting:</strong> you can block anyone and report any message, profile, review or guest from inside the app. Our <a href="/guidelines">Community Guidelines</a> say where every one of those controls is.</li>
                 <li><strong>Complaints:</strong> if you think we have handled your information badly, tell us first at {mail}. If you are in the EEA or the UK you can also complain to your national data protection authority.</li>
               </ul>

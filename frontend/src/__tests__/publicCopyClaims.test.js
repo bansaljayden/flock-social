@@ -55,7 +55,9 @@ test('the privacy policy describes the export delivery and the push bookkeeping 
   const s = read('website/PrivacyPolicy.js');
   expect(s).toMatch(/You can save it or copy it out, depending on your device\./);
   expect(s).not.toMatch(/It downloads as a\s+file\./);
-  expect(s).toMatch(/a delivery ledger that records that a notification\s+was sent, with no message text, kept for thirty days/);
+  // The ledger also holds the claim for the email that stands in for a
+  // notification (backend/services/noDeviceEmail.js, outcome 'emailed').
+  expect(s).toMatch(/a delivery ledger that records that a notification\s+was sent,\s+or that an email was sent in its place,\s+with no message text, kept for thirty days/);
   expect(s).toMatch(/push token is dropped after 270 days of silence/);
 });
 
