@@ -245,6 +245,26 @@ test('the kill switch works and defaults open', () => {
   delete process.env.HEARTBEAT_DISABLED;
 });
 
+test('the collection heartbeat has a switch of its own, which leaves the cost heartbeat on', () => {
+  const cost = require('../services/costHeartbeat');
+  const saved = { all: process.env.HEARTBEAT_DISABLED, one: process.env.COLLECTION_HEARTBEAT_DISABLED };
+  try {
+    delete process.env.HEARTBEAT_DISABLED;
+    process.env.COLLECTION_HEARTBEAT_DISABLED = 'True';
+    assert.strictEqual(hb.heartbeatEnabled(), false, 'the collection alert is off');
+    assert.strictEqual(cost.costHeartbeatEnabled(), true, 'the cost alerts are not');
+    process.env.COLLECTION_HEARTBEAT_DISABLED = 'false';
+    assert.strictEqual(hb.heartbeatEnabled(), true, 'only the literal true turns it off');
+    // The shared switch still stops both.
+    process.env.HEARTBEAT_DISABLED = 'true';
+    assert.strictEqual(hb.heartbeatEnabled(), false);
+    assert.strictEqual(cost.costHeartbeatEnabled(), false);
+  } finally {
+    if (saved.all === undefined) delete process.env.HEARTBEAT_DISABLED; else process.env.HEARTBEAT_DISABLED = saved.all;
+    if (saved.one === undefined) delete process.env.COLLECTION_HEARTBEAT_DISABLED; else process.env.COLLECTION_HEARTBEAT_DISABLED = saved.one;
+  }
+});
+
 test('server boot wires the heartbeat on an hourly interval', () => {
   const SRC = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(SRC, /runCollectionHeartbeat, HEARTBEAT_MS/);
