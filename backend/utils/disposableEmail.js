@@ -21,6 +21,9 @@ const DISPOSABLE_DOMAINS = new Set([
   '33mail.com', 'mailcatch.com', 'spamex.com', 'mailexpire.com',
   'harakirimail.com', 'meltmail.com', 'anonbox.net', 'emailfake.com',
   'crazymailing.com', 'tempail.com', 'cs.email', 'spam4.me',
+  // Seen 2026-12-08: a signup from a random subdomain of it, confirmed within
+  // a minute, never used. The subdomain walk below catches every variant.
+  'dervixo.com',
 ]);
 
 // True when the address's domain (or any parent domain) is a known
