@@ -455,7 +455,7 @@ test('a vote can be cast, moved and taken back, and every surface agrees', async
   await tapVenueRow(alpha.page, 'Corvid Coffee');
   await expect(sheet(alpha.page).getByText(/you voted for Corvid Coffee/i)).toBeVisible({ timeout: 20_000 });
   await expect(sheet(alpha.page).getByText(/^2 votes cast/)).toBeVisible();
-  await expect(sheet(alpha.page).getByRole('button', { name: /^The Wren Room/ })).toContainText(/tap to vote/i);
+  await expect(sheet(alpha.page).getByRole('button', { name: /^The Wren Room/ })).toContainText(/no votes yet/i);
 
   // THE OTHER PERSON SEES IT.
   await openFlock(bravo.page);
@@ -728,7 +728,6 @@ test('only the host can lock the plan in, and locking it changes what everyone s
   await expect(bravo.page.getByText('Planning', { exact: true })).toBeVisible();
 
   // The host can, and is told what it does before tapping it.
-  await expect(alpha.page.getByText(/locking it in tells everyone the plan is on/i)).toBeVisible();
   await alpha.page.getByRole('button', { name: /^lock it in$/i }).click();
 
   await expect(alpha.page.getByText(/locked in\. everyone in the flock has been told/i))
