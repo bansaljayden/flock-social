@@ -128,7 +128,13 @@ const EMERGENCY_CATEGORY = 'emergency';
 // An SOS is never optional. checkSendAllowed answers 'emergency' before it
 // reads this list at all.
 const LOCATION_SHARE_CATEGORY = 'location_share';
-const OPTIONAL_CATEGORIES = new Set(['marketing', LOCATION_SHARE_CATEGORY]);
+// 'activity' is the email sent in place of a notification that found no phone
+// to ring: a friend request, or an invite to a plan (services/noDeviceEmail.js).
+// Neither keeps an account working, so the policy's own definition makes it
+// optional, and its stop link (routes/unsubscribe.js, /activity) writes the
+// same row the other two links write.
+const ACTIVITY_CATEGORY = 'activity';
+const OPTIONAL_CATEGORIES = new Set(['marketing', LOCATION_SHARE_CATEGORY, ACTIVITY_CATEGORY]);
 
 // One normalisation for the read and the write, so "Jay@Example.com " and
 // "jay@example.com" cannot end up as two rows, one of which is never matched.
@@ -339,6 +345,7 @@ module.exports = {
   VALID_REASONS,
   EMERGENCY_CATEGORY,
   LOCATION_SHARE_CATEGORY,
+  ACTIVITY_CATEGORY,
   OPTIONAL_CATEGORIES,
   CACHE_TTL_MS,
 };

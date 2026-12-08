@@ -248,6 +248,11 @@ const SUITE_SLOTS = {
                                  // cancel that only cancels, a yes to a
                                  // declined request, contact and Quick Add
                                  // photos) through the real friends router.
+  noDeviceEmailRealDb: 33,       // new in 2026-12-08; the email a friend
+                                 // request or a plan invite sends when the
+                                 // account has no device: the one-a-day
+                                 // claim under its lock, and the push path
+                                 // that calls it.
 };
 
 // Two suites sharing a slot would silently reintroduce exactly the collision the
