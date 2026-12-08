@@ -155,7 +155,7 @@ const scalarUserId = () =>
 // nothing means the row moved, and the honest answer is what the row says NOW,
 // re-read rather than assumed.
 // ---------------------------------------------------------------------------
-async function reRequestDeclined(rowId, requesterId, addresseeId) {
+async function reRequestDeclined(rowId, requesterId, addresseeId, viaCode = false) {
   try {
     // ONE REVIVE A DAY PER PAIR (friends audit, 2026-09-05). A declined row
     // could be flipped back to pending as fast as the API limiter allowed,
@@ -181,12 +181,17 @@ async function reRequestDeclined(rowId, requesterId, addresseeId) {
     // sent at once, in their direction. Held to the day, it answered
     // 'declined' to a tap on Add, on a code or on a link's sheet, and changed
     // nothing (Add Friends review, 2026-11-24).
+    //
+    // WHICH DOOR (migration 140). The row is now this request and no longer
+    // the old one, so via_code is written every time: true when it came
+    // through the other person's own code, false through any other door. Left
+    // alone it would keep the answer of a request that no longer exists.
     const r = await pool.query(
-      `UPDATE friendships SET status = 'pending', requester_id = $1, addressee_id = $2, created_at = NOW()
+      `UPDATE friendships SET status = 'pending', requester_id = $1, addressee_id = $2, created_at = NOW(), via_code = $4
         WHERE id = $3 AND status IN ('declined', 'withdrawn')
           AND (requester_id <> $1 OR created_at < (NOW() AT TIME ZONE 'UTC') - INTERVAL '24 hours')
         RETURNING id`,
-      [requesterId, addresseeId, rowId]
+      [requesterId, addresseeId, rowId, viaCode === true]
     );
     if (r.rows.length > 0) return true;
     await pool.query(
@@ -1350,7 +1355,7 @@ router.post('/add-by-code',
         if (row.status === 'pending') {
           return res.json({ message: 'Friend request already sent', status: 'pending', user: who });
         }
-        if (!await reRequestDeclined(row.id, req.user.id, targetUserId)) {
+        if (!await reRequestDeclined(row.id, req.user.id, targetUserId, true)) {
           return res.json({ ...await currentState(req.user.id, targetUserId), user: who });
         }
         if (io) io.to(`user:${targetUserId}`).emit('friend_request_received', { fromUserId: req.user.id, fromUserName: req.user.name, fromUserImage: await ownAvatar(req.user.id) });
@@ -1365,9 +1370,16 @@ router.post('/add-by-code',
 
       // Conflict-tolerant insert, post-write block verify, and the crossed-pair
       // convergence re-read — same three steps, same reasons, as POST /request.
+      //
+      // ONE DIFFERENCE, AND IT IS THE DOOR. This request came through the code
+      // its addressee hands out, and the row says so (via_code, migration
+      // 140). POST /request takes an id anybody can reach by a name search and
+      // leaves it false. The email that stands in for a notification
+      // (services/noDeviceEmail.js) reads it: a stranger's request is shown in
+      // the app and is not mailed.
       const inserted = await pool.query(
-        `INSERT INTO friendships (requester_id, addressee_id, status)
-         VALUES ($1, $2, 'pending')
+        `INSERT INTO friendships (requester_id, addressee_id, status, via_code)
+         VALUES ($1, $2, 'pending', TRUE)
          ON CONFLICT (requester_id, addressee_id) DO NOTHING
          RETURNING id`,
         [req.user.id, targetUserId]

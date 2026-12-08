@@ -33,6 +33,20 @@
 //     started, from somebody who is in it and whom the recipient's own
 //     "friends only" choice still lets invite them. Neither account is banned
 //     and neither has blocked the other.
+//   * NOT FROM A STRANGER. Anybody can find an account by name and ask to be
+//     friends, and that request is shown in the app like any other. Mail
+//     leaves the app, for an address the asker was never given, so it is sent
+//     only when the two already have a link the asker could not make alone:
+//       - the request came through the recipient's own code or link
+//         (friendships.via_code, written by the code door, migration 140);
+//       - they have a friend in common, somebody who accepted both of them
+//         and is not banned;
+//       - both are in some plan as people who said yes to it. Being invited
+//         does not count, or inviting somebody would be the way in.
+//     A plan invite is mailed on the same terms, with "the two are friends"
+//     in the place of the code. Everything else about a stranger's request
+//     is unchanged: it waits in the app, and the push path treats it as it
+//     always did.
 //   * NO DEVICE, READ HERE. The push path can also report "nothing sent,
 //     nothing failed" for a retry aimed at one device that has since gone, or
 //     when the push provider is not running. The email says the account has no
@@ -144,6 +158,41 @@ const PAIR_SQL = `s.is_banned IS NOT TRUE
                       WHERE (b.blocker_id = r.id AND b.blocked_id = s.id)
                          OR (b.blocker_id = s.id AND b.blocked_id = r.id))`;
 
+// THE TWO ALREADY HAVE A LINK (aliases r and s, as above). Three ways, each
+// one something the sender cannot arrange alone.
+//
+// Friends: an accepted row between them, in either direction.
+const FRIENDS_SQL = `EXISTS (SELECT 1 FROM friendships lf
+                  WHERE lf.status = 'accepted'
+                    AND ((lf.requester_id = s.id AND lf.addressee_id = r.id)
+                      OR (lf.requester_id = r.id AND lf.addressee_id = s.id)))`;
+
+// A friend in common: somebody (x) with an accepted row to each of them. A
+// row is read from either end, as GET /api/friends/suggestions reads it. A
+// banned account vouches for nobody. A block needs no line here: placing one
+// deletes the accepted row between the two (routes/moderation.js).
+const friendOf = (row, who) => `(CASE WHEN ${row}.requester_id = ${who}.id THEN ${row}.addressee_id ELSE ${row}.requester_id END)`;
+const COMMON_FRIEND_SQL = `EXISTS (SELECT 1
+                   FROM friendships cs
+                   JOIN friendships cr
+                     ON cr.status = 'accepted'
+                    AND (cr.requester_id = r.id OR cr.addressee_id = r.id)
+                    AND ${friendOf('cr', 'r')} = ${friendOf('cs', 's')}
+                   JOIN users x ON x.id = ${friendOf('cs', 's')}
+                  WHERE cs.status = 'accepted'
+                    AND (cs.requester_id = s.id OR cs.addressee_id = s.id)
+                    AND x.is_banned IS NOT TRUE)`;
+
+// A plan both said yes to. 'invited' is left out on purpose: a stranger can
+// invite anybody whose invites are open, and that must not be what makes them
+// no longer a stranger. Whoever made a plan is in it as accepted
+// (routes/flocks.js writes that row with the plan).
+const SHARED_PLAN_SQL = `EXISTS (SELECT 1
+                   FROM flock_members ps
+                   JOIN flock_members pr ON pr.flock_id = ps.flock_id
+                  WHERE ps.user_id = s.id AND ps.status = 'accepted'
+                    AND pr.user_id = r.id AND pr.status = 'accepted')`;
+
 // Returned, not filtered on, so "this address asked us to stop" is told apart
 // from "nothing is waiting" in the log.
 //
@@ -163,10 +212,11 @@ const SUPPRESSED_SQL = `EXISTS (SELECT 1 FROM email_suppressions es
                   WHERE es.email = lower(btrim(r.email))
                      OR ${canonicalSql('btrim(es.email)')} = ${canonicalSql('btrim(r.email)')}) AS suppressed`;
 
-// A request that is still waiting. requester and addressee are read in the
-// direction the push was sent: a revived request is rewritten in its new
-// asker's direction (routes/friends.js reRequestDeclined), so this holds for
-// every door that sends one.
+// A request that is still waiting, from somebody who is not a stranger.
+// requester and addressee are read in the direction the push was sent: a
+// revived request is rewritten in its new asker's direction, door included
+// (routes/friends.js reRequestDeclined), so this holds for every door that
+// sends one.
 const FRIEND_REQUEST_SQL = `SELECT r.name AS to_name, r.email AS to_email,
          s.name AS from_name, s.friend_code AS from_code,
          ${SUPPRESSED_SQL}
@@ -176,12 +226,15 @@ const FRIEND_REQUEST_SQL = `SELECT r.name AS to_name, r.email AS to_email,
    WHERE f.addressee_id = $1::int
      AND f.requester_id = $2::int
      AND f.status = 'pending'
+     AND (f.via_code IS TRUE OR ${COMMON_FRIEND_SQL} OR ${SHARED_PLAN_SQL})
      AND ${RECIPIENT_SQL}
      AND ${PAIR_SQL}
    LIMIT 1`;
 
 // An invite nobody has answered, to a plan that is still on and has not
-// started, from somebody who is in it and may still invite this person.
+// started, from somebody who is in it, may still invite this person and is
+// not a stranger to them. The invite row itself is 'invited', so it is never
+// the plan SHARED_PLAN_SQL finds.
 // event_time is a naive UTC column, read the way every other naive window here
 // is.
 const FLOCK_INVITE_SQL = `SELECT r.name AS to_name, r.email AS to_email,
@@ -200,6 +253,7 @@ const FLOCK_INVITE_SQL = `SELECT r.name AS to_name, r.email AS to_email,
            SELECT 1 FROM flock_members sm
             WHERE sm.flock_id = fl.id AND sm.user_id = s.id AND sm.status = 'accepted'))
      AND ${acceptsInvitesFromSql('r', '$2')}
+     AND (${FRIENDS_SQL} OR ${COMMON_FRIEND_SQL} OR ${SHARED_PLAN_SQL})
      AND ${RECIPIENT_SQL}
      AND ${PAIR_SQL}
    LIMIT 1`;
