@@ -126,14 +126,28 @@ test.beforeEach(async () => {
 
 // ---- helpers ---------------------------------------------------------------
 let seq = 0;
-async function user(name, { verified = true, banned = false, code = null } = {}) {
+// `proof` is how the address was proved: 'link' (a confirmation link that was
+// clicked), 'provider' (a Google sign-up), or 'none' (the flag alone, which is
+// what a grandfathered row and a pre-round-18 profile edit both look like).
+async function user(name, { verified = true, banned = false, code = null, proof = 'link' } = {}) {
   seq += 1;
+  const email = `nde${seq}@flocktest.dev`;
   const r = await pool.query(
-    `INSERT INTO users (email, password, name, email_verified, is_banned, friend_code)
-     VALUES ($1, 'x', $2, $3, $4, $5) RETURNING id, email, name`,
-    [`nde${seq}@flocktest.dev`, name, verified, banned, code]
+    `INSERT INTO users (email, password, name, email_verified, verified_email, is_banned, friend_code, oauth_provider)
+     VALUES ($1::varchar, 'x', $2, $3::boolean, CASE WHEN $3::boolean THEN $1::varchar ELSE NULL END, $4, $5, $6) RETURNING id, email, name`,
+    [email, name, verified, banned, code, verified && proof === 'provider' ? 'google' : null]
   );
+  if (verified && proof === 'link') await clickedLink(r.rows[0].id, email);
   return r.rows[0];
+}
+
+async function clickedLink(userId, email, { used = true } = {}) {
+  seq += 1;
+  await pool.query(
+    `INSERT INTO email_verifications (user_id, selector, verifier_hash, email, expires_at, used_at)
+     VALUES ($1, $2, 'h', $3, NOW() + INTERVAL '1 day', CASE WHEN $4::boolean THEN NOW() ELSE NULL END)`,
+    [userId, `sel-${seq}-${userId}`, email, used]
+  );
 }
 
 async function request(from, to, status = 'pending') {
@@ -262,6 +276,169 @@ test('an unconfirmed address, a banned recipient and a banned asker mail nobody'
   assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
 });
 
+test('the verified flag alone is not a proved address', async () => {
+  const maya = await user('Maya Patel');
+
+  // Grandfathered, or a profile edit from before round 18: the flag is on and
+  // nothing shows the address was ever confirmed.
+  const flagOnly = await user('Sam Lee', { proof: 'none' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(flagOnly.id, await request(maya, flagOnly)), { skipped: 'not_waiting' });
+
+  // The row proved one address and now holds another.
+  const moved = await user('Sam Lee');
+  await pool.query("UPDATE users SET email = 'somebody.else@flocktest.dev' WHERE id = $1", [moved.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(moved.id, await request(maya, moved)), { skipped: 'not_waiting' });
+
+  // The flag is on and no proved address is recorded at all.
+  const blank = await user('Sam Lee');
+  await pool.query('UPDATE users SET verified_email = NULL WHERE id = $1', [blank.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(blank.id, await request(maya, blank)), { skipped: 'not_waiting' });
+
+  // A link that was sent and never clicked, and a clicked link for another
+  // address, prove nothing about this one.
+  const unclicked = await user('Sam Lee', { proof: 'none' });
+  await clickedLink(unclicked.id, unclicked.email, { used: false });
+  await clickedLink(unclicked.id, 'an.older.address@flocktest.dev');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(unclicked.id, await request(maya, unclicked)), { skipped: 'not_waiting' });
+
+  // A provider sign-up from before address confirmation existed was waved
+  // through with whatever the row held.
+  const oldProvider = await user('Sam Lee', { proof: 'provider' });
+  await pool.query("UPDATE users SET created_at = TIMESTAMPTZ '2026-08-01 12:00:00+00' WHERE id = $1", [oldProvider.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(oldProvider.id, await request(maya, oldProvider)), { skipped: 'not_waiting' });
+
+  assert.strictEqual(sent.length, 0);
+  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+
+  // A provider sign-up made since, and a clicked link whatever its case, are proof.
+  const provider = await user('Sam Lee', { proof: 'provider' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(provider.id, await request(maya, provider)), { sent: true });
+  const mixedCase = await user('Sam Lee', { proof: 'none' });
+  await clickedLink(mixedCase.id, mixedCase.email.toUpperCase());
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(mixedCase.id, await request(maya, mixedCase)), { sent: true });
+  assert.strictEqual(sent.length, 2);
+});
+
+test('a block in either direction is read here too, not only by the push path', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const noor = await user('Noor Khan');
+  const fromMaya = await request(maya, sam);
+  const fromNoor = await request(noor, sam);
+  await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)', [sam.id, maya.id]);
+  await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)', [noor.id, sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, fromMaya), { skipped: 'not_waiting' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, fromNoor), { skipped: 'not_waiting' });
+  assert.strictEqual(sent.length, 0);
+});
+
+test('an invite waits for a recipient who has since chosen friends only', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const flockId = await plan(maya, { when: '2 days' });
+  const data = await invite(flockId, maya, sam);
+  await pool.query('UPDATE users SET invites_friends_only = true WHERE id = $1', [sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'not_waiting' });
+  assert.strictEqual(sent.length, 0);
+  // From a friend it still goes.
+  await request(maya, sam, 'accepted');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { sent: true });
+});
+
+test('the do-not-mail list is read from the table, not from a five-minute memory of it', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  // The shared lookup now remembers "not on the list" for this address.
+  assert.strictEqual(await suppression.suppressionReason(sam.email), null);
+  // The row arrives another way: a second process, or the provider's webhook.
+  await pool.query("INSERT INTO email_suppressions (email, reason) VALUES ($1, 'unsubscribe')", [sam.email]);
+  assert.strictEqual(await suppression.suppressionReason(sam.email), null, 'the shared lookup has not noticed');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'suppressed' });
+  assert.strictEqual(await noDeviceEmail.wouldEmail(sam.id, data), 'suppressed');
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+test('a database that cannot answer sends nothing', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  const realQuery = pool.query;
+  pool.query = async () => { throw new Error('connection terminated'); };
+  let out;
+  try {
+    out = await noDeviceEmail.emailInsteadOfPush(sam.id, data);
+  } finally {
+    pool.query = realQuery;
+  }
+  assert.deepStrictEqual(out, { skipped: 'error' });
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+// Runs `change` once, at the moment the service asks the pool for the client
+// it will take the recipient's lock on. That is the gap between its first
+// look and the lock. pool.query checks a client out through pool.connect too,
+// with a callback; those calls pass straight through.
+function inTheGap(change) {
+  const realConnect = pool.connect;
+  let armed = true;
+  pool.connect = function gapConnect(callback) {
+    if (callback || !armed) return realConnect.apply(pool, arguments);
+    armed = false;
+    return change().then(() => realConnect.call(pool));
+  };
+  return () => { pool.connect = realConnect; };
+}
+
+test('what changed while the call waited for its turn is seen before anything is claimed', async () => {
+  const maya = await user('Maya Patel');
+
+  // A phone registers between the first look and the lock.
+  const sam = await user('Sam Lee');
+  const forSam = await request(maya, sam);
+  let restore = inTheGap(() => pool.query(
+    "INSERT INTO device_tokens (user_id, token, device_type) VALUES ($1, $2, 'ios')", [sam.id, `tok-late-${sam.id}`]
+  ));
+  try {
+    assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, forSam), { skipped: 'not_waiting' });
+  } finally {
+    restore();
+  }
+  assert.strictEqual((await pool.query('SELECT COUNT(*)::int AS n FROM device_tokens WHERE user_id = $1', [sam.id])).rows[0].n, 1, 'the change did happen in the gap');
+
+  // The request is taken back in the same gap.
+  const noor = await user('Noor Khan');
+  const forNoor = await request(maya, noor);
+  restore = inTheGap(() => pool.query('DELETE FROM friendships WHERE requester_id = $1 AND addressee_id = $2', [maya.id, noor.id]));
+  try {
+    assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(noor.id, forNoor), { skipped: 'not_waiting' });
+  } finally {
+    restore();
+  }
+
+  // The address changes in the same gap: the old one is not mailed.
+  const pat = await user('Pat Quinn');
+  const forPat = await request(maya, pat);
+  restore = inTheGap(() => pool.query(
+    "UPDATE users SET email = 'pat.new@flocktest.dev', email_verified = false, verified_email = NULL WHERE id = $1", [pat.id]
+  ));
+  try {
+    assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(pat.id, forPat), { skipped: 'not_waiting' });
+  } finally {
+    restore();
+  }
+
+  assert.strictEqual(sent.length, 0);
+  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+});
+
+test('the category every send names is the optional one', () => {
+  assert.strictEqual(suppression.ACTIVITY_CATEGORY, 'activity');
+  assert.ok(suppression.OPTIONAL_CATEGORIES.has('activity'));
+});
+
 test('an account that has a device is not emailed, whatever the push path reported', async () => {
   const maya = await user('Maya Patel');
   const sam = await user('Sam Lee');
@@ -276,7 +453,9 @@ test('an account that has a device is not emailed, whatever the push path report
 test('an address that cannot receive mail is never claimed for', async () => {
   const maya = await user('Maya Patel');
   const sam = await user('Sam Lee');
-  await pool.query("UPDATE users SET email = 'relay-placeholder@apple.invalid' WHERE id = $1", [sam.id]);
+  // Proved, and still not somewhere mail can go.
+  await pool.query("UPDATE users SET email = 'relay-placeholder@apple.invalid', verified_email = 'relay-placeholder@apple.invalid' WHERE id = $1", [sam.id]);
+  await clickedLink(sam.id, 'relay-placeholder@apple.invalid');
   assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { skipped: 'unmailable' });
   assert.deepStrictEqual(await ledger(sam.id), []);
 });
@@ -547,7 +726,7 @@ function runScript(args, env = {}) {
   return { status: out.status, text: `${out.stdout}\n${out.stderr}` };
 }
 
-test('the catch-up counts what is waiting without writing, sending or printing anybody', async () => {
+test('the catch-up counts waiting friend requests without writing, sending or printing anybody', async () => {
   await pool.query('DELETE FROM friendships WHERE id > 0');
   await pool.query('DELETE FROM flock_members WHERE id > 0');
   const maya = await user('Maya Patel');
@@ -555,40 +734,61 @@ test('the catch-up counts what is waiting without writing, sending or printing a
   const sam = await user('Sam Lee');
   const withPhone = await user('Pat Phone');
   const unconfirmed = await user('Uma Unconfirmed', { verified: false });
+  const emailedLastWeek = await user('Lee Lastweek');
   await pool.query("INSERT INTO device_tokens (user_id, token) VALUES ($1, 'tok-1')", [withPhone.id]);
+  await pool.query(
+    "INSERT INTO push_sends (user_id, push_type, outcome, created_at) VALUES ($1, 'friend_request', 'emailed', NOW() - INTERVAL '6 days')",
+    [emailedLastWeek.id]
+  );
   await request(maya, sam);
-  await request(noor, sam);          // same person: covered by the first
-  await request(maya, withPhone);    // has a device: not this script's business
-  await request(maya, unconfirmed);  // no confirmed address
+  await request(noor, sam);              // same person as the newest request below
+  await request(maya, withPhone);        // has a device: not this script's business
+  await request(maya, unconfirmed);      // no proved address
+  await request(maya, emailedLastWeek);  // an earlier run already told them
+  // One sender, five more people: the run lets one sender cause three.
+  const crowd = [];
+  for (let i = 0; i < 5; i += 1) {
+    const p = await user(`Crowd ${i}`);
+    crowd.push(p);
+    await request(noor, p);
+  }
+  // The newest request is read first, so this one is Sam's email and the two
+  // older requests to Sam are covered by it.
+  const olive = await user('Olive Park');
+  await request(olive, sam);
+  // Invites are counted and left alone, even one only the host could have sent.
   const solo = await plan(maya, { name: 'Solo host plan', when: '2 days' });
-  await invite(solo, maya, noor);    // only the host could have sent it
-  const shared = await plan(maya, { name: 'Shared plan', when: '2 days' });
-  await pool.query("INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted')", [shared, sam.id]);
-  await invite(shared, maya, unconfirmed); // two people could have sent it
+  await invite(solo, maya, noor);
+
+  const everybody = [maya, noor, sam, withPhone, unconfirmed, emailedLastWeek, olive, ...crowd];
+  const emailedRows = async () => (await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n;
 
   const dry = runScript([]);
   assert.strictEqual(dry.status, 0, dry.text);
-  assert.ok(dry.text.includes('friend requests waiting on an account with no device: 3'), dry.text);
-  assert.ok(dry.text.includes('plan invites waiting on an account with no device: 2 (1 left alone'), dry.text);
-  assert.ok(dry.text.includes('counts only (nothing written, nothing sent):'), dry.text);
-  assert.ok(dry.text.includes('friend_request: would_mail: 1'), dry.text);
-  assert.ok(dry.text.includes('friend_request: person already covered: 1'), dry.text);
-  assert.ok(dry.text.includes('friend_request: not_waiting: 1'), dry.text);
-  assert.ok(dry.text.includes('flock_invite: would_mail: 1'), dry.text);
-  for (const person of [maya, noor, sam, withPhone, unconfirmed]) {
+  assert.ok(dry.text.includes('friend requests waiting on an account with no device: 10'), dry.text);
+  assert.ok(dry.text.includes('plan invites waiting on an account with no device: 1 (left alone: who sent them is not recorded)'), dry.text);
+  assert.ok(dry.text.includes('friend requests, counts only (nothing written, nothing sent):'), dry.text);
+  assert.ok(dry.text.includes('would_mail: 4'), dry.text);                       // sam, and three of the crowd
+  assert.ok(dry.text.includes('person already covered by this run: 2'), dry.text);
+  assert.ok(dry.text.includes('not_waiting: 1'), dry.text);                      // the unproved address
+  assert.ok(dry.text.includes('emailed in the last thirty days: 1'), dry.text);
+  assert.ok(dry.text.includes('sender already caused three: 2'), dry.text);
+  for (const person of everybody) {
     assert.ok(!dry.text.includes(person.email) && !dry.text.includes(person.name), 'no name and no address in the output');
   }
-  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+  assert.strictEqual(await emailedRows(), 1, 'only the row this test wrote');
 
   // --send with the switch off sends nothing and says why.
   const off = runScript(['--send'], { NO_DEVICE_EMAIL_ENABLED: '' });
   assert.strictEqual(off.status, 0, off.text);
   assert.ok(off.text.includes('NO_DEVICE_EMAIL_ENABLED is not true in this environment, so nothing was sent.'), off.text);
-  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+  assert.ok(!off.text.includes('sent:'), off.text);
+  assert.strictEqual(await emailedRows(), 1);
 
   // --send with the switch on and no mail provider: every claim is handed back.
   const noKey = runScript(['--send'], { NO_DEVICE_EMAIL_ENABLED: 'true', RESEND_API_KEY: '' });
   assert.strictEqual(noKey.status, 0, noKey.text);
-  assert.ok(noKey.text.includes('friend_request: no_mailer'), noKey.text);
-  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+  assert.ok(noKey.text.includes('no_mailer: '), noKey.text);
+  assert.ok(!noKey.text.includes('  sent: '), noKey.text);
+  assert.strictEqual(await emailedRows(), 1);
 });

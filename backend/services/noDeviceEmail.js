@@ -13,7 +13,9 @@
 // place every push ends, and only for the outcome "this account has no device
 // at all". By then the push pipeline has already refused a blocked pair, a
 // banned sender and a finished plan, and has not rung anybody who has the app
-// open. This file adds what an email needs on top of that.
+// open. Nothing here leans on that: every rule below is read again from the
+// database, so the catch-up script and a push released hours after it was
+// written get the same answer.
 //
 // THE RULES, each one a refusal:
 //   * OFF unless NO_DEVICE_EMAIL_ENABLED=true. Nothing is read or written
@@ -21,37 +23,52 @@
 //   * Two kinds only: friend_request and flock_invite.
 //   * STILL TRUE. The request is still pending, or the invite is still an
 //     unanswered invite to a plan that has not been called off, finished or
-//     started. Read here, at send time, because a push can be held for quiet
-//     hours or retried and arrive hours after the tap that caused it.
-//   * NO DEVICE, READ AGAIN HERE. The push path can also report "nothing
-//     sent, nothing failed" for a retry aimed at one device that has since
-//     gone, or when the push provider is not running. The email says the
-//     account has no phone with notifications on, so that is checked against
-//     the device table itself and not taken from the caller.
-//   * A CONFIRMED ADDRESS. The recipient's email_verified is true. An address
-//     nobody confirmed may be somebody else's, and this would be mail about a
-//     stranger's social life sent to them.
+//     started, from somebody who is in it and whom the recipient's own
+//     "friends only" choice still lets invite them. Neither account is banned
+//     and neither has blocked the other.
+//   * NO DEVICE, READ HERE. The push path can also report "nothing sent,
+//     nothing failed" for a retry aimed at one device that has since gone, or
+//     when the push provider is not running. The email says the account has no
+//     phone with notifications on, so that is checked against the device table
+//     itself and not taken from the caller.
+//   * AN ADDRESS ITS OWNER PROVED. email_verified alone is not that: a profile
+//     edit before round 18 left the flag on for an address nobody confirmed,
+//     and accounts older than migration 011 were waved through without a
+//     link. So the address the row holds must be the address it proved
+//     (verified_email), and the proof must be one that can be pointed at: a
+//     confirmation link that was clicked for this address, or a provider
+//     sign-up made after confirmation existed. An address that fails this may
+//     be a stranger's, and this would be mail about somebody's social life.
+//   * NOT ON THE DO-NOT-MAIL LIST, read fresh from the table in the same
+//     statement. The shared lookup (services/emailSuppression.js) caches for
+//     five minutes and mails anyway when the database cannot answer, which is
+//     right for a password reset and wrong for optional mail. Here a failed
+//     read is a failed statement, and nothing is sent.
 //   * ONE A DAY PER PERSON, whoever is asking and whatever kind. The claim is
-//     a row in the push ledger (push_sends, outcome 'emailed'), taken under a
-//     per-recipient advisory lock so two requests landing together cannot both
-//     win, and deleted again if nothing left the building. The ledger is the
-//     record the privacy policy already describes: that a notification was
-//     sent, no text, thirty days.
+//     a row in the push ledger (push_sends, outcome 'emailed'). It is taken
+//     under a per-recipient advisory lock, and every rule above is read AGAIN
+//     inside that lock, so a device registered, an address changed or a
+//     request withdrawn while this call waited its turn is seen. The claim is
+//     deleted again if nothing left the building. The ledger is the record the
+//     privacy policy already describes: that a notification was sent, no text,
+//     thirty days.
 //   * A SENDER CANNOT USE IT AS A MAILER. Ten an hour and twenty a day per
-//     account, counted here. The names in the message are cleaned by the
-//     template (templates/noDeviceEmail.js).
-//   * OPTIONAL MAIL. Category 'activity', so the do-not-mail list stops it for
-//     an address that unsubscribed, and every message carries the stop link
-//     (routes/unsubscribe.js, /activity) as a header and in its last lines.
+//     account, counted in this process like every other allowance here (a
+//     restart clears it; the doors that create a request or an invite have
+//     their own limits in front of this one). The names in the message are
+//     cleaned by the template (templates/noDeviceEmail.js).
+//   * OPTIONAL MAIL. Category 'activity', and every message carries the stop
+//     link (routes/unsubscribe.js, /activity) as a header and in its last
+//     lines.
 //
 // Never throws. The caller is the push path, and an email that cannot be sent
 // must not become an error on a friend request.
 // ---------------------------------------------------------------------------
 const pool = require('../config/database');
 const emailService = require('./emailService');
-const { ACTIVITY_CATEGORY } = require('./emailSuppression');
 const { createUserBudget } = require('../utils/probeBudget');
 const { inviteBase } = require('../utils/inviteBase');
+const { acceptsInvitesFromSql } = require('../utils/invitesAndSuggestions');
 const template = require('../templates/noDeviceEmail');
 
 const KINDS = new Set(['friend_request', 'flock_invite']);
@@ -65,31 +82,58 @@ function enabled() {
   return String(process.env.NO_DEVICE_EMAIL_ENABLED || '').toLowerCase() === 'true';
 }
 
-// A request that is still waiting, between two accounts in good standing, with
-// an address its owner confirmed. requester and addressee are read in the
+// The recipient (alias r) is an account in good standing with no device and
+// an address it proved. The date is the day after address confirmation went
+// live (migration 011): a provider sign-up made from then on recorded the
+// address the provider vouched for, and one made before it was grandfathered
+// with whatever the row held.
+const RECIPIENT_SQL = `r.is_banned IS NOT TRUE
+     AND r.email IS NOT NULL
+     AND r.email_verified = true
+     AND r.verified_email IS NOT NULL
+     AND lower(btrim(r.verified_email)) = lower(btrim(r.email))
+     AND (EXISTS (SELECT 1 FROM email_verifications ev
+                   WHERE ev.user_id = r.id
+                     AND ev.used_at IS NOT NULL
+                     AND lower(btrim(ev.email)) = lower(btrim(r.email)))
+          OR (r.oauth_provider IS NOT NULL AND r.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'))
+     AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = r.id)`;
+
+// The sender (alias s) is in good standing, and neither has blocked the other.
+const PAIR_SQL = `s.is_banned IS NOT TRUE
+     AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                      WHERE (b.blocker_id = r.id AND b.blocked_id = s.id)
+                         OR (b.blocker_id = s.id AND b.blocked_id = r.id))`;
+
+// Returned, not filtered on, so "this address asked us to stop" is told apart
+// from "nothing is waiting" in the log and in the catch-up's counts.
+const SUPPRESSED_SQL = `EXISTS (SELECT 1 FROM email_suppressions es
+                  WHERE es.email = lower(btrim(r.email))) AS suppressed`;
+
+// A request that is still waiting. requester and addressee are read in the
 // direction the push was sent: a revived request is rewritten in its new
 // asker's direction (routes/friends.js reRequestDeclined), so this holds for
 // every door that sends one.
 const FRIEND_REQUEST_SQL = `SELECT r.name AS to_name, r.email AS to_email,
-         s.name AS from_name, s.friend_code AS from_code
+         s.name AS from_name, s.friend_code AS from_code,
+         ${SUPPRESSED_SQL}
     FROM friendships f
     JOIN users r ON r.id = f.addressee_id
     JOIN users s ON s.id = f.requester_id
    WHERE f.addressee_id = $1::int
      AND f.requester_id = $2::int
      AND f.status = 'pending'
-     AND r.is_banned IS NOT TRUE
-     AND r.email_verified = true
-     AND r.email IS NOT NULL
-     AND s.is_banned IS NOT TRUE
-     AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = r.id)
+     AND ${RECIPIENT_SQL}
+     AND ${PAIR_SQL}
    LIMIT 1`;
 
 // An invite nobody has answered, to a plan that is still on and has not
-// started, from somebody who is in it. event_time is a naive UTC column, read
-// the way every other naive window here is.
+// started, from somebody who is in it and may still invite this person.
+// event_time is a naive UTC column, read the way every other naive window here
+// is.
 const FLOCK_INVITE_SQL = `SELECT r.name AS to_name, r.email AS to_email,
-         s.name AS from_name, fl.name AS plan_name
+         s.name AS from_name, fl.name AS plan_name,
+         ${SUPPRESSED_SQL}
     FROM flock_members m
     JOIN flocks fl ON fl.id = m.flock_id
     JOIN users r ON r.id = m.user_id
@@ -99,14 +143,12 @@ const FLOCK_INVITE_SQL = `SELECT r.name AS to_name, r.email AS to_email,
      AND m.status = 'invited'
      AND fl.status IN ('planning', 'confirmed')
      AND (fl.event_time IS NULL OR fl.event_time > (NOW() AT TIME ZONE 'UTC'))
-     AND r.is_banned IS NOT TRUE
-     AND r.email_verified = true
-     AND r.email IS NOT NULL
-     AND s.is_banned IS NOT TRUE
      AND (fl.creator_id = s.id OR EXISTS (
            SELECT 1 FROM flock_members sm
             WHERE sm.flock_id = fl.id AND sm.user_id = s.id AND sm.status = 'accepted'))
-     AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = r.id)
+     AND ${acceptsInvitesFromSql('r', '$2')}
+     AND ${RECIPIENT_SQL}
+     AND ${PAIR_SQL}
    LIMIT 1`;
 
 const LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('no-device-email:' || $1::text))";
@@ -131,22 +173,47 @@ function asId(value) {
   return n >= 1 && n <= 2147483647 ? n : null;
 }
 
-// Today's one email for this person, or nothing. The lock is per recipient and
-// lives for this transaction only; the read after it sees every claim that
-// committed before the lock was granted.
-async function claimToday(userId, kind) {
+// The one read every decision is made from. `db` is the pool, or the client
+// that holds the recipient's lock.
+async function readWaiting(db, want) {
+  const found = want.kind === 'flock_invite'
+    ? await db.query(FLOCK_INVITE_SQL, [want.to, want.from, want.flockId])
+    : await db.query(FRIEND_REQUEST_SQL, [want.to, want.from]);
+  return found && Array.isArray(found.rows) && found.rows[0] ? found.rows[0] : null;
+}
+
+// Why this row is not mailed, or null when it is.
+function refusal(row) {
+  if (!row) return 'not_waiting';
+  if (!emailService.isMailableAddress(row.to_email)) return 'unmailable';
+  if (row.suppressed !== false) return 'suppressed';
+  return null;
+}
+
+// Today's one email for this person: { claimId, row }, or { skipped }. The
+// lock is per recipient and lives for this transaction only. Everything is
+// read after it is granted, so the row that comes back is the one that was
+// true when the claim was written, and a second caller sees the first one's
+// claim.
+async function claimToday(want) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(LOCK_SQL, [String(userId)]);
-    const seen = await client.query(SEEN_SQL, [userId, RECIPIENT_WINDOW_HOURS]);
+    await client.query(LOCK_SQL, [String(want.to)]);
+    const row = await readWaiting(client, want);
+    const why = refusal(row);
+    if (why) {
+      await client.query('ROLLBACK');
+      return { skipped: why };
+    }
+    const seen = await client.query(SEEN_SQL, [want.to, RECIPIENT_WINDOW_HOURS]);
     if (seen.rows.length > 0) {
       await client.query('ROLLBACK');
-      return null;
+      return { skipped: 'already_today' };
     }
-    const row = await client.query(CLAIM_SQL, [userId, kind]);
+    const claim = await client.query(CLAIM_SQL, [want.to, want.kind]);
     await client.query('COMMIT');
-    return row.rows[0].id;
+    return { claimId: claim.rows[0].id, row };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -175,25 +242,33 @@ function linkFor(kind, row, flockId) {
   return `${web}/app?tab=requests`;
 }
 
+// What the caller asked for, as ids, or null.
+function wanted(userId, data) {
+  const kind = data && data.type ? String(data.type) : '';
+  if (!KINDS.has(kind)) return { skipped: 'kind' };
+  const to = asId(userId);
+  const from = asId(data.fromUserId);
+  const flockId = kind === 'flock_invite' ? asId(data.flockId) : null;
+  if (!to || !from || to === from || (kind === 'flock_invite' && !flockId)) return { skipped: 'ids' };
+  return { kind, to, from, flockId };
+}
+
 async function emailInsteadOfPush(userId, data = {}) {
   try {
     if (!enabled()) return { skipped: 'off' };
-    const kind = data && data.type ? String(data.type) : '';
-    if (!KINDS.has(kind)) return { skipped: 'kind' };
-    const to = asId(userId);
-    const from = asId(data.fromUserId);
-    const flockId = kind === 'flock_invite' ? asId(data.flockId) : null;
-    if (!to || !from || to === from || (kind === 'flock_invite' && !flockId)) return { skipped: 'ids' };
+    const want = wanted(userId, data);
+    if (want.skipped) return want;
+    const { kind, to, from, flockId } = want;
 
-    const found = kind === 'flock_invite'
-      ? await pool.query(FLOCK_INVITE_SQL, [to, from, flockId])
-      : await pool.query(FRIEND_REQUEST_SQL, [to, from]);
-    const row = found && Array.isArray(found.rows) ? found.rows[0] : null;
-    if (!row) return { skipped: 'not_waiting' };
-    if (!emailService.isMailableAddress(row.to_email)) return { skipped: 'unmailable' };
+    // A first look without the lock, so the common "nothing to send" costs one
+    // statement and no transaction. The answer that counts is the one read
+    // under the lock below.
+    const early = refusal(await readWaiting(pool, want));
+    if (early) return { skipped: early };
 
-    const claimId = await claimToday(to, kind);
-    if (!claimId) return { skipped: 'already_today' };
+    const claim = await claimToday(want);
+    if (claim.skipped) return { skipped: claim.skipped };
+    const { claimId, row } = claim;
 
     let keep = false;
     try {
@@ -210,7 +285,10 @@ async function emailInsteadOfPush(userId, data = {}) {
       };
       const result = await emailService.sendEmail({
         to: address,
-        category: ACTIVITY_CATEGORY,
+        // A literal on purpose: __tests__/emailDeliverability.test.js lets a send
+        // site name its category only as a string it can read. It is
+        // emailSuppression.ACTIVITY_CATEGORY, and a test holds the two equal.
+        category: 'activity',
         purpose: kind === 'flock_invite' ? 'a plan invite that found no phone' : 'a friend request that found no phone',
         subject: template.noDeviceEmailSubject(input),
         html: template.renderNoDeviceEmailHtml(input),
@@ -244,13 +322,26 @@ async function emailInsteadOfPush(userId, data = {}) {
   }
 }
 
+// What emailInsteadOfPush would decide for this person right now, without a
+// lock, a claim or a send (scripts/announceWaiting.js counts with it). Throws
+// when the database cannot answer, so a count is never a guess.
+async function wouldEmail(userId, data = {}) {
+  const want = wanted(userId, data);
+  if (want.skipped) return want.skipped;
+  const why = refusal(await readWaiting(pool, want));
+  if (why) return why;
+  const seen = await pool.query(SEEN_SQL, [want.to, RECIPIENT_WINDOW_HOURS]);
+  return seen.rows.length > 0 ? 'already_today' : 'would_mail';
+}
+
 module.exports = {
   emailInsteadOfPush,
+  wouldEmail,
   enabled,
   KINDS,
   EMAILED,
   RECIPIENT_WINDOW_HOURS,
   SENDER_HOURLY,
   SENDER_DAILY,
-  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, LOCK_SQL, SEEN_SQL, CLAIM_SQL, RELEASE_SQL, senderBudget, linkFor, asId },
+  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, LOCK_SQL, SEEN_SQL, CLAIM_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
 };
