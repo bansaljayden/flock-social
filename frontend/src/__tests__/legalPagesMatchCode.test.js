@@ -613,14 +613,72 @@ describe('privacy claims that depend on how the code behaves', () => {
     expect(privacy).not.toMatch(/so nothing can walk past it/);
   });
 
-  test('the digest opt-out flips a setting; only the waitlist link writes a suppression row', () => {
+  test('the digest opt-out flips a setting; the waitlist link and the stop link on a request or invite email write a suppression row', () => {
     const digest = read('backend', 'routes', 'venueDigest.js');
     const unsub = read('backend', 'routes', 'unsubscribe.js');
     expect(digest).toMatch(/notification_prefs/);
     expect(digest).not.toMatch(/require\(.*emailSuppression/);
     expect(unsub).toMatch(/suppress\(address, 'unsubscribe'/);
-    expect(privacy).toMatch(/Unsubscribing from the waitlist writes your address to a do-not-mail list/);
+    // The stop link in the email that stands in for a notification is a
+    // second page on the same router, and it records the opt-out the way the
+    // waitlist link does.
+    expect(unsub).toMatch(/router\.post\('\/activity', tokenValidator, recordOptOut\(ACTIVITY\)\)/);
+    expect(privacy).toMatch(/Unsubscribing from the waitlist,\s+or stopping the friend request and plan invite emails, writes your address to\s+a do-not-mail list/);
     expect(privacy).toMatch(/switches off a setting on your venue account/);
+  });
+
+  test('the email that stands in for a notification does what the policy says it does', () => {
+    const service = read('backend', 'services', 'noDeviceEmail.js');
+    const template = read('backend', 'templates', 'noDeviceEmail.js');
+    const text = flat(privacy);
+
+    // "has no phone to reach": two kinds only, and only when the account has
+    // no device at all.
+    expect(service).toMatch(/const KINDS = new Set\(\['friend_request', 'flock_invite'\]\);/);
+    expect(service).toMatch(/AND NOT EXISTS \(SELECT 1 FROM device_tokens d WHERE d\.user_id = r\.id\)/);
+    expect(text).toMatch(/Email you when a friend request or a plan invite has no phone to reach/);
+
+    // "someone who is your friend, used your friend code, or shares a friend
+    // or a plan with you": both statements carry the link clause.
+    expect(service).toMatch(/AND \(f\.via_code IS TRUE OR \$\{COMMON_FRIEND_SQL\} OR \$\{SHARED_PLAN_SQL\}\)/);
+    expect(service).toMatch(/AND \(\$\{FRIENDS_SQL\} OR \$\{COMMON_FRIEND_SQL\} OR \$\{SHARED_PLAN_SQL\}\)/);
+    expect(text).toMatch(/if it comes from someone who is your friend, used your friend code, or shares a friend or a plan with you/);
+
+    // "At most once a day, to an address you confirmed".
+    expect(service).toMatch(/const RECIPIENT_WINDOW_HOURS = 24;/);
+    expect(service).toMatch(/AND lower\(btrim\(r\.verified_email\)\) = lower\(btrim\(r\.email\)\)/);
+    expect(text).toMatch(/At most once a day, to an address you confirmed/);
+
+    // "every one of these emails has a link that stops them", and it is
+    // optional mail.
+    expect(service).toMatch(/category: 'activity',/);
+    expect(service).toMatch(/'List-Unsubscribe': `<\$\{stopUrl\}>`/);
+    expect(template).toMatch(/Stop these emails: \$\{input\.stopUrl\}/);
+    expect(text).toMatch(/every one of these emails has a link that stops them/);
+    expect(text).toMatch(/Optional email, which today means the waitlist emails, the Monday venue email and the friend request and plan invite emails/);
+
+    // What Resend is handed: a first name, the other person's name and the
+    // plan's name.
+    expect(template).toMatch(/function parts\(\{ kind, toName, fromName, planName \}\)/);
+    expect(template).toMatch(/const to = firstName\(toName\);/);
+    expect(text).toMatch(/the friend request and plan invite emails \(with your first name, the other person's name and the plan's name\)/);
+
+    // The ledger line: the claim is a row in the push ledger.
+    expect(service).toMatch(/INSERT INTO push_sends \(user_id, push_type, outcome\)/);
+    expect(service).toMatch(/const EMAILED = 'emailed';/);
+    expect(text).toMatch(/records that a notification was sent, or that an email was sent in its place, with no message text/);
+
+    // And the mirror for crawlers says the same.
+    const mirror = read('frontend', 'api', 'marketing-page.js');
+    for (const sentence of [
+      'Email you when a friend request or a plan invite has no phone to reach, if it comes from someone who is your friend, used your friend code, or shares a friend or a plan with you.',
+      "and the friend request and plan invite emails (with your first name, the other person's name and the plan's name)",
+      'or stopping the friend request and plan invite emails, writes your address to a do-not-mail list',
+      'or that an email was sent in its place',
+      'the Monday venue email and the friend request and plan invite emails, carries',
+    ]) {
+      expect(mirror).toContain(sentence);
+    }
   });
 
   test('invite links expire at the LATER of the two windows, which is what the policy now says', () => {
