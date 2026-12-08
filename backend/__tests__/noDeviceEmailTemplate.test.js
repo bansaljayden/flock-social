@@ -95,6 +95,9 @@ test('a web address in another script, or written with look-alike dots, is not p
     `evil${c(0x3002)}com`,                                                // ideographic full stop
     `evil${c(0x2024)}com`,                                                // one dot leader
     `win at caf${c(0xe9)}.com tonight`,
+    // Hindi: the name ends in a vowel mark and the ending has one inside it.
+    `${c(0x939, 0x93f, 0x902, 0x926, 0x940)}.${c(0x915, 0x949, 0x92e)}`,
+    `x${c(0x94d)}.${c(0x915, 0x949, 0x92e)}`,
   ];
   for (const bad of addresses) {
     assert.strictEqual(shown(bad, 60), '', JSON.stringify(bad));
