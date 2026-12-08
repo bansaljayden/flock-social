@@ -117,12 +117,20 @@ function enabled() {
 // unconfirmed, and one made before it was waved through with whatever address
 // the row held. The last clause before the device check is the trace of how
 // the address was proved, which a seeded account does not have.
+//
+// The date-of-birth line is for an account whose owner gave an under-13 date
+// at a sign-in. That freezes the account and ends its sessions without
+// banning it (routes/auth.js enforceDobOnLogin), and nothing is sent to it.
+// No date on file is not an under-13 date: an account made in the iPhone app
+// has none.
 const RECIPIENT_SQL = `r.is_banned IS NOT TRUE
      AND r.email IS NOT NULL
      AND r.email_verified = true
      AND r.verified_email IS NOT NULL
      AND lower(btrim(r.verified_email)) = lower(btrim(r.email))
      AND r.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'
+     AND (r.date_of_birth IS NULL
+          OR r.date_of_birth <= ((NOW() AT TIME ZONE 'UTC')::date - INTERVAL '13 years'))
      AND (r.oauth_provider IS NOT NULL
           OR EXISTS (SELECT 1 FROM email_verifications ev
                       WHERE ev.user_id = r.id
@@ -138,8 +146,22 @@ const PAIR_SQL = `s.is_banned IS NOT TRUE
 
 // Returned, not filtered on, so "this address asked us to stop" is told apart
 // from "nothing is waiting" in the log.
+//
+// Matched on the mailbox as well as the spelling. Gmail delivers j.doe@ and
+// jdoe@ to one person, and the doors do not agree on which they store: the
+// waitlist keeps the form without dots, a Google sign-in keeps the provider's.
+// Somebody who stopped Flock email under one spelling has stopped it.
+// canonicalSql is routes/auth.js EMAIL_CANONICAL_SQL with the column named;
+// that file is not required here because it loads the whole sign-in router,
+// and a test holds the two expressions equal.
+const canonicalSql = (column) => `(CASE
+            WHEN split_part(LOWER(${column}), '@', 2) IN ('gmail.com', 'googlemail.com')
+              THEN regexp_replace(split_part(split_part(LOWER(${column}), '@', 1), '+', 1), '\\.', '', 'g') || '@gmail.com'
+            ELSE LOWER(${column})
+          END)`;
 const SUPPRESSED_SQL = `EXISTS (SELECT 1 FROM email_suppressions es
-                  WHERE es.email = lower(btrim(r.email))) AS suppressed`;
+                  WHERE es.email = lower(btrim(r.email))
+                     OR ${canonicalSql('btrim(es.email)')} = ${canonicalSql('btrim(r.email)')}) AS suppressed`;
 
 // A request that is still waiting. requester and addressee are read in the
 // direction the push was sent: a revived request is rewritten in its new
@@ -372,5 +394,5 @@ module.exports = {
   RECIPIENT_WINDOW_HOURS,
   SENDER_HOURLY,
   SENDER_DAILY,
-  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, FRIEND_REQUEST_CLAIM_SQL, FLOCK_INVITE_CLAIM_SQL, LOCK_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
+  __test: { canonicalSql, FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, FRIEND_REQUEST_CLAIM_SQL, FLOCK_INVITE_CLAIM_SQL, LOCK_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
 };
