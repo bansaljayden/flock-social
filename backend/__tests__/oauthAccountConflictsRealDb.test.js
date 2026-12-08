@@ -976,6 +976,31 @@ test('H: an address change in flight when Apple claims the account moves nothing
   assert.equal(await graceRows(), before, 'and nothing was recorded as given up');
 });
 
+test('H: a password change in flight when the account is frozen as under 13 writes nothing and opens no session', async () => {
+  const who = person();
+  const { row, session } = await typedPasswordAccount(who.email);
+  // What a sign-in with an under-13 date does (enforceDobOnLogin): the date is
+  // stored and every session is ended. Neither the provider nor the password
+  // moves.
+  const restore = justBefore(PROFILE_WRITE, () => pool.query(
+    "UPDATE users SET date_of_birth = (NOW() - INTERVAL '10 years')::date, token_version = token_version + 1 WHERE id = $1",
+    [row.id]
+  ));
+  let r;
+  try {
+    r = await saveProfile(session, { current_password: OLD_PASSWORD, new_password: NEW_PASSWORD });
+  } finally {
+    restore();
+  }
+  assert.equal(r.status, 409, r.text);
+  assert.equal(r.body.token, undefined, 'no session is handed back');
+  const after = await rowById(row.id);
+  assert.ok(await bcrypt.compare(OLD_PASSWORD, after.password), 'the password is the one it had');
+  assert.equal(after.token_version, row.token_version + 1, 'only the freeze ended the sessions');
+  const me = await fetch(`${base}/api/auth/me`, { headers: { Authorization: `Bearer ${session}` } });
+  assert.equal(me.status, 401, 'and the session the save was sent under stays ended');
+});
+
 test('H: an address change on an account nobody else touched is written, and unconfirmed', async () => {
   const who = person();
   const { row, session } = await typedPasswordAccount(who.email);

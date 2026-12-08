@@ -1628,7 +1628,7 @@ router.put('/profile',
       // their number and it is the number that moved. NULL on every other edit,
       // so COALESCE leaves the stored choice alone.
       const nextPhoneHash = changingPhone ? phoneDiscoveryHash(phone) : null;
-      // THE WRITE NAMES THE SIGN-IN THE DECISION READ ($11/$12). Every check
+      // THE WRITE NAMES THE SIGN-IN THE DECISION READ ($11/$12/$13). Every check
       // above (the current password, "a provider account cannot change its
       // address", "a provider account has no password to change") read the row
       // fetched at the top, and the password compare then takes long enough
@@ -1638,6 +1638,11 @@ router.put('/profile',
       // back onto the claimed row and answered with a new session for whoever
       // sent it. So it writes only while the row still has the provider and
       // the password hash that were read, and a row that moved gets nothing.
+      // The session version is named too ($13). Everything that ends an
+      // account's sessions raises it, and some of those touch neither column:
+      // an under-13 date given at another sign-in freezes the account that
+      // way, and so does "sign out everywhere". A save sent under a session
+      // that has since been ended does not land, and so mints no new one.
       // `db` is the pool for an ordinary edit and a transaction's client when
       // the address moves off one the row proved (see vacatedGraceHash below).
       const runProfileUpdate = (db) => db.query(
@@ -1657,6 +1662,7 @@ router.put('/profile',
          WHERE id = $6
            AND oauth_provider IS NOT DISTINCT FROM $11::text
            AND password IS NOT DISTINCT FROM $12::text
+           AND token_version IS NOT DISTINCT FROM $13::int
          RETURNING id, email, name, phone, phone_discoverable, interests, role, profile_image_url, bio, email_verified, token_version, created_at, updated_at`,
         // Only write the email column on a real change, so an unchanged form
         // never silently rewrites a stored address into its normalized form.
@@ -1683,6 +1689,7 @@ router.put('/profile',
           changingPhone ? Boolean(user.phone_discoverable) && Boolean(nextPhoneHash) : null,
           user.oauth_provider ?? null,
           user.password ?? null,
+          user.token_version ?? null,
         ]
       );
 
@@ -1724,7 +1731,7 @@ router.put('/profile',
         result = await runProfileUpdate(pool);
       }
       if (result.rows.length === 0) {
-        console.warn(`[users] profile save for account ${req.user.id} not written: its sign-in changed while the save was in flight`);
+        console.warn(`[users] profile save for account ${req.user.id} not written: its sign-in or sessions changed while the save was in flight`);
         return res.status(409).json({ error: 'Your account changed while this was saving. Try again.' });
       }
 
