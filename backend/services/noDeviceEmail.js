@@ -35,10 +35,14 @@
 //     edit before round 18 left the flag on for an address nobody confirmed,
 //     and accounts older than migration 011 were waved through without a
 //     link. So the address the row holds must be the address it proved
-//     (verified_email), and the proof must be one that can be pointed at: a
-//     confirmation link that was clicked for this address, or a provider
-//     sign-up made after confirmation existed. An address that fails this may
-//     be a stranger's, and this would be mail about somebody's social life.
+//     (verified_email), and the account must have been made after address
+//     confirmation existed. From then on the flag is written in three places
+//     only: a clicked link, a provider that vouched for the address, and the
+//     script that seeds Flock's own review account. An older account is left
+//     out even if it has confirmed an address since, because the links table
+//     cannot show that: a link's used_at is also stamped when a newer link
+//     replaces it. An address that fails this may be a stranger's, and this
+//     would be mail about somebody's social life.
 //   * NOT ON THE DO-NOT-MAIL LIST, read fresh from the table in the same
 //     statement. The shared lookup (services/emailSuppression.js) caches for
 //     five minutes and mails anyway when the database cannot answer, which is
@@ -46,12 +50,13 @@
 //     read is a failed statement, and nothing is sent.
 //   * ONE A DAY PER PERSON, whoever is asking and whatever kind. The claim is
 //     a row in the push ledger (push_sends, outcome 'emailed'). It is taken
-//     under a per-recipient advisory lock, and every rule above is read AGAIN
-//     inside that lock, so a device registered, an address changed or a
-//     request withdrawn while this call waited its turn is seen. The claim is
-//     deleted again if nothing left the building. The ledger is the record the
-//     privacy policy already describes: that a notification was sent, no text,
-//     thirty days.
+//     under a per-recipient advisory lock, by ONE statement that reads every
+//     rule above, reads today's claims and writes the new one from the same
+//     snapshot. So a device registered, an address changed or a request
+//     withdrawn while this call waited its turn is seen, and nothing can
+//     change between the read and the claim. The claim is deleted again if
+//     nothing left the building. The ledger is the record the privacy policy
+//     already describes: that a notification was sent, no text, thirty days.
 //   * A SENDER CANNOT USE IT AS A MAILER. Ten an hour and twenty a day per
 //     account, counted in this process like every other allowance here (a
 //     restart clears it; the doors that create a request or an invite have
@@ -60,6 +65,14 @@
 //   * OPTIONAL MAIL. Category 'activity', and every message carries the stop
 //     link (routes/unsubscribe.js, /activity) as a header and in its last
 //     lines.
+//
+// ONE THING THIS CANNOT SEE. Who invited somebody is not stored on the invite,
+// so the sender is the one the push names. A push written for an invite can be
+// held overnight; if the recipient declines in that time and a second member
+// of the same plan invites them again, the email at release names the first
+// member. Both are in the plan, the first did invite this person, and a block
+// against the first is still read here. Closing it needs the inviter stored
+// on the row, which is a schema change of its own.
 //
 // Never throws. The caller is the push path, and an email that cannot be sent
 // must not become an error on a friend request.
@@ -84,19 +97,15 @@ function enabled() {
 
 // The recipient (alias r) is an account in good standing with no device and
 // an address it proved. The date is the day after address confirmation went
-// live (migration 011): a provider sign-up made from then on recorded the
-// address the provider vouched for, and one made before it was grandfathered
-// with whatever the row held.
+// live (migration 011, 2026-08-14): an account made from then on starts
+// unconfirmed, and one made before it was waved through with whatever address
+// the row held.
 const RECIPIENT_SQL = `r.is_banned IS NOT TRUE
      AND r.email IS NOT NULL
      AND r.email_verified = true
      AND r.verified_email IS NOT NULL
      AND lower(btrim(r.verified_email)) = lower(btrim(r.email))
-     AND (EXISTS (SELECT 1 FROM email_verifications ev
-                   WHERE ev.user_id = r.id
-                     AND ev.used_at IS NOT NULL
-                     AND lower(btrim(ev.email)) = lower(btrim(r.email)))
-          OR (r.oauth_provider IS NOT NULL AND r.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'))
+     AND r.created_at >= TIMESTAMPTZ '2026-08-15 00:00:00+00'
      AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = r.id)`;
 
 // The sender (alias s) is in good standing, and neither has blocked the other.
@@ -159,9 +168,27 @@ const SEEN_SQL = `SELECT 1 FROM push_sends
      AND created_at > NOW() - make_interval(hours => $2::int)
    LIMIT 1`;
 
-const CLAIM_SQL = `INSERT INTO push_sends (user_id, push_type, outcome)
-  VALUES ($1::int, $2::varchar, 'emailed')
-  RETURNING id`;
+// The read and the claim in one statement, so both come from one snapshot:
+// the row that says "mail this person" (w), whether they were mailed in the
+// last day (seen), and the claim, written only when w has a row that is not on
+// the do-not-mail list and seen says no. Run inside the recipient's lock.
+// `kind` and `hours` are the bind markers after the ones the read itself uses.
+function claimSql(waiting, kind, hours) {
+  return `WITH w AS (${waiting}),
+     seen AS (SELECT EXISTS (SELECT 1 FROM push_sends p
+                              WHERE p.user_id = $1::int
+                                AND p.outcome = 'emailed'
+                                AND p.created_at > NOW() - make_interval(hours => ${hours}::int)) AS today),
+     c AS (INSERT INTO push_sends (user_id, push_type, outcome)
+           SELECT $1::int, ${kind}::varchar, 'emailed'
+             FROM w, seen
+            WHERE w.suppressed IS FALSE AND seen.today IS FALSE
+           RETURNING id)
+   SELECT w.*, seen.today AS seen_today, (SELECT id FROM c) AS claim_id
+     FROM w, seen`;
+}
+const FRIEND_REQUEST_CLAIM_SQL = claimSql(FRIEND_REQUEST_SQL, '$3', '$4');
+const FLOCK_INVITE_CLAIM_SQL = claimSql(FLOCK_INVITE_SQL, '$4', '$5');
 
 const RELEASE_SQL = "DELETE FROM push_sends WHERE id = $1::bigint AND outcome = 'emailed'";
 
@@ -182,38 +209,35 @@ async function readWaiting(db, want) {
   return found && Array.isArray(found.rows) && found.rows[0] ? found.rows[0] : null;
 }
 
-// Why this row is not mailed, or null when it is.
+// Why this row is not mailed, or null when it is. No row means one of the
+// rules in the statement said no; which one is deliberately not told apart,
+// here or in a log, beyond the two below.
 function refusal(row) {
-  if (!row) return 'not_waiting';
+  if (!row) return 'not_eligible';
   if (!emailService.isMailableAddress(row.to_email)) return 'unmailable';
   if (row.suppressed !== false) return 'suppressed';
   return null;
 }
 
 // Today's one email for this person: { claimId, row }, or { skipped }. The
-// lock is per recipient and lives for this transaction only. Everything is
-// read after it is granted, so the row that comes back is the one that was
-// true when the claim was written, and a second caller sees the first one's
-// claim.
+// lock is per recipient and lives for this transaction only. The statement
+// runs after it is granted, so a second caller's statement starts after the
+// first one's claim has committed, and sees it.
 async function claimToday(want) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query(LOCK_SQL, [String(want.to)]);
-    const row = await readWaiting(client, want);
-    const why = refusal(row);
-    if (why) {
-      await client.query('ROLLBACK');
-      return { skipped: why };
-    }
-    const seen = await client.query(SEEN_SQL, [want.to, RECIPIENT_WINDOW_HOURS]);
-    if (seen.rows.length > 0) {
-      await client.query('ROLLBACK');
-      return { skipped: 'already_today' };
-    }
-    const claim = await client.query(CLAIM_SQL, [want.to, want.kind]);
+    const res = want.kind === 'flock_invite'
+      ? await client.query(FLOCK_INVITE_CLAIM_SQL, [want.to, want.from, want.flockId, want.kind, RECIPIENT_WINDOW_HOURS])
+      : await client.query(FRIEND_REQUEST_CLAIM_SQL, [want.to, want.from, want.kind, RECIPIENT_WINDOW_HOURS]);
     await client.query('COMMIT');
-    return { claimId: claim.rows[0].id, row };
+    const row = res && Array.isArray(res.rows) && res.rows[0] ? res.rows[0] : null;
+    if (!row) return { skipped: 'not_eligible' };
+    if (row.suppressed !== false) return { skipped: 'suppressed' };
+    if (row.seen_today !== false) return { skipped: 'already_today' };
+    if (!row.claim_id) throw new Error('an eligible row came back with no claim');
+    return { claimId: row.claim_id, row };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -272,6 +296,8 @@ async function emailInsteadOfPush(userId, data = {}) {
 
     let keep = false;
     try {
+      // Read again on the row the claim was made from.
+      if (!emailService.isMailableAddress(row.to_email)) return { skipped: 'unmailable' };
       if (!senderBudget.allow(from)) return { skipped: 'sender_budget' };
       const address = row.to_email.trim();
       const stopUrl = emailService.activityStopUrl(address);
@@ -343,5 +369,5 @@ module.exports = {
   RECIPIENT_WINDOW_HOURS,
   SENDER_HOURLY,
   SENDER_DAILY,
-  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, LOCK_SQL, SEEN_SQL, CLAIM_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
+  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, FRIEND_REQUEST_CLAIM_SQL, FLOCK_INVITE_CLAIM_SQL, LOCK_SQL, SEEN_SQL, RELEASE_SQL, senderBudget, linkFor, asId, refusal },
 };
