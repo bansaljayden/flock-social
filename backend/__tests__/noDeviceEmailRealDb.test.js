@@ -431,6 +431,59 @@ test('the do-not-mail list is read from the table, not from a five-minute memory
   assert.deepStrictEqual(await ledger(sam.id), []);
 });
 
+test('a stop under another spelling of the same Gmail box stops the email', async () => {
+  const maya = await user('Maya Patel');
+  // A Google account keeps the provider's spelling. The waitlist, where this
+  // person stopped Flock email, kept the form without dots or a tag.
+  const move = async (person, address) => {
+    await pool.query('UPDATE users SET email = $1, verified_email = $1 WHERE id = $2', [address, person.id]);
+    return { ...person, email: address };
+  };
+  seq += 1;
+  const sam = await move(await user('Sam Lee', { proof: 'provider' }), `Sam.Lee${seq}+flock@googlemail.com`);
+  await pool.query("INSERT INTO email_suppressions (email, reason) VALUES ($1, 'unsubscribe')", [`samlee${seq}@gmail.com`]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { skipped: 'suppressed' });
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+
+  // Anywhere else a dot is part of the address: these are two people.
+  seq += 1;
+  const kim = await move(await user('Kim Park', { proof: 'provider' }), `kim.park${seq}@flocktest.dev`);
+  await pool.query("INSERT INTO email_suppressions (email, reason) VALUES ($1, 'unsubscribe')", [`kimpark${seq}@flocktest.dev`]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(kim.id, await request(maya, kim)), { sent: true });
+  assert.strictEqual(sent[0].to, kim.email);
+});
+
+test('the mailbox expression is the one sign-in uses', () => {
+  const flat = (sql) => sql.replace(/\s+/g, ' ');
+  assert.strictEqual(flat(noDeviceEmail.__test.canonicalSql('email')), flat(require('../routes/auth').EMAIL_CANONICAL_SQL));
+});
+
+test('an account frozen as under 13 is not emailed, and one with no date or an older one is', async () => {
+  const maya = await user('Maya Patel');
+  const born = async (person, yearsAgo, daysLater = 0) => {
+    await pool.query(
+      `UPDATE users SET date_of_birth = (((NOW() AT TIME ZONE 'UTC')::date - make_interval(years => $2::int))::date + $3::int)
+        WHERE id = $1`,
+      [person.id, yearsAgo, daysLater]
+    );
+    return person;
+  };
+  // Twelve, and thirteen tomorrow.
+  for (const child of [await born(await user('Sam Lee'), 12), await born(await user('Sam Lee'), 13, 1)]) {
+    assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(child.id, await request(maya, child)), { skipped: 'not_eligible' });
+  }
+  assert.strictEqual(sent.length, 0);
+
+  // Thirteen today.
+  const teen = await born(await user('Sam Lee'), 13);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(teen.id, await request(maya, teen)), { sent: true });
+  // No date on file, which is every account made in the iPhone app.
+  const undated = await user('Sam Lee');
+  assert.strictEqual((await pool.query('SELECT date_of_birth FROM users WHERE id = $1', [undated.id])).rows[0].date_of_birth, null);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(undated.id, await request(maya, undated)), { sent: true });
+});
+
 test('a database that cannot answer sends nothing', async () => {
   const maya = await user('Maya Patel');
   const sam = await user('Sam Lee');

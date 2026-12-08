@@ -1628,6 +1628,16 @@ router.put('/profile',
       // their number and it is the number that moved. NULL on every other edit,
       // so COALESCE leaves the stored choice alone.
       const nextPhoneHash = changingPhone ? phoneDiscoveryHash(phone) : null;
+      // THE WRITE NAMES THE SIGN-IN THE DECISION READ ($11/$12). Every check
+      // above (the current password, "a provider account cannot change its
+      // address", "a provider account has no password to change") read the row
+      // fetched at the top, and the password compare then takes long enough
+      // for another request to land. A Google or Apple sign-in that claims the
+      // account in that gap clears the password and ends every session; keyed
+      // on the id alone, this statement then wrote a password, or an address,
+      // back onto the claimed row and answered with a new session for whoever
+      // sent it. So it writes only while the row still has the provider and
+      // the password hash that were read, and a row that moved gets nothing.
       // `db` is the pool for an ordinary edit and a transaction's client when
       // the address moves off one the row proved (see vacatedGraceHash below).
       const runProfileUpdate = (db) => db.query(
@@ -1645,6 +1655,8 @@ router.put('/profile',
              phone_discoverable = COALESCE($10, phone_discoverable),
              updated_at = NOW()
          WHERE id = $6
+           AND oauth_provider IS NOT DISTINCT FROM $11::text
+           AND password IS NOT DISTINCT FROM $12::text
          RETURNING id, email, name, phone, phone_discoverable, interests, role, profile_image_url, bio, email_verified, token_version, created_at, updated_at`,
         // Only write the email column on a real change, so an unchanged form
         // never silently rewrites a stored address into its normalized form.
@@ -1669,6 +1681,8 @@ router.put('/profile',
           changingPhone ? 'phone-changed' : null,
           changingPhone ? nextPhoneHash : null,
           changingPhone ? Boolean(user.phone_discoverable) && Boolean(nextPhoneHash) : null,
+          user.oauth_provider ?? null,
+          user.password ?? null,
         ]
       );
 
@@ -1693,8 +1707,13 @@ router.put('/profile',
         try {
           await client.query('BEGIN');
           result = await runProfileUpdate(client);
-          await client.query(GRACE_SPENT_INSERT_SQL, [vacatedGraceHash, null, GRACE_IDENTITY_RETENTION_DAYS]);
-          await client.query('COMMIT');
+          if (result.rows.length === 0) {
+            // The address did not move, so nothing was given up.
+            await client.query('ROLLBACK');
+          } else {
+            await client.query(GRACE_SPENT_INSERT_SQL, [vacatedGraceHash, null, GRACE_IDENTITY_RETENTION_DAYS]);
+            await client.query('COMMIT');
+          }
         } catch (txErr) {
           await client.query('ROLLBACK').catch(() => {});
           throw txErr;
@@ -1703,6 +1722,10 @@ router.put('/profile',
         }
       } else {
         result = await runProfileUpdate(pool);
+      }
+      if (result.rows.length === 0) {
+        console.warn(`[users] profile save for account ${req.user.id} not written: its sign-in changed while the save was in flight`);
+        return res.status(409).json({ error: 'Your account changed while this was saving. Try again.' });
       }
 
       // An explicit null clears the number, its digest and the discovery

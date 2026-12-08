@@ -840,7 +840,7 @@ const INVENTORY = [
     denominator: 'emails this account caused, charged after the recipient\'s one-a-day claim is won and before the provider is called',
     bound: 'probeBudget: 20k, least-consumed-first',
     verdict: 'SAFE',
-    why: 'Account-keyed, so no part of it is caller data. It is the second limit, not the only one: the recipient side is one email a day per person, held in Postgres (push_sends, outcome emailed) under an advisory lock, so a restart that clears this counter still cannot mail anybody twice in a day. The catch-up script runs in its own process with its own copy and caps itself at three per sender a run.',
+    why: 'Account-keyed, so no part of it is caller data. It is the second limit, not the only one: the recipient side is one email a day per person, held in Postgres (push_sends, outcome emailed) under an advisory lock, so a restart that clears this counter still cannot mail anybody twice in a day.',
   },
 
   // ── services/forecastUsage.js ─────────────────────────────────────────────

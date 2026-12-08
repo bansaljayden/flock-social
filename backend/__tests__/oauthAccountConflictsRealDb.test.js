@@ -137,6 +137,8 @@ test.before(async () => {
   app.use(express.json());
   app.set('io', null);
   app.use('/api/auth', authRouter);
+  // The profile save, for the saves that race a claim (group H).
+  app.use('/api/users', require('../routes/users'));
   server = await new Promise((resolve) => {
     const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -844,4 +846,153 @@ test('G: Apple claims a confirmed password account whose address it vouches for'
   assert.equal(row.oauth_provider, 'apple');
   assert.equal(row.oauth_id, who.sub);
   assert.equal(row.verified_email, who.email);
+});
+
+// H. A profile save writes only onto the account it checked
+
+const bcrypt = require('bcrypt');
+const OLD_PASSWORD = 'Old-password-1';
+const NEW_PASSWORD = 'New-password-2';
+
+// A confirmed password account with a password that can be typed, and a
+// session for it.
+async function typedPasswordAccount(email) {
+  const hash = await bcrypt.hash(OLD_PASSWORD, 4);
+  const { rows } = await pool.query(
+    `INSERT INTO users (email, password, name, email_verified, verified_email, terms_accepted_at)
+     VALUES ($1, $2, 'Old Account', TRUE, $1, NOW()) RETURNING *`,
+    [email, hash]
+  );
+  return { row: rows[0], session: require('../middleware/auth').signUserToken(rows[0]) };
+}
+
+async function saveProfile(session, body) {
+  const res = await fetch(`${base}/api/users/profile`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: res.status, body: json, text };
+}
+
+const PROFILE_WRITE = /UPDATE users\s+SET name = COALESCE/;
+
+// justBefore for a statement that runs on a transaction's own connection, as
+// the profile write does when the address moves off one the account proved.
+function justBeforeInTransaction(pattern, change) {
+  const realConnect = pool.connect;
+  let done = false;
+  pool.connect = function patched(...args) {
+    // pool.query checks a connection out with a callback; that is not a
+    // transaction and is left alone.
+    if (typeof args[0] === 'function') return realConnect.apply(pool, args);
+    return realConnect.apply(pool, args).then((client) => {
+      const realQuery = client.query;
+      const realRelease = client.release;
+      client.query = function query(text, ...rest) {
+        if (!done && typeof text === 'string' && pattern.test(text)) {
+          done = true;
+          return change().then(() => realQuery.call(client, text, ...rest));
+        }
+        return realQuery.call(client, text, ...rest);
+      };
+      client.release = function release(...rest) {
+        client.query = realQuery;
+        client.release = realRelease;
+        return realRelease.apply(client, rest);
+      };
+      return client;
+    });
+  };
+  return () => { pool.connect = realConnect; };
+}
+const graceRows = async () => Number((await pool.query('SELECT COUNT(*)::int AS n FROM grace_spent_identities')).rows[0].n);
+
+test('H: a password change on an account nobody else touched is written', async () => {
+  const who = person();
+  const { row, session } = await typedPasswordAccount(who.email);
+  const r = await saveProfile(session, { current_password: OLD_PASSWORD, new_password: NEW_PASSWORD });
+  assert.equal(r.status, 200, r.text);
+  const after = await rowById(row.id);
+  assert.ok(await bcrypt.compare(NEW_PASSWORD, after.password));
+  assert.equal(after.token_version, row.token_version + 1);
+});
+
+test('H: a password change in flight when Google claims the account puts no password on it', async () => {
+  const who = person();
+  const { row, session } = await typedPasswordAccount(who.email);
+  // The save has checked the old password and is about to write when the
+  // address's owner signs in with Google and the account becomes theirs.
+  let claim;
+  const restore = justBefore(PROFILE_WRITE, async () => {
+    claim = await call('/api/auth/google', { body: { credential: googleToken(who) } });
+  });
+  let r;
+  try {
+    r = await saveProfile(session, { current_password: OLD_PASSWORD, new_password: NEW_PASSWORD });
+  } finally {
+    restore();
+  }
+  assert.equal(claim.status, 200, claim.text);
+  assert.equal(r.status, 409, r.text);
+  assert.deepEqual(r.body, { error: 'Your account changed while this was saving. Try again.' });
+  const after = await rowById(row.id);
+  assert.equal(after.oauth_provider, 'google');
+  assert.equal(after.oauth_id, who.sub);
+  assert.equal(after.password, null, 'no password came back');
+  assert.equal(after.token_version, row.token_version + 1, 'only the claim ended the old sessions');
+  // The owner's new session works, and the old password opens nothing.
+  const me = await fetch(`${base}/api/auth/me`, { headers: { Authorization: `Bearer ${claim.body.token}` } });
+  assert.equal(me.status, 200);
+  const login = await call('/api/auth/login', { body: { email: who.email, password: NEW_PASSWORD } });
+  assert.notEqual(login.status, 200, login.text);
+});
+
+test('H: an address change in flight when Apple claims the account moves nothing', async () => {
+  const who = person();
+  const { row, session } = await typedPasswordAccount(who.email);
+  const elsewhere = `elsewhere${row.id}.${Date.now()}@example.com`;
+  const before = await graceRows();
+  let claim;
+  const restore = justBeforeInTransaction(PROFILE_WRITE, async () => {
+    claim = await call('/api/auth/apple', { body: { identityToken: appleToken(who), authorizationCode: appleCode() } });
+  });
+  let r;
+  try {
+    r = await saveProfile(session, { current_password: OLD_PASSWORD, email: elsewhere });
+  } finally {
+    restore();
+  }
+  assert.equal(claim.status, 200, claim.text);
+  assert.equal(r.status, 409, r.text);
+  const after = await rowById(row.id);
+  assert.equal(after.oauth_provider, 'apple');
+  assert.equal(after.email, who.email, 'the address the provider vouched for stays');
+  assert.equal(after.email_verified, true);
+  assert.equal(after.verified_email, who.email);
+  assert.equal(await graceRows(), before, 'and nothing was recorded as given up');
+});
+
+test('H: an address change on an account nobody else touched is written, and unconfirmed', async () => {
+  const who = person();
+  const { row, session } = await typedPasswordAccount(who.email);
+  const elsewhere = `elsewhere${row.id}.${Date.now()}@example.com`;
+  const r = await saveProfile(session, { current_password: OLD_PASSWORD, email: elsewhere });
+  assert.equal(r.status, 200, r.text);
+  const after = await rowById(row.id);
+  assert.equal(after.email, elsewhere);
+  assert.equal(after.email_verified, false);
+  assert.equal(after.verified_email, null);
+});
+
+test('H: a name change on a Google account is written as before', async () => {
+  const who = person();
+  const made = await call('/api/auth/google', { body: { credential: googleToken(who) } });
+  assert.equal(made.status, 200, made.text);
+  const r = await saveProfile(made.body.token, { name: 'New Name' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal((await rowsFor(who.sub))[0].name, 'New Name');
 });
