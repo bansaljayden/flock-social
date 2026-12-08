@@ -31,7 +31,9 @@ const MAX_PLAN = 60;
 // an inbox turns one with an accent or in Cyrillic into a link just the same.
 // The second dot is the ideographic full stop, which a browser reads as one;
 // the full-width forms are folded to these by the NFKC step in shown().
-const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}][.\u3002]\p{L}{2,}|:\/\//u;
+// Marks count as letters on both sides: a label can end in a combining mark,
+// and an ending in Devanagari or Thai has vowel marks inside it.
+const LOOKS_LIKE_A_LINK = /[\p{L}\p{N}\p{M}][.\u3002][\p{L}\p{M}]{2,}|:\/\//u;
 
 function shown(value, max) {
   if (typeof value !== 'string') return '';

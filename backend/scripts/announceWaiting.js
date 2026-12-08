@@ -27,6 +27,18 @@
 // wrong person, and a block against the real inviter would not be seen. An
 // email naming the wrong person is worse than none.
 //
+// ONLY A REQUEST THAT IS KNOWN TO HAVE RUNG NOBODY. A pending row does not say
+// whether it was ever announced: a person who was declined and asked again is
+// put back to pending on purpose WITHOUT a notification (routes/friends.js,
+// reRequestDeclined), and mailing that one would be the nag the live path
+// refuses to send. The push ledger is the evidence. A request is announced
+// here only when the ledger holds a friend-request push to that person that
+// ended "no device" at the time the request was made. The ledger keeps thirty
+// days, so an older request cannot be shown either way and is left alone.
+// The ledger names who was rung, not who asked, so two requests to one person
+// in the same minutes share the evidence; the run mails a person once, for
+// the newest request that passes every rule.
+//
 // SAFE TO RUN AGAIN. Anybody with an email in the ledger (thirty days of it)
 // is skipped, so a run that was interrupted, or run a second time next week,
 // does not mail the same person about the same request. A person gets at most
@@ -41,7 +53,17 @@ const SEND = process.argv.includes('--send');
 const PAUSE_MS = 700;
 const PER_SENDER = 3;
 
-const REQUESTS_SQL = `SELECT f.addressee_id AS user_id, f.requester_id AS from_id
+// friendships.created_at is a naive UTC column and moves when a request is
+// revived. A push held for the night is written to the ledger when it is
+// released, hence the hours after; a revive is refused inside a day of the
+// request it follows, so its row cannot borrow the first request's push.
+const REQUESTS_SQL = `SELECT f.addressee_id AS user_id, f.requester_id AS from_id,
+         EXISTS (SELECT 1 FROM push_sends p
+                  WHERE p.user_id = f.addressee_id
+                    AND p.push_type = 'friend_request'
+                    AND p.outcome = 'no-device'
+                    AND p.created_at >= (f.created_at AT TIME ZONE 'UTC') - INTERVAL '1 minute'
+                    AND p.created_at <= (f.created_at AT TIME ZONE 'UTC') + INTERVAL '12 hours') AS rang_nobody
     FROM friendships f
    WHERE f.status = 'pending'
      AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = f.addressee_id)
@@ -77,6 +99,7 @@ async function main() {
   const perSender = new Map();
   for (const r of requests) {
     const data = { type: 'friend_request', fromUserId: String(r.from_id) };
+    if (!r.rang_nobody) { bump(tally, 'no record that it rang nobody'); continue; }
     if (done.has(r.user_id)) { bump(tally, 'person already covered by this run'); continue; }
     if ((await pool.query(EMAILED_BEFORE_SQL, [r.user_id])).rows.length > 0) { bump(tally, 'emailed in the last thirty days'); continue; }
     if ((perSender.get(r.from_id) || 0) >= PER_SENDER) { bump(tally, 'sender already caused three'); continue; }
@@ -94,7 +117,9 @@ async function main() {
 
     const out = await noDeviceEmail.emailInsteadOfPush(r.user_id, data);
     bump(tally, out.sent ? 'sent' : out.skipped);
-    if (out.sent) {
+    // 'unknown' is a message that may have been delivered: the provider did
+    // not answer. It is counted as one, for the person and for the sender.
+    if (out.sent || out.skipped === 'unknown') {
       done.add(r.user_id);
       perSender.set(r.from_id, (perSender.get(r.from_id) || 0) + 1);
       await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
