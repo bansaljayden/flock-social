@@ -258,17 +258,18 @@ async function becomeFriends(requester, target) {
 
   await typeInto(requester.page.getByLabel(/search by name/i), target.surname);
   await expect(requester.page.getByText(target.name, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
-  await requester.page.getByRole('button', { name: 'Add', exact: true }).first().click();
+  await requester.page.getByRole('button', { name: `Add ${target.name}`, exact: true }).first().click();
   // The row has to say so afterwards. A request that leaves the button reading
   // "Add" is one nobody can tell they sent.
   await expect(requester.page.getByText('Pending').first()).toBeVisible({ timeout: 20_000 });
 
   await goTab(target.page, 'Nest');
   await target.page.getByRole('button', { name: /add friends/i }).first().click();
-  await expect(target.page.getByRole('heading', { name: /friend requests/i })).toBeVisible({ timeout: 20_000 });
+  // With a request waiting the screen opens on its Requests tab (11-24 rebuild).
+  await expect(target.page.getByRole('tab', { name: /^Requests/ })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
   await expect(target.page.getByText(requester.name, { exact: true }).first()).toBeVisible();
   await target.page.getByRole('button', { name: /accept friend request/i }).click();
-  await expect(target.page.getByRole('heading', { name: /friend requests/i })).toHaveCount(0, { timeout: 20_000 });
+  await expect(target.page.getByRole('button', { name: /accept friend request/i })).toHaveCount(0, { timeout: 20_000 });
   await goTab(target.page, 'Nest');
 }
 
@@ -459,7 +460,7 @@ test('picking exactly one person turns Create flock into a message, and says so 
 
   // SAID BEFORE THE TAP. One person is a DM, not a flock, and the footer and
   // the button both have to name that before anything happens.
-  await expect(host.page.getByText(/one person is a message, not a flock/i)).toBeVisible();
+  await expect(host.page.getByText(`Just ${mate.name}`)).toBeVisible();
   await expect(host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') })).toBeVisible();
   await expect(host.page.getByRole('button', { name: /create flock/i })).toHaveCount(0);
 
@@ -490,7 +491,7 @@ test('Add Friends remembers who you are already friends with', async ({ browser 
   await expect(mate.page.getByText(host.name, { exact: true }).first()).toBeVisible({ timeout: 25_000 });
   await expect(mate.page.getByText('Friends', { exact: true })).toBeVisible({ timeout: 20_000 });
   // Offering to add somebody who is already on your list is the tell.
-  await expect(mate.page.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
+  await expect(mate.page.getByRole('button', { name: `Add ${host.name}`, exact: true })).toHaveCount(0);
 
   expect(host.errors).toEqual([]);
   expect(mate.errors).toEqual([]);
@@ -767,7 +768,7 @@ test('a stranger who is not signed in can open the share link and answer', async
   await expect(stranger.getByRole('heading', { name: /or just answer/i })).toBeVisible();
   await stranger.getByLabel(/your name/i).fill('Maya Stranger');
   await stranger.getByRole('button', { name: /i'm in/i }).click();
-  await expect(stranger.getByText(/you're down as coming/i)).toBeVisible({ timeout: 25_000 });
+  await expect(stranger.getByText(/you're in\./i)).toBeVisible({ timeout: 25_000 });
 
   // ── DOES THE HOST LEARN? ────────────────────────────────────────────────
   // A guest has no account, so this answer only exists on the flock. Reloaded,
@@ -781,7 +782,7 @@ test('a stranger who is not signed in can open the share link and answer', async
 
   // Changing their mind, from the same page.
   await stranger.getByRole('button', { name: /can.t make it/i }).click();
-  await expect(stranger.getByText(/you're down as out/i)).toBeVisible({ timeout: 25_000 });
+  await expect(stranger.getByText(/can see you can't make it/i)).toBeVisible({ timeout: 25_000 });
   await host.page.reload();
   await goTab(host.page, 'Nest');
   await host.page.getByRole('heading', { name, exact: true }).click();

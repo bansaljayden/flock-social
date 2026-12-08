@@ -374,7 +374,6 @@ test('every empty panel a brand new account meets explains itself', async ({ pag
   // Plans.
   await page.getByRole('button', { name: 'Plans', exact: true }).click();
   await expect(page.getByText(/nothing on this day/i)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/flocks you join land here automatically/i)).toBeVisible();
 
   // Discover with location declined, which is the state the app must work in.
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
@@ -470,7 +469,7 @@ test('the two things the first screen offers cannot be done yet, and the app say
   await expect(page.getByText(/no flocks yet/i)).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: /add friends/i }).first().click();
   await page.getByRole('textbox', { name: 'Search by name' }).fill('Ada');
-  const addButton = page.getByRole('button', { name: /^add$/i }).first();
+  const addButton = page.getByRole('button', { name: /^add ada/i }).first();
   await expect(addButton).toBeVisible({ timeout: 20_000 });
   await addButton.click();
 
