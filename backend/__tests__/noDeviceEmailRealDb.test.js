@@ -1,0 +1,594 @@
+'use strict';
+// Run: node --test  (from backend/)
+//
+// ---------------------------------------------------------------------------
+// THE EMAIL THAT STANDS IN FOR A NOTIFICATION, ON A REAL DATABASE
+// (services/noDeviceEmail.js, templates/noDeviceEmail.js, and the line in
+// services/pushHelper.js that calls them).
+// ---------------------------------------------------------------------------
+// What is promised, and held here against the migrated schema production runs:
+//
+//   1. Off until NO_DEVICE_EMAIL_ENABLED=true: nothing sent, nothing written.
+//   2. A pending friend request, or an unanswered invite to a plan that is
+//      still on, mails the recipient's confirmed address once. Anything that
+//      is no longer waiting, an address nobody confirmed and a banned account
+//      on either side mail nobody.
+//   3. One email a day per person, whoever asks and whichever kind, including
+//      when several land in the same instant. The claim is a row in the push
+//      ledger and is handed back when nothing left the building.
+//   4. A sender cannot use it as a mailer.
+//   5. It is optional mail: the stop link's page writes the do-not-mail row,
+//      and the next one is refused.
+//   6. The push path calls it for "no device at all" and for nothing else.
+//
+// Email is a stand-in that asks the REAL suppression module whether the
+// address may be mailed in the category it was handed.
+// ---------------------------------------------------------------------------
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const express = require('express');
+
+const EP = require('embedded-postgres');
+const EmbeddedPostgres = EP.default || EP;
+const { pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres } = require('./helpers/embeddedPgPort');
+const { removeTempDir } = require('./helpers/removeTempDir');
+
+const PG_PORT = pickEmbeddedPgPort('noDeviceEmailRealDb');
+const DB_NAME = 'flock_no_device_email_test';
+process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB_NAME}`;
+for (const k of ['PGHOST', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGPORT']) delete process.env[k];
+process.env.PGSSLMODE = 'disable';
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-secret-for-no-device-email-real-db';
+delete process.env.FIREBASE_SERVICE_ACCOUNT;
+delete process.env.RESEND_API_KEY;
+delete process.env.PUBLIC_WEB_URL;
+delete process.env.PUBLIC_API_URL;
+
+let pg;
+let pool;
+let dataDir;
+let server;
+let base;
+let noDeviceEmail;
+let pushHelper;
+let firebaseService;
+let mintUnsubscribeToken;
+
+// ---- the email stand-in ----------------------------------------------------
+const sent = [];
+let sendMode = 'ok'; // 'ok' | 'refused' | 'unknown' | 'no_mailer'
+const emailService = require('../services/emailService');
+const suppression = require('../services/emailSuppression');
+emailService.sendEmail = async (message) => {
+  const allowed = await suppression.checkSendAllowed(message.to, message.category);
+  if (allowed.blocked) return { sent: false, suppressed: true, reason: allowed.reason, refused: true };
+  if (sendMode === 'refused') return { sent: false, error: 'provider said no', refused: true };
+  if (sendMode === 'unknown') return { sent: false, error: 'socket hang up' };
+  if (sendMode === 'no_mailer') return { sent: false, skipped: true };
+  sent.push(message);
+  return { sent: true };
+};
+
+// ---- the push provider stand-in: configured, and this account has no device
+const provider = { calls: 0, answer: { sent: 0, failed: 0 } };
+
+test.before(async () => {
+  dataDir = path.join(os.tmpdir(), `flock-no-device-email-pg-${Date.now()}`);
+  pg = createEmbeddedPostgres(EmbeddedPostgres, { suite: 'noDeviceEmailRealDb', port: PG_PORT, databaseDir: dataDir });
+  await startEmbeddedPostgres(pg);
+  await pg.createDatabase(DB_NAME);
+  pool = require('../config/database');
+  const { migrate } = require('../db/migrate');
+  await migrate(pool);
+
+  firebaseService = require('../services/firebaseService');
+  firebaseService.isEnabled = () => true;
+  firebaseService.sendPushToUser = async () => {
+    provider.calls += 1;
+    return { ...provider.answer };
+  };
+  pushHelper = require('../services/pushHelper');
+  noDeviceEmail = require('../services/noDeviceEmail');
+  ({ mintUnsubscribeToken } = require('../services/emailUnsubscribe'));
+
+  const app = express();
+  app.use(express.urlencoded({ extended: false }));
+  app.use('/api/unsubscribe', require('../routes/unsubscribe'));
+  server = await new Promise((resolve) => {
+    const s = http.createServer(app).listen(0, '127.0.0.1', () => resolve(s));
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+test.after(async () => {
+  delete process.env.NO_DEVICE_EMAIL_ENABLED;
+  if (server) await new Promise((r) => server.close(r));
+  await pool?.end().catch(() => {});
+  await pg?.stop().catch(() => {});
+  removeTempDir(dataDir, 'noDeviceEmailRealDb');
+});
+
+test.beforeEach(async () => {
+  sent.length = 0;
+  sendMode = 'ok';
+  provider.calls = 0;
+  provider.answer = { sent: 0, failed: 0 };
+  process.env.NO_DEVICE_EMAIL_ENABLED = 'true';
+  noDeviceEmail.__test.senderBudget.reset();
+  suppression.resetCache();
+  await pool.query('DELETE FROM push_sends WHERE id > 0');
+  await pool.query("DELETE FROM email_suppressions WHERE email <> ''");
+});
+
+// ---- helpers ---------------------------------------------------------------
+let seq = 0;
+async function user(name, { verified = true, banned = false, code = null } = {}) {
+  seq += 1;
+  const r = await pool.query(
+    `INSERT INTO users (email, password, name, email_verified, is_banned, friend_code)
+     VALUES ($1, 'x', $2, $3, $4, $5) RETURNING id, email, name`,
+    [`nde${seq}@flocktest.dev`, name, verified, banned, code]
+  );
+  return r.rows[0];
+}
+
+async function request(from, to, status = 'pending') {
+  await pool.query(
+    'INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, $3)',
+    [from.id, to.id, status]
+  );
+  return { type: 'friend_request', fromUserId: String(from.id) };
+}
+
+async function plan(host, { name = 'Friday tacos', status = 'planning', when = null } = {}) {
+  const r = await pool.query(
+    `INSERT INTO flocks (name, creator_id, status, event_time)
+     VALUES ($1, $2, $3, CASE WHEN $4::text IS NULL THEN NULL
+                              ELSE (NOW() AT TIME ZONE 'UTC') + $4::interval END)
+     RETURNING id`,
+    [name, host.id, status, when]
+  );
+  const id = r.rows[0].id;
+  await pool.query("INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted')", [id, host.id]);
+  return id;
+}
+
+async function invite(flockId, from, to, status = 'invited') {
+  await pool.query('INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, $3)', [flockId, to.id, status]);
+  return { type: 'flock_invite', flockId: String(flockId), fromUserId: String(from.id) };
+}
+
+async function ledger(userId) {
+  const r = await pool.query(
+    "SELECT push_type, outcome FROM push_sends WHERE user_id = $1 AND outcome = 'emailed' ORDER BY id",
+    [userId]
+  );
+  return r.rows;
+}
+
+async function until(check, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await check()) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+}
+
+const quiet = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------------------
+// 1. The switch
+// ---------------------------------------------------------------------------
+
+test('with the switch off nothing is sent and nothing is written', async () => {
+  delete process.env.NO_DEVICE_EMAIL_ENABLED;
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'off' });
+  process.env.NO_DEVICE_EMAIL_ENABLED = 'yes';
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'off' }, 'only the literal true turns it on');
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+// ---------------------------------------------------------------------------
+// 2. What is mailed, and to whom
+// ---------------------------------------------------------------------------
+
+test('a pending friend request mails the recipient once, as optional mail, with the stop link', async () => {
+  const maya = await user('Maya Patel', { code: 'FLOCK-ABCD2345' });
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { sent: true });
+  assert.strictEqual(sent.length, 1);
+  const m = sent[0];
+  assert.strictEqual(m.to, sam.email);
+  assert.strictEqual(m.category, 'activity');
+  assert.ok(suppression.OPTIONAL_CATEGORIES.has(m.category), 'an unsubscribe stops it');
+  assert.strictEqual(m.subject, 'Maya Patel wants to be friends on Flock');
+  assert.ok(m.text.startsWith('Hi Sam,\n\nMaya Patel sent you a friend request on Flock.'), m.text);
+  // The asker's own friend link, which the iPhone app opens on their card.
+  assert.ok(m.text.includes('Answer the request: https://www.flockcorp.com/add/FLOCK-ABCD2345'), m.text);
+  assert.ok(m.html.includes('href="https://www.flockcorp.com/add/FLOCK-ABCD2345"'));
+  // The stop link: in the body, and as the one-click header.
+  const stop = m.headers['List-Unsubscribe'].replace(/^<|>$/g, '');
+  assert.match(stop, /^https:\/\/api\.flockcorp\.com\/api\/unsubscribe\/activity\?token=/);
+  assert.strictEqual(m.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+  assert.ok(m.text.includes(`Stop these emails: ${stop}`));
+  assert.ok(m.text.endsWith('Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 18055'));
+  assert.deepStrictEqual(await ledger(sam.id), [{ push_type: 'friend_request', outcome: 'emailed' }]);
+});
+
+test('an asker with no friend link sends the button to the Requests tab', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { sent: true });
+  assert.ok(sent[0].text.includes('Answer the request: https://www.flockcorp.com/app?tab=requests'), sent[0].text);
+});
+
+test('a request that is no longer waiting mails nobody', async () => {
+  const maya = await user('Maya Patel');
+  for (const status of ['accepted', 'declined']) {
+    const sam = await user('Sam Lee');
+    const data = await request(maya, sam, status);
+    assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'not_waiting' }, status);
+  }
+  // And a request in the other direction is not this one.
+  const sam = await user('Sam Lee');
+  await request(sam, maya);
+  assert.deepStrictEqual(
+    await noDeviceEmail.emailInsteadOfPush(sam.id, { type: 'friend_request', fromUserId: String(maya.id) }),
+    { skipped: 'not_waiting' }
+  );
+  assert.strictEqual(sent.length, 0);
+});
+
+test('an unconfirmed address, a banned recipient and a banned asker mail nobody', async () => {
+  const maya = await user('Maya Patel');
+  const unconfirmed = await user('Sam Lee', { verified: false });
+  const banned = await user('Sam Lee', { banned: true });
+  const troll = await user('Troll', { banned: true });
+  const sam = await user('Sam Lee');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(unconfirmed.id, await request(maya, unconfirmed)), { skipped: 'not_waiting' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(banned.id, await request(maya, banned)), { skipped: 'not_waiting' });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(troll, sam)), { skipped: 'not_waiting' });
+  assert.strictEqual(sent.length, 0);
+  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+});
+
+test('an account that has a device is not emailed, whatever the push path reported', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  await pool.query("INSERT INTO device_tokens (user_id, token, device_type) VALUES ($1, $2, 'ios')", [sam.id, `tok-has-device-${sam.id}`]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { skipped: 'not_waiting' });
+  const flockId = await plan(maya);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await invite(flockId, maya, sam)), { skipped: 'not_waiting' });
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+test('an address that cannot receive mail is never claimed for', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  await pool.query("UPDATE users SET email = 'relay-placeholder@apple.invalid' WHERE id = $1", [sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { skipped: 'unmailable' });
+  assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+test('an unanswered invite to a plan that is still on mails the plan by name', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const flockId = await plan(maya, { name: 'Friday tacos', when: '2 days' });
+  const data = await invite(flockId, maya, sam);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { sent: true });
+  const m = sent[0];
+  assert.strictEqual(m.subject, 'Maya Patel invited you to Friday tacos');
+  assert.ok(m.text.includes('Maya Patel invited you to Friday tacos on Flock.'), m.text);
+  assert.ok(m.text.includes(`See the plan: https://www.flockcorp.com/app?invite=${flockId}`), m.text);
+  assert.deepStrictEqual(await ledger(sam.id), [{ push_type: 'flock_invite', outcome: 'emailed' }]);
+});
+
+test('an invite that is answered, called off, finished, already started, or from outside the plan mails nobody', async () => {
+  const maya = await user('Maya Patel');
+  const outsider = await user('Olive Outside');
+  const cases = [
+    ['accepted', { status: 'planning' }, 'accepted', maya],
+    ['declined', { status: 'planning' }, 'declined', maya],
+    ['cancelled plan', { status: 'cancelled' }, 'invited', maya],
+    ['completed plan', { status: 'completed' }, 'invited', maya],
+    ['plan already started', { status: 'confirmed', when: '-3 hours' }, 'invited', maya],
+    ['asker is not in the plan', { status: 'planning' }, 'invited', outsider],
+  ];
+  for (const [label, planOpts, memberStatus, from] of cases) {
+    const sam = await user('Sam Lee');
+    const flockId = await plan(maya, planOpts);
+    const data = await invite(flockId, from, sam, memberStatus);
+    assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'not_waiting' }, label);
+  }
+  assert.strictEqual(sent.length, 0);
+});
+
+test('ids that are not ids, a request to oneself and other kinds are refused before any read', async () => {
+  const maya = await user('Maya Patel');
+  for (const [userId, data] of [
+    [maya.id, { type: 'dm_message', fromUserId: '2' }],
+    [maya.id, { type: 'friend_request', fromUserId: String(maya.id) }],
+    [maya.id, { type: 'friend_request', fromUserId: '1 OR 1=1' }],
+    [maya.id, { type: 'friend_request' }],
+    ['abc', { type: 'friend_request', fromUserId: '2' }],
+    [maya.id, { type: 'flock_invite', fromUserId: '2' }],
+    [maya.id, { type: 'flock_invite', fromUserId: '2', flockId: '-4' }],
+  ]) {
+    const out = await noDeviceEmail.emailInsteadOfPush(userId, data);
+    assert.ok(out.skipped === 'kind' || out.skipped === 'ids', JSON.stringify([data, out]));
+  }
+  assert.strictEqual(sent.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// 3. One a day per person
+// ---------------------------------------------------------------------------
+
+test('a second request the same day, from anybody and of either kind, sends nothing more', async () => {
+  const maya = await user('Maya Patel');
+  const noor = await user('Noor Khan');
+  const sam = await user('Sam Lee');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { sent: true });
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(noor, sam)), { skipped: 'already_today' });
+  const flockId = await plan(noor);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await invite(flockId, noor, sam)), { skipped: 'already_today' });
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual((await ledger(sam.id)).length, 1);
+
+  // A day later the next one goes.
+  await pool.query("UPDATE push_sends SET created_at = NOW() - INTERVAL '25 hours' WHERE user_id = $1", [sam.id]);
+  assert.deepStrictEqual(
+    await noDeviceEmail.emailInsteadOfPush(sam.id, { type: 'friend_request', fromUserId: String(noor.id) }),
+    { sent: true }
+  );
+  assert.strictEqual(sent.length, 2);
+});
+
+test('an ordinary push ledger row is not mistaken for an email', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  await pool.query("INSERT INTO push_sends (user_id, push_type, outcome) VALUES ($1, 'friend_request', 'no-device')", [sam.id]);
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { sent: true });
+});
+
+test('eight requests landing in the same instant send exactly one email', async () => {
+  const sam = await user('Sam Lee');
+  const askers = [];
+  for (let i = 0; i < 8; i += 1) askers.push(await user(`Asker ${i}`));
+  const payloads = [];
+  for (const a of askers) payloads.push(await request(a, sam));
+  const results = await Promise.all(payloads.map((data) => noDeviceEmail.emailInsteadOfPush(sam.id, data)));
+  assert.strictEqual(results.filter((r) => r.sent).length, 1, JSON.stringify(results));
+  assert.strictEqual(results.filter((r) => r.skipped === 'already_today').length, 7, JSON.stringify(results));
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual((await ledger(sam.id)).length, 1);
+});
+
+test('a send that never left hands the day back; one whose fate is unknown keeps it', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+
+  sendMode = 'refused';
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'refused' });
+  assert.deepStrictEqual(await ledger(sam.id), [], 'a refusal is not an email');
+
+  sendMode = 'no_mailer';
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'no_mailer' });
+  assert.deepStrictEqual(await ledger(sam.id), []);
+
+  sendMode = 'unknown';
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'unknown' });
+  assert.strictEqual((await ledger(sam.id)).length, 1, 'it may have arrived, so nothing else goes today');
+
+  sendMode = 'ok';
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, data), { skipped: 'already_today' });
+  assert.strictEqual(sent.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// 4. A sender cannot use it as a mailer
+// ---------------------------------------------------------------------------
+
+test('one account can cause ten emails an hour and no more, and the refused ones keep their day', async () => {
+  const maya = await user('Maya Patel');
+  const results = [];
+  const people = [];
+  for (let i = 0; i < noDeviceEmail.SENDER_HOURLY + 2; i += 1) {
+    const p = await user(`Person ${i}`);
+    people.push(p);
+    results.push(await noDeviceEmail.emailInsteadOfPush(p.id, await request(maya, p)));
+  }
+  assert.strictEqual(results.filter((r) => r.sent).length, noDeviceEmail.SENDER_HOURLY);
+  assert.deepStrictEqual(results.slice(noDeviceEmail.SENDER_HOURLY), [{ skipped: 'sender_budget' }, { skipped: 'sender_budget' }]);
+  assert.strictEqual(sent.length, noDeviceEmail.SENDER_HOURLY);
+  // The person the budget refused has not used up their one email.
+  const last = people[people.length - 1];
+  assert.deepStrictEqual(await ledger(last.id), []);
+  const noor = await user('Noor Khan');
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(last.id, await request(noor, last)), { sent: true });
+});
+
+// ---------------------------------------------------------------------------
+// 5. The stop link
+// ---------------------------------------------------------------------------
+
+test('the stop page reads on GET, writes on POST, and the next email is refused', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const token = encodeURIComponent(mintUnsubscribeToken(sam.email));
+  const url = `${base}/api/unsubscribe/activity?token=${token}`;
+
+  const page = await fetch(url);
+  assert.strictEqual(page.status, 200);
+  const html = await page.text();
+  assert.ok(html.includes('Stop these emails to this address?'), html);
+  assert.ok(html.includes('Requests and invites still show up in the app.'), html);
+  assert.ok(!html.includes(sam.email), 'the page does not print the address');
+  assert.strictEqual(await suppression.suppressionReason(sam.email), null, 'a GET writes nothing');
+
+  // What a mail client's one-click button sends.
+  const done = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'List-Unsubscribe=One-Click',
+  });
+  assert.strictEqual(done.status, 200);
+  assert.ok((await done.text()).includes('These emails are off'));
+  suppression.resetCache();
+  assert.strictEqual(await suppression.suppressionReason(sam.email), 'unsubscribe');
+
+  assert.deepStrictEqual(await noDeviceEmail.emailInsteadOfPush(sam.id, await request(maya, sam)), { skipped: 'suppressed' });
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+
+  const bad = await fetch(`${base}/api/unsubscribe/activity?token=not-a-token`);
+  assert.strictEqual(bad.status, 400);
+});
+
+// ---------------------------------------------------------------------------
+// 6. The push path
+// ---------------------------------------------------------------------------
+
+const io = { sockets: { adapter: { rooms: new Map() } }, to: () => ({ emit: () => {} }) };
+
+test('a friend request push that finds no device becomes the email', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  assert.strictEqual(provider.calls, 1, 'the push was tried first');
+  assert.ok(await until(() => sent.length === 1), 'the email followed');
+  assert.strictEqual(sent[0].to, sam.email);
+  assert.ok(await until(async () => {
+    const r = await pool.query('SELECT outcome FROM push_sends WHERE user_id = $1 ORDER BY id', [sam.id]);
+    return r.rows.map((x) => x.outcome).sort().join() === 'emailed,no-device';
+  }), 'the ledger shows the miss and the email');
+});
+
+test('an invite push that finds no device becomes the email too', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const flockId = await plan(maya, { name: 'Bowling' });
+  const data = await invite(flockId, maya, sam);
+  await pushHelper.pushIfOffline(io, sam.id, 'Maya Patel invited you to a flock', 'Bowling', data);
+  assert.ok(await until(() => sent.length === 1));
+  assert.strictEqual(sent[0].subject, 'Maya Patel invited you to Bowling');
+});
+
+test('a push that landed, one that failed, and any other kind send no email', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+
+  provider.answer = { sent: 1, failed: 0 };
+  await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  provider.answer = { sent: 0, failed: 1 };
+  await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  // Every device attended: the app is open on it, which is not "no device".
+  provider.answer = { sent: 0, failed: 0, attended: 1 };
+  await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  // No device, but not one of the two kinds.
+  provider.answer = { sent: 0, failed: 0 };
+  await pushHelper.pushIfOffline(io, sam.id, 'You are now friends', 'Maya Patel accepted your friend request.', { type: 'friend_accepted', fromUserId: String(maya.id) });
+  assert.strictEqual(provider.calls, 4);
+  await quiet();
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+test('a pair with a block between them gets neither the push nor the email', async () => {
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  await pool.query('INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)', [sam.id, maya.id]);
+  const out = await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  assert.strictEqual(out.skipped, true);
+  assert.strictEqual(provider.calls, 0, 'the visibility gate refused it before the provider');
+  await quiet();
+  assert.strictEqual(sent.length, 0);
+});
+
+test('with the switch off the push path behaves exactly as before', async () => {
+  delete process.env.NO_DEVICE_EMAIL_ENABLED;
+  const maya = await user('Maya Patel');
+  const sam = await user('Sam Lee');
+  const data = await request(maya, sam);
+  const out = await pushHelper.pushIfOffline(io, sam.id, 'New friend request', 'Maya Patel wants to be friends', data);
+  assert.deepStrictEqual({ sent: out.sent, failed: out.failed }, { sent: 0, failed: 0 });
+  await quiet();
+  assert.strictEqual(sent.length, 0);
+  assert.deepStrictEqual(await ledger(sam.id), []);
+});
+
+// ---------------------------------------------------------------------------
+// 7. The catch-up for what was already waiting (scripts/announceWaiting.js)
+// ---------------------------------------------------------------------------
+
+function runScript(args, env = {}) {
+  const { spawnSync } = require('node:child_process');
+  const out = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'announceWaiting.js'), ...args], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  return { status: out.status, text: `${out.stdout}\n${out.stderr}` };
+}
+
+test('the catch-up counts what is waiting without writing, sending or printing anybody', async () => {
+  await pool.query('DELETE FROM friendships WHERE id > 0');
+  await pool.query('DELETE FROM flock_members WHERE id > 0');
+  const maya = await user('Maya Patel');
+  const noor = await user('Noor Khan');
+  const sam = await user('Sam Lee');
+  const withPhone = await user('Pat Phone');
+  const unconfirmed = await user('Uma Unconfirmed', { verified: false });
+  await pool.query("INSERT INTO device_tokens (user_id, token) VALUES ($1, 'tok-1')", [withPhone.id]);
+  await request(maya, sam);
+  await request(noor, sam);          // same person: covered by the first
+  await request(maya, withPhone);    // has a device: not this script's business
+  await request(maya, unconfirmed);  // no confirmed address
+  const solo = await plan(maya, { name: 'Solo host plan', when: '2 days' });
+  await invite(solo, maya, noor);    // only the host could have sent it
+  const shared = await plan(maya, { name: 'Shared plan', when: '2 days' });
+  await pool.query("INSERT INTO flock_members (flock_id, user_id, status) VALUES ($1, $2, 'accepted')", [shared, sam.id]);
+  await invite(shared, maya, unconfirmed); // two people could have sent it
+
+  const dry = runScript([]);
+  assert.strictEqual(dry.status, 0, dry.text);
+  assert.ok(dry.text.includes('friend requests waiting on an account with no device: 3'), dry.text);
+  assert.ok(dry.text.includes('plan invites waiting on an account with no device: 2 (1 left alone'), dry.text);
+  assert.ok(dry.text.includes('counts only (nothing written, nothing sent):'), dry.text);
+  assert.ok(dry.text.includes('friend_request: would_mail: 1'), dry.text);
+  assert.ok(dry.text.includes('friend_request: person already covered: 1'), dry.text);
+  assert.ok(dry.text.includes('friend_request: not_waiting: 1'), dry.text);
+  assert.ok(dry.text.includes('flock_invite: would_mail: 1'), dry.text);
+  for (const person of [maya, noor, sam, withPhone, unconfirmed]) {
+    assert.ok(!dry.text.includes(person.email) && !dry.text.includes(person.name), 'no name and no address in the output');
+  }
+  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+
+  // --send with the switch off sends nothing and says why.
+  const off = runScript(['--send'], { NO_DEVICE_EMAIL_ENABLED: '' });
+  assert.strictEqual(off.status, 0, off.text);
+  assert.ok(off.text.includes('NO_DEVICE_EMAIL_ENABLED is not true in this environment, so nothing was sent.'), off.text);
+  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+
+  // --send with the switch on and no mail provider: every claim is handed back.
+  const noKey = runScript(['--send'], { NO_DEVICE_EMAIL_ENABLED: 'true', RESEND_API_KEY: '' });
+  assert.strictEqual(noKey.status, 0, noKey.text);
+  assert.ok(noKey.text.includes('friend_request: no_mailer'), noKey.text);
+  assert.strictEqual((await pool.query("SELECT COUNT(*)::int AS n FROM push_sends WHERE outcome = 'emailed'")).rows[0].n, 0);
+});

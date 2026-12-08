@@ -1,0 +1,120 @@
+'use strict';
+// Run: node --test  (from backend/)
+//
+// THE WORDS OF THE EMAIL THAT STANDS IN FOR A NOTIFICATION
+// (templates/noDeviceEmail.js). Two names in it were typed by somebody else,
+// the asker's and the plan's, and the message goes out under Flock's own
+// name, so what this holds is what those two strings can and cannot do.
+const test = require('node:test');
+const assert = require('node:assert');
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-for-unit-tests';
+const t = require('../templates/noDeviceEmail');
+const { shown, firstName, MAX_PERSON, MAX_PLAN, WHY, SENDER_POSTAL } = t.__test;
+
+const STOP = 'https://api.flockcorp.com/api/unsubscribe/activity?token=abc';
+const request = { kind: 'friend_request', toName: 'Sam Lee', fromName: 'Maya Patel', link: 'https://www.flockcorp.com/app?tab=requests', stopUrl: STOP };
+const invite = { kind: 'flock_invite', toName: 'Sam Lee', fromName: 'Maya Patel', planName: 'Friday tacos', link: 'https://www.flockcorp.com/app?invite=12', stopUrl: STOP };
+
+test('the friend request email, whole', () => {
+  assert.strictEqual(t.noDeviceEmailSubject(request), 'Maya Patel wants to be friends on Flock');
+  assert.strictEqual(t.renderNoDeviceEmailText(request), [
+    'Hi Sam,',
+    '',
+    'Maya Patel sent you a friend request on Flock.',
+    '',
+    'Answer the request: https://www.flockcorp.com/app?tab=requests',
+    '',
+    'Flock emailed you because your account has no phone with notifications on.',
+    `Stop these emails: ${STOP}`,
+    'Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 18055',
+  ].join('\n'));
+});
+
+test('the plan invite email, whole', () => {
+  assert.strictEqual(t.noDeviceEmailSubject(invite), 'Maya Patel invited you to Friday tacos');
+  assert.strictEqual(t.renderNoDeviceEmailText(invite), [
+    'Hi Sam,',
+    '',
+    'Maya Patel invited you to Friday tacos on Flock.',
+    '',
+    'See the plan: https://www.flockcorp.com/app?invite=12',
+    '',
+    'Flock emailed you because your account has no phone with notifications on.',
+    `Stop these emails: ${STOP}`,
+    'Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 18055',
+  ].join('\n'));
+});
+
+test('the HTML says the same thing, with one button and the same last lines', () => {
+  for (const input of [request, invite]) {
+    const html = t.renderNoDeviceEmailHtml(input);
+    const text = t.renderNoDeviceEmailText(input);
+    assert.strictEqual((html.match(/<a /g) || []).length, 2, 'the button and the stop link, nothing else to click');
+    assert.ok(html.includes(`href="${input.link.replace(/&/g, '&amp;')}"`));
+    assert.ok(html.includes(`href="${STOP}"`));
+    assert.ok(html.includes(WHY) && text.includes(WHY));
+    assert.ok(html.includes(SENDER_POSTAL) && text.includes(SENDER_POSTAL));
+    assert.ok(!/<script|javascript:|onerror=/i.test(html));
+  }
+});
+
+test('with no stop link the email says how to stop instead of printing a dead one', () => {
+  const text = t.renderNoDeviceEmailText({ ...request, stopUrl: null });
+  const html = t.renderNoDeviceEmailHtml({ ...request, stopUrl: null });
+  assert.ok(text.includes('To stop these emails, reply to this message.'));
+  assert.ok(html.includes('To stop these emails, reply to this message.'));
+  assert.ok(!text.includes('null') && !html.includes('null'));
+});
+
+test('a name cannot become markup', () => {
+  const html = t.renderNoDeviceEmailHtml({ ...invite, fromName: '<b>Max</b> & "Co"', planName: "<img src=x onerror=alert(1)> O'Brien's" });
+  assert.ok(html.includes('&lt;b&gt;Max&lt;/b&gt; &amp; &quot;Co&quot;'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt; O&#39;Brien&#39;s'));
+  assert.ok(!html.includes('<b>') && !html.includes('<img src=x'));
+});
+
+test('a name that carries a web address is not printed', () => {
+  for (const bad of ['Free $$ at evil.com', 'see bit.ly/x9', 'http://evil', 'visit www.evil.example now', 'a@b.co']) {
+    assert.strictEqual(t.noDeviceEmailSubject({ ...request, fromName: bad }), 'Someone wants to be friends on Flock', bad);
+    assert.strictEqual(t.noDeviceEmailSubject({ ...invite, planName: bad }), 'Maya Patel invited you to a plan on Flock', bad);
+    assert.ok(!t.renderNoDeviceEmailText({ ...invite, fromName: bad, planName: bad }).includes(bad), bad);
+  }
+  // Ordinary names with a dot in them are left alone.
+  for (const fine of ['Dr. Lee', 'J.R. Smith', 'Mary-Jane O. Hara', 'Tacos @ 7', 'Mile 3.5 run', "Emma's 21st!"]) {
+    assert.strictEqual(shown(fine, 60), fine, fine);
+  }
+});
+
+test('line breaks, control characters and invisible characters cannot shape a subject line', () => {
+  const nasty = 'Maya' + String.fromCharCode(13, 10) + 'Bcc: x' + String.fromCharCode(0x200b, 0x202e, 0x2028, 9, 0) + '  Patel';
+  const subject = t.noDeviceEmailSubject({ ...request, fromName: nasty });
+  assert.strictEqual(subject, 'Maya Bcc: x Patel wants to be friends on Flock');
+  for (const ch of subject) assert.ok(ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) < 127, JSON.stringify(ch));
+});
+
+test('a long name is cut to what a subject line can carry', () => {
+  const person = shown('A'.repeat(300), MAX_PERSON);
+  const plan = shown('B'.repeat(300), MAX_PLAN);
+  assert.strictEqual(person.length, MAX_PERSON);
+  assert.strictEqual(plan.length, MAX_PLAN);
+  assert.ok(person.endsWith('\u2026') && plan.endsWith('\u2026'));
+  assert.ok(t.noDeviceEmailSubject({ kind: 'flock_invite', fromName: 'A'.repeat(300), planName: 'B'.repeat(300) }).length <= 120);
+});
+
+test('missing names fall back to words that are still true', () => {
+  assert.strictEqual(t.noDeviceEmailSubject({ kind: 'friend_request' }), 'Someone wants to be friends on Flock');
+  assert.strictEqual(t.noDeviceEmailSubject({ kind: 'flock_invite', fromName: 'Maya' }), 'Maya invited you to a plan on Flock');
+  assert.ok(t.renderNoDeviceEmailText({ kind: 'friend_request', link: 'https://www.flockcorp.com/app', stopUrl: STOP }).startsWith('Hi,\n'));
+  assert.strictEqual(firstName('  Sam   Lee '), 'Sam');
+  assert.strictEqual(firstName(42), '');
+});
+
+test('the words follow the house rules for anything a person reads', () => {
+  for (const input of [request, invite]) {
+    const text = t.renderNoDeviceEmailText(input);
+    assert.ok(!/[\u2014\u2013]/.test(text), 'no dashes standing in for punctuation');
+    assert.ok(!/!/.test(text), 'no exclamation marks');
+    assert.ok(!/\b(just|simply|exciting|amazing)\b/i.test(text));
+  }
+});

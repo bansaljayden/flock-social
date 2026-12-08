@@ -1,0 +1,256 @@
+'use strict';
+// ---------------------------------------------------------------------------
+// A FRIEND REQUEST OR A PLAN INVITE THAT FOUND NO PHONE GOES BY EMAIL.
+//
+// WHY. A push needs a device token, and an account gets one only after its
+// owner says yes to notifications. For everybody else a "wants to be friends"
+// or an "invited you" ended as `no-device` in the push ledger and reached
+// nobody (read from the ledger, 2026-12-08). A person who is not looking at
+// Flock cannot learn that somebody is waiting on them, and those two messages
+// are the ones that bring a person back.
+//
+// WHEN IT RUNS. services/pushHelper.js calls emailInsteadOfPush from the one
+// place every push ends, and only for the outcome "this account has no device
+// at all". By then the push pipeline has already refused a blocked pair, a
+// banned sender and a finished plan, and has not rung anybody who has the app
+// open. This file adds what an email needs on top of that.
+//
+// THE RULES, each one a refusal:
+//   * OFF unless NO_DEVICE_EMAIL_ENABLED=true. Nothing is read or written
+//     while it is off.
+//   * Two kinds only: friend_request and flock_invite.
+//   * STILL TRUE. The request is still pending, or the invite is still an
+//     unanswered invite to a plan that has not been called off, finished or
+//     started. Read here, at send time, because a push can be held for quiet
+//     hours or retried and arrive hours after the tap that caused it.
+//   * NO DEVICE, READ AGAIN HERE. The push path can also report "nothing
+//     sent, nothing failed" for a retry aimed at one device that has since
+//     gone, or when the push provider is not running. The email says the
+//     account has no phone with notifications on, so that is checked against
+//     the device table itself and not taken from the caller.
+//   * A CONFIRMED ADDRESS. The recipient's email_verified is true. An address
+//     nobody confirmed may be somebody else's, and this would be mail about a
+//     stranger's social life sent to them.
+//   * ONE A DAY PER PERSON, whoever is asking and whatever kind. The claim is
+//     a row in the push ledger (push_sends, outcome 'emailed'), taken under a
+//     per-recipient advisory lock so two requests landing together cannot both
+//     win, and deleted again if nothing left the building. The ledger is the
+//     record the privacy policy already describes: that a notification was
+//     sent, no text, thirty days.
+//   * A SENDER CANNOT USE IT AS A MAILER. Ten an hour and twenty a day per
+//     account, counted here. The names in the message are cleaned by the
+//     template (templates/noDeviceEmail.js).
+//   * OPTIONAL MAIL. Category 'activity', so the do-not-mail list stops it for
+//     an address that unsubscribed, and every message carries the stop link
+//     (routes/unsubscribe.js, /activity) as a header and in its last lines.
+//
+// Never throws. The caller is the push path, and an email that cannot be sent
+// must not become an error on a friend request.
+// ---------------------------------------------------------------------------
+const pool = require('../config/database');
+const emailService = require('./emailService');
+const { ACTIVITY_CATEGORY } = require('./emailSuppression');
+const { createUserBudget } = require('../utils/probeBudget');
+const { inviteBase } = require('../utils/inviteBase');
+const template = require('../templates/noDeviceEmail');
+
+const KINDS = new Set(['friend_request', 'flock_invite']);
+const RECIPIENT_WINDOW_HOURS = 24;
+const EMAILED = 'emailed';
+const SENDER_HOURLY = 10;
+const SENDER_DAILY = 20;
+const senderBudget = createUserBudget({ name: 'no-device-email-sender', hourly: SENDER_HOURLY, daily: SENDER_DAILY });
+
+function enabled() {
+  return String(process.env.NO_DEVICE_EMAIL_ENABLED || '').toLowerCase() === 'true';
+}
+
+// A request that is still waiting, between two accounts in good standing, with
+// an address its owner confirmed. requester and addressee are read in the
+// direction the push was sent: a revived request is rewritten in its new
+// asker's direction (routes/friends.js reRequestDeclined), so this holds for
+// every door that sends one.
+const FRIEND_REQUEST_SQL = `SELECT r.name AS to_name, r.email AS to_email,
+         s.name AS from_name, s.friend_code AS from_code
+    FROM friendships f
+    JOIN users r ON r.id = f.addressee_id
+    JOIN users s ON s.id = f.requester_id
+   WHERE f.addressee_id = $1::int
+     AND f.requester_id = $2::int
+     AND f.status = 'pending'
+     AND r.is_banned IS NOT TRUE
+     AND r.email_verified = true
+     AND r.email IS NOT NULL
+     AND s.is_banned IS NOT TRUE
+     AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = r.id)
+   LIMIT 1`;
+
+// An invite nobody has answered, to a plan that is still on and has not
+// started, from somebody who is in it. event_time is a naive UTC column, read
+// the way every other naive window here is.
+const FLOCK_INVITE_SQL = `SELECT r.name AS to_name, r.email AS to_email,
+         s.name AS from_name, fl.name AS plan_name
+    FROM flock_members m
+    JOIN flocks fl ON fl.id = m.flock_id
+    JOIN users r ON r.id = m.user_id
+    JOIN users s ON s.id = $2::int
+   WHERE m.user_id = $1::int
+     AND m.flock_id = $3::int
+     AND m.status = 'invited'
+     AND fl.status IN ('planning', 'confirmed')
+     AND (fl.event_time IS NULL OR fl.event_time > (NOW() AT TIME ZONE 'UTC'))
+     AND r.is_banned IS NOT TRUE
+     AND r.email_verified = true
+     AND r.email IS NOT NULL
+     AND s.is_banned IS NOT TRUE
+     AND (fl.creator_id = s.id OR EXISTS (
+           SELECT 1 FROM flock_members sm
+            WHERE sm.flock_id = fl.id AND sm.user_id = s.id AND sm.status = 'accepted'))
+     AND NOT EXISTS (SELECT 1 FROM device_tokens d WHERE d.user_id = r.id)
+   LIMIT 1`;
+
+const LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('no-device-email:' || $1::text))";
+
+const SEEN_SQL = `SELECT 1 FROM push_sends
+   WHERE user_id = $1::int
+     AND outcome = 'emailed'
+     AND created_at > NOW() - make_interval(hours => $2::int)
+   LIMIT 1`;
+
+const CLAIM_SQL = `INSERT INTO push_sends (user_id, push_type, outcome)
+  VALUES ($1::int, $2::varchar, 'emailed')
+  RETURNING id`;
+
+const RELEASE_SQL = "DELETE FROM push_sends WHERE id = $1::bigint AND outcome = 'emailed'";
+
+function asId(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const text = String(value).trim();
+  if (!/^\d{1,10}$/.test(text)) return null;
+  const n = Number(text);
+  return n >= 1 && n <= 2147483647 ? n : null;
+}
+
+// Today's one email for this person, or nothing. The lock is per recipient and
+// lives for this transaction only; the read after it sees every claim that
+// committed before the lock was granted.
+async function claimToday(userId, kind) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(LOCK_SQL, [String(userId)]);
+    const seen = await client.query(SEEN_SQL, [userId, RECIPIENT_WINDOW_HOURS]);
+    if (seen.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const row = await client.query(CLAIM_SQL, [userId, kind]);
+    await client.query('COMMIT');
+    return row.rows[0].id;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+function release(claimId) {
+  return pool.query(RELEASE_SQL, [claimId])
+    .catch((err) => console.warn('[no-device-email] could not release a claim, so this person gets no email for a day:', err.message));
+}
+
+// Where the button goes. A friend request opens the asker's own friend link
+// when they have one: the iPhone app claims /add/* and opens on their card
+// with the button that accepts, and a phone without Flock gets the page that
+// gets it there. Everything else opens the web app on the screen the push
+// would have opened (services/pushNavigation.js reads both parameters).
+// Minted on the host every shared link uses (utils/inviteBase.js), which in
+// production is always the public https site.
+function linkFor(kind, row, flockId) {
+  const web = inviteBase().replace(/\/+$/, '');
+  if (kind === 'flock_invite') return `${web}/app?invite=${flockId}`;
+  const code = typeof row.from_code === 'string' ? row.from_code.trim() : '';
+  if (/^FLOCK-[A-Z0-9]{4,32}$/.test(code)) return `${web}/add/${code}`;
+  return `${web}/app?tab=requests`;
+}
+
+async function emailInsteadOfPush(userId, data = {}) {
+  try {
+    if (!enabled()) return { skipped: 'off' };
+    const kind = data && data.type ? String(data.type) : '';
+    if (!KINDS.has(kind)) return { skipped: 'kind' };
+    const to = asId(userId);
+    const from = asId(data.fromUserId);
+    const flockId = kind === 'flock_invite' ? asId(data.flockId) : null;
+    if (!to || !from || to === from || (kind === 'flock_invite' && !flockId)) return { skipped: 'ids' };
+
+    const found = kind === 'flock_invite'
+      ? await pool.query(FLOCK_INVITE_SQL, [to, from, flockId])
+      : await pool.query(FRIEND_REQUEST_SQL, [to, from]);
+    const row = found && Array.isArray(found.rows) ? found.rows[0] : null;
+    if (!row) return { skipped: 'not_waiting' };
+    if (!emailService.isMailableAddress(row.to_email)) return { skipped: 'unmailable' };
+
+    const claimId = await claimToday(to, kind);
+    if (!claimId) return { skipped: 'already_today' };
+
+    let keep = false;
+    try {
+      if (!senderBudget.allow(from)) return { skipped: 'sender_budget' };
+      const address = row.to_email.trim();
+      const stopUrl = emailService.activityStopUrl(address);
+      const input = {
+        kind,
+        toName: row.to_name,
+        fromName: row.from_name,
+        planName: row.plan_name,
+        link: linkFor(kind, row, flockId),
+        stopUrl,
+      };
+      const result = await emailService.sendEmail({
+        to: address,
+        category: ACTIVITY_CATEGORY,
+        purpose: kind === 'flock_invite' ? 'a plan invite that found no phone' : 'a friend request that found no phone',
+        subject: template.noDeviceEmailSubject(input),
+        html: template.renderNoDeviceEmailHtml(input),
+        text: template.renderNoDeviceEmailText(input),
+        ...(stopUrl ? {
+          headers: {
+            'List-Unsubscribe': `<${stopUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          },
+        } : {}),
+      });
+      if (result && result.sent === true) {
+        keep = true;
+        console.log(`[no-device-email] sent type=${kind} user=${to}`);
+        return { sent: true };
+      }
+      // Suppressed, skipped or refused: nothing left the building, so the day
+      // is handed back. Anything else is a request whose fate nobody knows,
+      // and the claim stays so the same person cannot be mailed twice.
+      const nothingLeft = !!(result && (result.suppressed || result.skipped || result.refused));
+      keep = !nothingLeft;
+      const why = result && result.suppressed ? 'suppressed' : result && result.skipped ? 'no_mailer' : nothingLeft ? 'refused' : 'unknown';
+      console.warn(`[no-device-email] not sent type=${kind} user=${to} (${why})`);
+      return { skipped: why };
+    } finally {
+      if (!keep) await release(claimId);
+    }
+  } catch (err) {
+    console.error('[no-device-email] failed:', err && err.message);
+    return { skipped: 'error' };
+  }
+}
+
+module.exports = {
+  emailInsteadOfPush,
+  enabled,
+  KINDS,
+  EMAILED,
+  RECIPIENT_WINDOW_HOURS,
+  SENDER_HOURLY,
+  SENDER_DAILY,
+  __test: { FRIEND_REQUEST_SQL, FLOCK_INVITE_SQL, LOCK_SQL, SEEN_SQL, CLAIM_SQL, RELEASE_SQL, senderBudget, linkFor, asId },
+};

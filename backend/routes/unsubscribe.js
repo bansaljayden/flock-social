@@ -23,18 +23,21 @@
 // Unsubscribing twice is a success, not an error: the write is an upsert with
 // no predicate on the old value.
 //
-// TWO PAGES, ONE WRITE.
+// THREE PAGES, ONE WRITE.
 //
 //   /api/unsubscribe                 the waitlist mail's link.
 //   /api/unsubscribe/location-share  the share-my-location email's link
 //                                    (routes/safety.js).
+//   /api/unsubscribe/activity        the link in the email that stands in for
+//                                    a notification: a friend request or a
+//                                    plan invite (services/noDeviceEmail.js).
 //
 // Same token, same two verbs, same 'unsubscribe' row. Only the words differ:
 // somebody who was added as a trusted contact and never joined a list should
 // read about location emails, not about an announcement list. The row stops
 // every optional email to the address and never a password reset or an SOS
-// (services/emailSuppression.js, OPTIONAL_CATEGORIES), so both pages say that,
-// in plain words, with no plea to stay.
+// (services/emailSuppression.js, OPTIONAL_CATEGORIES), so every page says
+// that, in plain words, with no plea to stay.
 // ---------------------------------------------------------------------------
 const express = require('express');
 const router = express.Router();
@@ -116,6 +119,22 @@ const LOCATION_SHARE = {
   detail: 'location share stop link',
 };
 
+// The email a friend request or a plan invite sends when the account has no
+// phone to ring. The request or the invite is still in the app either way, and
+// the page says so, because "stop these emails" must not read as "decline".
+const ACTIVITY = {
+  ask: [
+    'Stop these emails to this address?',
+    'Flock emails this address when a friend request or a plan invite has no phone to reach. This stops those emails and any other optional Flock email to it. Requests and invites still show up in the app. A password reset you ask for still arrives, and so does an SOS alert from someone who named this address as a trusted contact.',
+  ],
+  button: 'Stop these emails',
+  done: [
+    'These emails are off',
+    'This address will not get friend request or plan invite emails, or other optional Flock email, again. Requests and invites still show up in the app. A password reset you ask for still arrives, and so does an SOS alert from someone who named this address as a trusted contact.',
+  ],
+  detail: 'activity stop link',
+};
+
 // The page deliberately does NOT print the address. Anyone holding the link
 // already knows it, so showing it buys nothing, and a page that echoes an
 // address is a page that turns a forwarded email into a way to confirm one.
@@ -180,5 +199,7 @@ router.get('/', tokenValidator, showPage(ANNOUNCEMENTS));
 router.post('/', tokenValidator, recordOptOut(ANNOUNCEMENTS));
 router.get('/location-share', tokenValidator, showPage(LOCATION_SHARE));
 router.post('/location-share', tokenValidator, recordOptOut(LOCATION_SHARE));
+router.get('/activity', tokenValidator, showPage(ACTIVITY));
+router.post('/activity', tokenValidator, recordOptOut(ACTIVITY));
 
 module.exports = router;
