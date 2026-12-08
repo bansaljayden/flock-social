@@ -177,9 +177,13 @@ function insertUser(sql, params) {
 // side is read against the row as it was before the statement, as one SQL
 // statement sees one snapshot.
 function updateUser(sql, params) {
-  const m = /^UPDATE users SET ([\s\S]+?) WHERE id = \$(\d+)(?: RETURNING \*)?$/.exec(sql);
+  // The claim also names the address the row was found by and that it is
+  // still a confirmed one. Both are honoured here, so a row that moved is not
+  // written, as in the database.
+  const m = /^UPDATE users SET ([\s\S]+?) WHERE id = \$(\d+)(?: AND email = \$(\d+) AND email_verified = TRUE)?(?: RETURNING \*)?$/.exec(sql);
   if (!m) throw new Error(`fake: cannot parse ${sql}`);
-  const row = users.find((u) => u.id === params[Number(m[2]) - 1]);
+  const row = users.find((u) => u.id === params[Number(m[2]) - 1]
+    && (!m[3] || (u.email === params[Number(m[3]) - 1] && u.email_verified !== false)));
   if (!row) return { rows: [], rowCount: 0 };
   const next = {};
   for (const a of splitTop(m[1])) {
