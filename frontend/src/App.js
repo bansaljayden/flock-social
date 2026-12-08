@@ -24147,8 +24147,8 @@ const SIGNED_OUT_LINK_NOTES = {
 // One sentence per outcome, true whether or not this device holds a session.
 const EMAIL_VERIFIED_COPY = {
   1: 'Your email is confirmed.',
-  expired: 'That confirmation link has expired. Ask Flock for a new one and try again.',
-  invalid: 'That confirmation link did not work. Ask Flock for a new one and try again.',
+  expired: 'That confirmation link has expired. Sign in and Flock will send you a new one.',
+  invalid: 'That confirmation link did not work. Sign in and Flock will send you a new one.',
   error: 'We could not confirm your email just now. Open the link again in a minute.',
 };
 
@@ -24281,6 +24281,29 @@ const FlockApp = () => {
   // What the confirmation link in the signup email came back with, if this boot
   // is the one that followed it. See EMAIL_VERIFIED_COPY.
   const [linkNote, setLinkNote] = useState(() => EMAIL_VERIFIED_COPY[EMAIL_VERIFIED_OUTCOME] || '');
+  // A DEAD LINK SENDS A LIVE ONE (2026-12-08). Links last 24 hours, and the
+  // note above told a person holding an old one to "ask Flock for a new one"
+  // without saying how; the only way was a small "Send the link" button in a
+  // banner. An account made on 11-22 came back on 11-28 still unconfirmed,
+  // and no second link was ever asked for. So once the session is known and
+  // the account is still unconfirmed, an expired or broken link asks for the
+  // new one itself, once per page load, and the note says where it went. The
+  // server's resend budget (one a minute, five an hour) still applies; a
+  // refusal leaves the original note in place.
+  const deadLinkResentRef = useRef(false);
+  useEffect(() => {
+    if (deadLinkResentRef.current) return;
+    if (EMAIL_VERIFIED_OUTCOME !== 'expired' && EMAIL_VERIFIED_OUTCOME !== 'invalid') return;
+    if (!authUser || authUser.email_verified !== false) return;
+    deadLinkResentRef.current = true;
+    resendVerificationEmail()
+      .then((data) => {
+        if (data?.mailRefused || data?.verificationSent === false) return;
+        const where = authUser.email ? ` to ${authUser.email}` : '';
+        setLinkNote(`That link had ${EMAIL_VERIFIED_OUTCOME === 'expired' ? 'expired' : 'stopped working'}, so a new one is on its way${where}. Open it within 24 hours.`);
+      })
+      .catch(() => { /* the original note stays, and the banner's Send the link still works */ });
+  }, [authUser]);
   // Latched for the life of one session so the teardown runs exactly once.
   const sessionEndedRef = useRef(false);
   // Whether the teardown that latched it was a revoke rather than the user
