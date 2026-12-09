@@ -156,6 +156,14 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
       // send that was accepted but not made does not get reported as one that
       // was. A 200 here used to print "Sent. Check your inbox" either way.
       const data = await resendVerificationEmail();
+      // Already confirmed (the link was opened somewhere else): the server
+      // sends nothing and says so, so this goes on the way "I opened the
+      // link" does instead of saying a mail was sent.
+      if (data?.email_verified === true) {
+        setResendCooldown(0);
+        await handleConfirmed();
+        return;
+      }
       const sent = data?.verificationSent !== false;
       setLinkSent((was) => was || sent);
       if (data?.mailRefused) setMailRefused(true);

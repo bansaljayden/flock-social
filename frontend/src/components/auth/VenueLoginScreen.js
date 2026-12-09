@@ -161,6 +161,13 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
       // The resend route answers with the same `verificationSent` flag, so a
       // send that was accepted but not made is not reported as one that was.
       const data = await resendVerificationEmail();
+      // Already confirmed (the link was opened somewhere else): the server
+      // sends nothing and says so. The way on is the Sign in link below.
+      if (data?.email_verified === true) {
+        setResendCooldown(0);
+        setResendNote('Your email is already confirmed. Sign in to go on.');
+        return;
+      }
       const sent = data?.verificationSent !== false;
       setLinkSent((was) => was || sent);
       if (data?.mailRefused) setMailRefused(true);
