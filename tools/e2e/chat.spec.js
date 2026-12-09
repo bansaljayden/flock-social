@@ -1023,4 +1023,41 @@ test.describe('direct messages, with two people watching them', () => {
     await expect(pill(eli.page)).toBeVisible({ timeout: 25_000 });
     expect(errors.slice(before)).toEqual([]);
   });
+
+  // Last in the group on purpose: it reloads Eli with a stand-in Notification
+  // object, and nothing after it should inherit that.
+  test('a thread you have written in asks about notifications once, and only from its button', async () => {
+    const before = errors.length;
+    test.setTimeout(120_000);
+    // A phone that can be asked and has not been. The test browser has no
+    // Notification object at all, which the app reads as a device that cannot
+    // be notified and never asks.
+    await eli.context.addInitScript(() => {
+      if (typeof window.Notification !== 'undefined') return;
+      window.Notification = { permission: 'default', requestPermission: () => Promise.resolve('default') };
+    });
+    await reopenApp(eli);
+    await openDmWith(eli.page, dee.name);
+
+    await composer(eli.page).fill(`are you around later ${randomTag(4)}`);
+    await eli.page.getByRole('button', { name: 'Send message' }).click();
+
+    const ask = eli.page.getByText('Know when they answer', { exact: true });
+    await expect(ask).toBeVisible({ timeout: 20_000 });
+    await expect(eli.page.getByText('Flock can tell you when they reply here.', { exact: true })).toBeVisible();
+    if (process.env.E2E_SHOT_DIR) {
+      await eli.page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/dm-notification-ask.png` });
+    }
+
+    // This build has no push project behind it, so the answer is "not on",
+    // said plainly, and the row is not drawn a second time.
+    await eli.page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(eli.page.getByText(/notifications aren't on/i).first()).toBeVisible({ timeout: 10_000 });
+    await expect(ask).toHaveCount(0);
+    await reopenApp(eli);
+    await openDmWith(eli.page, dee.name);
+    await expect(composer(eli.page)).toBeVisible();
+    await expect(ask).toHaveCount(0);
+    expect(errors.slice(before)).toEqual([]);
+  });
 });

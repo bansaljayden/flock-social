@@ -44,7 +44,11 @@ const FIREBASE = read('services', 'firebase.js');
 // rarely reaches. Its file is read last, so nothing sliced out of the three
 // before it moves.
 const FRIENDS = read('screens', 'AddFriends.js');
-const APP = read('App.js') + read('screens', 'ChatDetail.js') + read('screens', 'ProfileSettings.js') + FRIENDS;
+// And a direct message thread, once this person has sent a message in it:
+// somebody who accepted a request never sent one, so Add Friends never asks
+// them.
+const DM = read('screens', 'DmDetail.js');
+const APP = read('App.js') + read('screens', 'ChatDetail.js') + read('screens', 'ProfileSettings.js') + FRIENDS + DM;
 
 describe('startup registers, and never asks', () => {
   it('the session watcher calls the non-prompting path', () => {
@@ -87,12 +91,13 @@ describe('startup registers, and never asks', () => {
 
 describe('the ask lives where its reason is on screen', () => {
   it('every caller of the prompting function is something the user tapped', () => {
-    // Three, and all are onClick handlers: the Enable button in Settings, the
-    // notifications row inside a flock chat, and the same row on Add Friends.
+    // Four, and all are onClick handlers: the Enable button in Settings, the
+    // notifications row inside a flock chat, and the same row on Add Friends
+    // and in a direct message thread.
     // If this count moves, the new caller has to be a tap on a surface that
     // has already said why.
     const callers = APP.match(/requestNotificationPermission\(\)/g) || [];
-    expect(callers.length).toBe(3);
+    expect(callers.length).toBe(4);
     APP.split('\n').forEach((line, i) => {
       if (!line.includes('requestNotificationPermission()')) return;
       const context = APP.split('\n').slice(Math.max(0, i - 6), i + 1).join('\n');
@@ -131,6 +136,20 @@ describe('the ask lives where its reason is on screen', () => {
     // What the server sends the asker: friend_accepted (routes/friends.js).
     expect(row).toMatch(/Flock can tell you when a friend accepts your request\./);
     // One flag for both rows, so the question is put once on a device.
+    expect(row).toMatch(/dismissNotifAsk\(\);\s*\n\s*requestNotificationPermission\(\)/);
+  });
+
+  it('the direct message row is the same ask, under the same conditions', () => {
+    const start = DM.indexOf('{dmSentOne && !dmBlocked[String(selectedDmId)] && !dmNotConnected[selectedDmId]');
+    expect(start).toBeGreaterThan(-1);
+    const title = DM.indexOf('Know when they answer</p>');
+    const guard = DM.slice(start, title);
+    expect(guard).toMatch(/notifStatus !== 'granted'/);
+    expect(guard).toMatch(/notifStatus !== 'denied'/);
+    expect(guard).toMatch(/notifStatus !== 'unsupported'/);
+    expect(guard).toMatch(/!notifAskDismissed/);
+    const row = DM.slice(title, DM.indexOf('{/* Location sharing indicator */}'));
+    expect(row).toMatch(/Flock can tell you when they reply here\./);
     expect(row).toMatch(/dismissNotifAsk\(\);\s*\n\s*requestNotificationPermission\(\)/);
   });
 
