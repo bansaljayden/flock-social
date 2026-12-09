@@ -232,7 +232,9 @@ const ModerationSheet = ({ target, onClose, showToast, onBlocked, onReported }) 
       // var(--safe-bottom): without it Submit would end that strip's depth
       // under the keys.
       className="kb-lift"
-      style={{ position: 'absolute', inset: 0, zIndex: 200, backgroundColor: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
+      // Above the venue sheet (9998): a report raised from a review, a deal or
+      // an event inside it used to open underneath, where nobody could see it.
+      style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
     >
       <div
         ref={sheetRef}
