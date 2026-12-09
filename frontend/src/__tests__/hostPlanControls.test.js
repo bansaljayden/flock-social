@@ -342,6 +342,21 @@ describe('Cancel plan, in the overflow menu beside Leave', () => {
     expect(screen.getByRole('button', { name: /Leave flock/ })).toBeInTheDocument();
   });
 
+  test('a member is not offered Leave on a plan that has finished; the host is, and a cancelled plan can still be left', () => {
+    // POST /api/flocks/:id/leave answers 409 to a member of a completed plan
+    // every time ("it stays on your history"), so the button led only to a
+    // refusal. The host's Leave is a different act and is not refused.
+    const member = { id: MEMBER, name: 'Bo' };
+    let m = mount({ showFlockMenu: true, authUser: member, flock: { status: 'completed' } });
+    expect(screen.queryByRole('button', { name: /Leave flock/ })).toBeNull();
+    m.unmount();
+    m = mount({ showFlockMenu: true, authUser: member, flock: { status: 'cancelled' } });
+    expect(screen.getByRole('button', { name: /Leave flock/ })).toBeInTheDocument();
+    m.unmount();
+    mount({ showFlockMenu: true, flock: { status: 'completed' } });
+    expect(screen.getByRole('button', { name: /Leave flock/ })).toBeInTheDocument();
+  });
+
   test('a plan that has already ended, either way, offers no cancel', () => {
     // The route answers 409 to any status on a completed or cancelled plan.
     for (const status of ['cancelled', 'completed']) {
