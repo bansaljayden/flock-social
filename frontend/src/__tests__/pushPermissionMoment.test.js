@@ -39,7 +39,12 @@ const FIREBASE = read('services', 'firebase.js');
 // The profile and settings screen (the You tab) left App.js on 2026-08-27 for
 // screens/ProfileSettings.js, and the Enable-notifications button in Settings,
 // one of the two taps that may prompt, went with it, so that file is read too.
-const APP = read('App.js') + read('screens', 'ChatDetail.js') + read('screens', 'ProfileSettings.js');
+// Add Friends asks too since 2026-12-09: a sent request is the first thing
+// most accounts wait on, and the two places above are ones a new account
+// rarely reaches. Its file is read last, so nothing sliced out of the three
+// before it moves.
+const FRIENDS = read('screens', 'AddFriends.js');
+const APP = read('App.js') + read('screens', 'ChatDetail.js') + read('screens', 'ProfileSettings.js') + FRIENDS;
 
 describe('startup registers, and never asks', () => {
   it('the session watcher calls the non-prompting path', () => {
@@ -82,11 +87,12 @@ describe('startup registers, and never asks', () => {
 
 describe('the ask lives where its reason is on screen', () => {
   it('every caller of the prompting function is something the user tapped', () => {
-    // Two, and both are onClick handlers: the Enable button in Settings, and
-    // the notifications row inside a flock chat. If this count moves, the new
-    // caller has to be a tap on a surface that has already said why.
+    // Three, and all are onClick handlers: the Enable button in Settings, the
+    // notifications row inside a flock chat, and the same row on Add Friends.
+    // If this count moves, the new caller has to be a tap on a surface that
+    // has already said why.
     const callers = APP.match(/requestNotificationPermission\(\)/g) || [];
-    expect(callers.length).toBe(2);
+    expect(callers.length).toBe(3);
     APP.split('\n').forEach((line, i) => {
       if (!line.includes('requestNotificationPermission()')) return;
       const context = APP.split('\n').slice(Math.max(0, i - 6), i + 1).join('\n');
@@ -111,6 +117,21 @@ describe('the ask lives where its reason is on screen', () => {
     // back on the next screen is nagging for a permission.
     expect(row).toMatch(/dismissNotifAsk/);
     expect(APP).toMatch(/localStorage\.setItem\('flock_notif_ask_dismissed', 'true'\)/);
+  });
+
+  it('the Add Friends row is the same ask, under the same conditions', () => {
+    const start = FRIENDS.indexOf("{outgoingRequests.length > 0 && notifStatus !== 'granted'");
+    expect(start).toBeGreaterThan(-1);
+    const title = FRIENDS.indexOf('Know when they answer</p>');
+    const guard = FRIENDS.slice(start, title);
+    expect(guard).toMatch(/notifStatus !== 'denied'/);
+    expect(guard).toMatch(/notifStatus !== 'unsupported'/);
+    expect(guard).toMatch(/!notifAskDismissed/);
+    const row = FRIENDS.slice(title, FRIENDS.indexOf('{/* CONTENT. One scroller'));
+    // What the server sends the asker: friend_accepted (routes/friends.js).
+    expect(row).toMatch(/Flock can tell you when a friend accepts your request\./);
+    // One flag for both rows, so the question is put once on a device.
+    expect(row).toMatch(/dismissNotifAsk\(\);\s*\n\s*requestNotificationPermission\(\)/);
   });
 
   it('it is not offered to a device that has already answered', () => {

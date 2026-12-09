@@ -473,6 +473,55 @@ test('picking exactly one person turns Create flock into a message, and says so 
 // FRIENDS, THEN INVITING
 // ---------------------------------------------------------------------------
 
+test('Add Friends asks about notifications once a request is waiting, and only then', async ({ browser }) => {
+  test.slow();
+  const host = await newPerson(browser, 'notifask-host', 'Ada');
+  const mate = await newPerson(browser, 'notifask-mate', 'Bea');
+
+  // A phone that can be asked and has not been. The test browser has no
+  // Notification object at all, which the app reads as a device that cannot
+  // be notified and never asks; this stands one in that has not answered.
+  await mate.context.addInitScript(() => {
+    if (typeof window.Notification !== 'undefined') return;
+    window.Notification = { permission: 'default', requestPermission: () => Promise.resolve('default') };
+  });
+  await mate.page.reload();
+  await expect(mate.page.getByRole('heading', { name: /hey, bea/i })).toBeVisible({ timeout: 30_000 });
+
+  await goTab(mate.page, 'Nest');
+  await mate.page.getByRole('button', { name: /add friends/i }).first().click();
+  await expect(mate.page.getByRole('heading', { name: /add friends/i })).toBeVisible();
+  // Nothing is waiting on anybody yet, so there is nothing to be told about.
+  const ask = mate.page.getByText('Know when they answer', { exact: true });
+  await expect(ask).toHaveCount(0);
+
+  await typeInto(mate.page.getByLabel(/search by name/i), host.surname);
+  await expect(mate.page.getByText(host.name, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  await mate.page.getByRole('button', { name: `Add ${host.name}`, exact: true }).first().click();
+  await expect(mate.page.getByText('Pending').first()).toBeVisible({ timeout: 20_000 });
+
+  // Now somebody's answer is what Bea is waiting on.
+  await expect(ask).toBeVisible({ timeout: 20_000 });
+  await expect(mate.page.getByText('Flock can tell you when a friend accepts your request.', { exact: true })).toBeVisible();
+  if (process.env.E2E_SHOT_DIR) {
+    await mate.page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/add-friends-notification-ask.png` });
+  }
+
+  // The one button. This build has no push project behind it, so the answer
+  // is "not on", said plainly, and the row is not drawn a second time.
+  await mate.page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expectToast(mate.page, /notifications aren't on/i);
+  await expect(ask).toHaveCount(0);
+  await mate.page.getByRole('button', { name: /^back$/i }).click();
+  await mate.page.getByRole('button', { name: /add friends/i }).first().click();
+  await expect(mate.page.getByRole('heading', { name: /add friends/i })).toBeVisible();
+  await expect(ask).toHaveCount(0);
+
+  expect(mate.errors, 'no page errors for the asker').toEqual([]);
+  await host.context.close();
+  await mate.context.close();
+});
+
 test('Add Friends remembers who you are already friends with', async ({ browser }) => {
   test.slow();
   const host = await newPerson(browser, 'friendstate-host', 'Ada');
