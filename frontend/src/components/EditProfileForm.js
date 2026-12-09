@@ -46,7 +46,6 @@ import { withSupportAddress } from './ui/SupportAddress';
 const EditProfileForm = ({
   authUser,
   colors,
-  confirmClick,
   profileBio,
   profileName,
   profilePhone,
@@ -73,6 +72,13 @@ const EditProfileForm = ({
                 const [showNewPw, setShowNewPw] = React.useState(false);
                 const [editError, setEditError] = React.useState('');
                 const [editSuccess, setEditSuccess] = React.useState('');
+                // What a save came back with is drawn above the first field,
+                // and Save is the last thing on a form taller than the screen,
+                // so the answer landed out of view. It is brought into view.
+                const resultRef = React.useRef(null);
+                React.useEffect(() => {
+                  if (editError || editSuccess) resultRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+                }, [editError, editSuccess]);
                 const [editLoading, setEditLoading] = React.useState(false);
                 // How this account signs in. The server compares a current
                 // password only when the row has one; an Apple or Google
@@ -296,6 +302,7 @@ const EditProfileForm = ({
                       </button>
                     </div>
 
+                    <div ref={resultRef} />
                     {editError && (
                       <div role="alert" style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 'var(--r-sm)', padding: '10px 14px', marginBottom: '14px', color: colors.redText, fontSize: 'var(--t-label)', fontWeight: '600' }}>{editError}</div>
                     )}
@@ -394,7 +401,7 @@ const EditProfileForm = ({
 
                     <button
                       className="hit44 glass-btn glass-primary"
-                      onClick={(e) => { confirmClick(e); handleSaveProfile(); }}
+                      onClick={() => handleSaveProfile()}
                       disabled={editLoading}
                       style={{ ...styles.gradientButton, marginTop: '8px', opacity: editLoading ? 0.7 : 1, position: 'relative', overflow: 'hidden' }}
                     >
