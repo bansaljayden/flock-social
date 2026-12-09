@@ -172,6 +172,15 @@ const didNotFinish = (reconfirm) => (reconfirm
   ? "Google sign-in didn't finish. Try again."
   : "Google sign-in didn't finish. Try again, or use email.");
 
+// A WEB TAP THAT GOOGLE NEVER ANSWERS. The popup's token comes back through
+// a callback, so two failures used to leave the button doing nothing at all:
+// Google's script not loaded (the starter then has no client to ask), and a
+// popup the browser blocked. Each now says so on the screen. A popup the
+// person closed says nothing, and the button stays live for the next tap.
+export const GOOGLE_WEB_LOAD_FAILED = "Google sign-in didn't load. Check your connection, then tap Continue with Google again.";
+export const GOOGLE_WEB_DID_NOT_OPEN = "Google's sign-in window didn't open. If your browser blocked it, allow pop-ups for this site, then tap Continue with Google again.";
+const webGoogleReady = () => typeof window !== 'undefined' && Boolean(window.google?.accounts?.oauth2);
+
 // FINISHING A NEW ACCOUNT WITHOUT A SECOND SHEET.
 //
 // A brand-new Google account that arrives with no birth year is answered
@@ -382,6 +391,15 @@ export default function useGoogleAuth({ onSuccess, onError, setBusy, reconfirm, 
       console.warn('[flock] Google sign-in did not finish:', response?.error || response);
       handlers.current.onError?.(didNotFinish(handlers.current.reconfirm));
     },
+    // Everything that is not an OAuth answer: the popup was blocked, or the
+    // person closed it.
+    onNonOAuthError: (problem) => {
+      if (problem?.type === 'popup_closed') return;
+      console.warn('[flock] Google sign-in window:', problem?.type || problem);
+      handlers.current.onError?.(problem?.type === 'popup_failed_to_open'
+        ? GOOGLE_WEB_DID_NOT_OPEN
+        : didNotFinish(handlers.current.reconfirm));
+    },
   });
   const startWeb = startWebGoogle || (() => handlers.current.onError?.('Google sign-in is not set up in this build.'));
 
@@ -391,6 +409,10 @@ export default function useGoogleAuth({ onSuccess, onError, setBusy, reconfirm, 
     intentRef.current = options?.intent || intent || undefined;
 
     if (!isNativeIos()) {
+      if (startWebGoogle && !webGoogleReady()) {
+        handlers.current.onError?.(GOOGLE_WEB_LOAD_FAILED);
+        return;
+      }
       startWeb();
       return;
     }

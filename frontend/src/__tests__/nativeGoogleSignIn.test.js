@@ -63,6 +63,9 @@ jest.mock('../services/api', () => ({
 // The web half. Standing in for GIS lets a test prove the web path is still
 // the one taken off-iOS without a browser popup ever being involved.
 const mockWebStart = jest.fn();
+// The library is mocked, so Google's script counts as loaded.
+window.google = { accounts: { oauth2: {} } };
+
 jest.mock('@react-oauth/google', () => ({
   useGoogleLogin: (config) => {
     // Hand the config back to the test so it can fire the success callback
