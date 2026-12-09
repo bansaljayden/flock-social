@@ -35,6 +35,9 @@ jest.mock('../services/api', () => ({
 // GIS stand-in: the starter fires the success callback the real library would,
 // so the exchange with the server is what the test holds open.
 const mockWebStart = jest.fn();
+// The library is mocked, so Google's script counts as loaded.
+window.google = { accounts: { oauth2: {} } };
+
 jest.mock('@react-oauth/google', () => ({
   useGoogleLogin: (config) => {
     mockWebStart.mockImplementation(() => config.onSuccess({ access_token: 'web-access-token' }));

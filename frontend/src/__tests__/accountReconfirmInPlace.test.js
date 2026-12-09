@@ -53,6 +53,9 @@ jest.mock('../services/firebase', () => ({
 // answer arrives through the options it was given. The provider is a pass
 // through, because mounting the real one fetches Google's script.
 let mockGoogleOptions = null;
+// The library is mocked, so Google's script counts as loaded.
+window.google = { accounts: { oauth2: {} } };
+
 jest.mock('@react-oauth/google', () => ({
   useGoogleLogin: (options) => { mockGoogleOptions = options; return () => options.onSuccess({ access_token: 'google-access-token' }); },
   GoogleOAuthProvider: ({ children }) => children,

@@ -40,6 +40,9 @@ jest.mock('../services/api', () => ({
 // GIS stand-in for the web path. Each test says how the popup ends.
 let mockGisConfig = null;
 const mockWebStart = jest.fn();
+// The library is mocked, so Google's script counts as loaded.
+window.google = { accounts: { oauth2: {} } };
+
 jest.mock('@react-oauth/google', () => ({
   GoogleOAuthProvider: ({ children }) => children,
   useGoogleLogin: (config) => {
@@ -202,6 +205,52 @@ describe('Google', () => {
     await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(GOOGLE_SAYS));
     expect(utils.container.textContent).not.toContain('access_denied');
     expect(warn).toHaveBeenCalledWith('[flock] Google sign-in did not finish:', 'access_denied');
+  });
+
+  it('on the web, a popup the browser blocked says so and names the fix', async () => {
+    const utils = openLogin();
+    mockWebStart.mockImplementationOnce(() => mockGisConfig.onNonOAuthError({ type: 'popup_failed_to_open' }));
+    fireEvent.click(googleButton(utils));
+    await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(
+      "Google's sign-in window didn't open. If your browser blocked it, allow pop-ups for this site, then tap Continue with Google again."
+    ));
+    expect(googleButton(utils).disabled).toBe(false);
+  });
+
+  it('on the web, a popup the person closed says nothing, and the button stays live', async () => {
+    const utils = openLogin();
+    mockWebStart.mockImplementationOnce(() => mockGisConfig.onNonOAuthError({ type: 'popup_closed' }));
+    fireEvent.click(googleButton(utils));
+    await Promise.resolve();
+    expect(utils.queryByRole('alert')).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    expect(googleButton(utils).disabled).toBe(false);
+  });
+
+  it('on the web, any other popup failure gets the plain line', async () => {
+    const utils = openLogin();
+    mockWebStart.mockImplementationOnce(() => mockGisConfig.onNonOAuthError({ type: 'unknown' }));
+    fireEvent.click(googleButton(utils));
+    await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(GOOGLE_SAYS));
+  });
+
+  it('on the web, a tap before Google\'s script has loaded says so instead of doing nothing', async () => {
+    const loaded = window.google;
+    delete window.google;
+    try {
+      const utils = openLogin();
+      fireEvent.click(googleButton(utils));
+      await waitFor(() => expect(utils.getByRole('alert').textContent).toBe(
+        "Google sign-in didn't load. Check your connection, then tap Continue with Google again."
+      ));
+      expect(mockWebStart).not.toHaveBeenCalled();
+      // The script arrives: the same button now opens Google.
+      window.google = loaded;
+      fireEvent.click(googleButton(utils));
+      expect(mockWebStart).toHaveBeenCalledTimes(1);
+    } finally {
+      window.google = loaded;
+    }
   });
 
   it('inside the delete and export dialogs the line has no email to point at', async () => {

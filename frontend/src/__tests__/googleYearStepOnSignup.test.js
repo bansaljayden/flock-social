@@ -52,6 +52,9 @@ jest.mock('../services/api', () => ({
 // The web half: hands the config back so a test can fire the success
 // callback the real library would fire, with no popup.
 const mockWebStart = jest.fn();
+// The library is mocked, so Google's script counts as loaded.
+window.google = { accounts: { oauth2: {} } };
+
 jest.mock('@react-oauth/google', () => ({
   useGoogleLogin: (config) => {
     mockWebStart.mockImplementation(() => config.onSuccess({ access_token: 'web-access-token' }));
