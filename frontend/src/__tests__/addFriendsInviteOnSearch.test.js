@@ -149,6 +149,17 @@ describe('Search, before anything is typed', () => {
     expect(props.handleInviteFriend).not.toHaveBeenCalled();
   });
 
+  test('a code that failed to load leaves the buttons live: a tap reads it again and says so', () => {
+    const props = renderAddFriends({ myFriendCode: '', myFriendCodeQr: '', myFriendCodeFailed: true, loadAddFriendsData: jest.fn(), showToast: jest.fn() });
+    const buttons = screen.getAllByRole('button', { name: /Invite a friend/ });
+    expect(buttons).toHaveLength(2);
+    buttons.forEach((b) => expect(b).toBeEnabled());
+    fireEvent.click(buttons[0]);
+    expect(props.loadAddFriendsData).toHaveBeenCalledTimes(1);
+    expect(props.showToast).toHaveBeenCalledWith('Your code did not load. Trying again.', 'error');
+    expect(props.handleInviteFriend).not.toHaveBeenCalled();
+  });
+
   test('somebody to suggest takes the empty state\'s place, and the header still invites', () => {
     const props = renderAddFriends({ friendSuggestions: [{ id: 3, name: 'Sam Ortiz', mutual_count: 2 }] });
     expect(screen.getByText('People you may know')).toBeInTheDocument();

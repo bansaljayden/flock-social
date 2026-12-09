@@ -42,7 +42,7 @@ import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, r
 // The last two steps of the invite-link trip: redeem the token this person was
 // carrying when they made an account, then open the flock they were invited to.
 // The reasoning, and everything the token has to survive, is in the service.
-import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens } from './services/inviteHandoff';
+import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
 import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, deleteCalendarEvent } from './services/api';
 import { joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
 import { pullSettings, queueSync, sameAsAccount, latestPull } from './services/userSettings';
@@ -9104,6 +9104,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       })
       .finally(() => setFlocksLoading(false));
   }, []);
+  // A flock invite kept through an unconfirmed sign-up is redeemed the moment
+  // the address is confirmed. The join was refused for it and the sheet said
+  // "Open it and you can join", but a yes from "I've confirmed" (or the quiet
+  // read on coming back to the app) only took the sheet down, and the join
+  // waited for a reload or a dropped socket. The friend code kept the same way
+  // already reopens on this change (wasUnconfirmedRef above).
+  const inviteWasUnconfirmedRef = useRef(emailUnconfirmed);
+  useEffect(() => {
+    const was = inviteWasUnconfirmedRef.current;
+    inviteWasUnconfirmedRef.current = emailUnconfirmed;
+    if (!was || authUser?.email_verified !== true) return;
+    if (pendingInvite()) loadFlocks();
+  }, [emailUnconfirmed, authUser?.email_verified, loadFlocks]);
 
   // Mount only: loadFlocks holds no reactive value, so its identity never
   // changes and this cannot become a refetch loop.

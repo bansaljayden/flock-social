@@ -303,6 +303,17 @@ export default function AddFriends({
     const leave = () => setCurrentScreen('main');
     const edgeBack = useEdgeSwipeBack(leave);
 
+    // THE INVITE BUTTONS WAIT FOR THE CODE THEY SEND, and only while it is on
+    // its way. A read that failed used to leave all three disabled for good,
+    // with the retry on the QR tab alone, so a tap after a failure reads the
+    // code again and says so.
+    const inviteWaiting = !myFriendCode && !myFriendCodeFailed;
+    const onInvite = () => {
+      if (myFriendCode) { handleInviteFriend(); return; }
+      showToast('Your code did not load. Trying again.', 'error');
+      loadAddFriendsData();
+    };
+
     // THE TABS. Contacts only appears where an address book can actually be
     // read: contactsAvailable() in services/contacts.js is true inside the iOS
     // app and false in a browser without the Contacts Picker.
@@ -510,8 +521,8 @@ export default function AddFriends({
     // app most of a new account's friends are not on Flock yet. The same
     // handler as the header's Invite, and it waits for the code it sends.
     const inviteButton = (
-      <button type="button" className="hit44 glass-btn glass-navy" onClick={() => handleInviteFriend()} disabled={!myFriendCode}
-        style={{ padding: '12px 20px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: myFriendCode ? 'pointer' : 'default', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+      <button type="button" className="hit44 glass-btn glass-navy" onClick={onInvite} disabled={inviteWaiting}
+        style={{ padding: '12px 20px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', opacity: inviteWaiting ? 0.5 : 1, cursor: inviteWaiting ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
         {Icons.share('white', 16)} Invite a friend
       </button>
     );
@@ -578,8 +589,8 @@ export default function AddFriends({
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', height: '44px', padding: '0 calc(var(--nest-gutter) - 10px) 0 4px' }}>
             <button aria-label="Back" className="hit44 af-on-navy" onClick={leave} type="button" style={{ width: '44px', height: '44px', flexShrink: 0, border: 'none', background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.arrowLeft('white', 20)}</button>
             <h1 style={{ flex: 1, minWidth: 0, margin: 0, fontFamily: 'var(--font-display)', fontWeight: '600', fontSize: 'var(--t-title)', letterSpacing: '-0.005em', color: 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Add friends</h1>
-            <button type="button" aria-label="Invite a friend" className="hit44 af-on-navy" onClick={() => handleInviteFriend()} disabled={!myFriendCode}
-              style={{ height: '44px', padding: '0 10px', flexShrink: 0, border: 'none', background: 'none', color: 'white', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: 'var(--t-body)', fontWeight: '600', cursor: myFriendCode ? 'pointer' : 'default', opacity: myFriendCode ? 1 : 0.5 }}>
+            <button type="button" aria-label="Invite a friend" className="hit44 af-on-navy" onClick={onInvite} disabled={inviteWaiting}
+              style={{ height: '44px', padding: '0 10px', flexShrink: 0, border: 'none', background: 'none', color: 'white', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: 'var(--t-body)', fontWeight: '600', cursor: inviteWaiting ? 'default' : 'pointer', opacity: inviteWaiting ? 0.5 : 1 }}>
               {Icons.share('white', 18)} Invite
             </button>
           </div>
@@ -1152,8 +1163,8 @@ export default function AddFriends({
                     person, which is the one thing find-by-phone refuses to
                     answer. The share sheet picks the recipient, and Flock never
                     learns who it was. */}
-                <button type="button" className="hit44" onClick={() => handleInviteFriend()} disabled={!myFriendCode}
-                  style={{ ...LINK_BUTTON, display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '44px', marginTop: '12px', opacity: myFriendCode ? 1 : 0.5, cursor: myFriendCode ? 'pointer' : 'default' }}>
+                <button type="button" className="hit44" onClick={onInvite} disabled={inviteWaiting}
+                  style={{ ...LINK_BUTTON, display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '44px', marginTop: '12px', opacity: inviteWaiting ? 0.5 : 1, cursor: inviteWaiting ? 'default' : 'pointer' }}>
                   {Icons.share('var(--accent-purple-text)', 15)} Not on Flock yet? Invite a friend
                 </button>
               </div>
