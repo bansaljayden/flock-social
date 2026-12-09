@@ -162,8 +162,17 @@ const fwd = (p) => p.replace(/\\/g, '/');
 const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
 const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), 'utf8');
 
+// Every case builds its own sandbox, and each one used to stay behind in the
+// system temp directory: tens of thousands of folders over a few months of
+// runs. They are removed when this file's tests are done.
+const SANDBOXES = [];
+afterAll(() => {
+  for (const root of SANDBOXES.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
 function sandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-codemagic-'));
+  SANDBOXES.push(root);
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin);
   for (const stub of fs.readdirSync(STUB_SOURCE)) {

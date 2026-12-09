@@ -12,6 +12,7 @@ Each test name is the failure it prevents.
 """
 
 import array
+import atexit
 import ctypes
 import hashlib
 import io
@@ -19,6 +20,7 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -30,6 +32,17 @@ from pathlib import Path
 # main.py resolves its paths at import time, so redirect them first: a test run
 # must never touch a real device's config, log or buffer.
 _TMP = tempfile.mkdtemp(prefix='flock-sensor-test-')
+# Removed when the run ends. Every run used to leave its folder behind in the
+# system temp directory, and the folders made under it with it.
+def _remove_tmp():
+    # The log file in it is still open until logging shuts down, and an open
+    # file cannot be removed on Windows.
+    import logging
+    logging.shutdown()
+    shutil.rmtree(_TMP, ignore_errors=True)
+
+
+atexit.register(_remove_tmp)
 os.environ['FLOCK_CONFIG'] = str(Path(_TMP) / 'config.env')
 os.environ['FLOCK_LOG'] = str(Path(_TMP) / 'sensor.log')
 os.environ['FLOCK_BUFFER'] = str(Path(_TMP) / 'buffer.json')
@@ -2094,7 +2107,7 @@ class CalibrateByEar(unittest.TestCase):
 
     def run_it(self, quiet, talk, claps, write=True):
         phases = iter([[(r, False) for r in quiet], [(r, False) for r in talk], claps])
-        cfg = Path(tempfile.mkdtemp()) / 'flock_sensor.env'
+        cfg = Path(tempfile.mkdtemp(dir=_TMP)) / 'flock_sensor.env'
         cfg.write_text('DEVICE_ID=sensor_001\n')
         with mock.patch.object(main, '_collect_bursts', side_effect=lambda s: next(phases)), \
                 mock.patch.object(main.time, 'sleep'), \
@@ -4332,7 +4345,7 @@ class StudyMode(unittest.TestCase):
     T0 = 1791500400.0   # 2026-10-08 23:00:00 UTC, a synced clock
 
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp(prefix='flock-study-'))
+        self.dir = Path(tempfile.mkdtemp(prefix='flock-study-', dir=_TMP))
         self.now = [self.T0]
         self.mono = [100.0]
 
@@ -5076,7 +5089,7 @@ class TablesLearnedFromHeat(unittest.TestCase):
         self.assertEqual(main._latest_heat.get(), ([], None, None))
 
     def test_a_study_night_logs_each_tables_state_with_each_reading(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = Path(tempfile.mkdtemp(dir=_TMP))
         log = main.StudyLog(folder, wall=lambda: 1_790_000_000.0, mono=lambda: 5.0)
         saved = main._study, main._tables
         try:
