@@ -342,6 +342,8 @@ describe("App.js puts down the composer it holds when the open conversation chan
     'setShowDeleteDmConfirm', 'setShowDmChatSearch', 'setDmChatSearch', 'setShowDmVotePanel',
     'setShowDmVenueSearch', 'setDmNavOpen', 'setDmSharingLocation', 'dmStopSharingLocation',
     'closeCameraViewfinder',
+    'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
+    'setShowCreateBill', 'setBillTotal', 'setBillPaidBy',
   ];
   function leaveOpenThread({ dmSharingLocation = null, threadEpochRef = { current: 0 } } = {}) {
     const calls = {};
@@ -375,6 +377,17 @@ describe("App.js puts down the composer it holds when the open conversation chan
       'setShowDmVenueSearch', 'setDmNavOpen'].forEach((n) => expect(calls[n]).toEqual([false]));
     expect(calls.setChatSearch).toEqual(['']);
     expect(calls.setDmChatSearch).toEqual(['']);
+    // The sheets a plan chat opens over itself are held in App.js, so they
+    // outlived the chat screen: a push tapped with the invite sheet open put
+    // it, friends still ticked, over the other plan.
+    ['setShowFlockInviteModal', 'setShowVenueShareModal', 'setShowCreateBill']
+      .forEach((n) => expect(calls[n]).toEqual([false]));
+    expect(calls.setFlockInviteSelected).toEqual([[]]);
+    expect(calls.setFlockInviteSearch).toEqual(['']);
+    // And the bill form's total and payer, which waited in the next plan's
+    // form: a payer who is not in that plan was sent and refused.
+    expect(calls.setBillTotal).toEqual(['']);
+    expect(calls.setBillPaidBy).toEqual([null]);
     // No live share to end.
     expect(calls.dmStopSharingLocation).toBeUndefined();
   });
@@ -566,6 +579,8 @@ function leaveOver(threadEpochRef, closeCameraViewfinder = () => {}) {
     'setDmPendingImage', 'setShowDmImagePreview', 'setDmReplyingTo', 'setShowDmReactionPicker', 'setShowDmMenu',
     'setShowDeleteDmConfirm', 'setShowDmChatSearch', 'setDmChatSearch', 'setShowDmVotePanel',
     'setShowDmVenueSearch', 'setDmNavOpen', 'setDmSharingLocation', 'dmStopSharingLocation',
+    'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
+    'setShowCreateBill', 'setBillTotal', 'setBillPaidBy',
   ].forEach((n) => { scope[n] = () => {}; });
   return lifted('leaveOpenThread', scope);
 }

@@ -2085,7 +2085,13 @@ export default function ChatDetail({
        would reasonably think broken. Returns whether to go on. */
     const readyToShare = () => {
       setPlusOpen(false);
-      const otherMembers = (flock.members || []).filter(m => m.id !== authUser?.id).length;
+      // A row's roster starts empty and is filled by a read that can be slow
+      // or fail, so an empty list is not an empty plan: until the roster is
+      // in, the count the header shows decides.
+      const roster = flock.members || [];
+      const otherMembers = roster.length > 0
+        ? roster.filter(m => m.id !== authUser?.id).length
+        : Math.max(0, (Number(flock.memberCount) || 0) - 1);
       if (otherMembers === 0) { showToast('No one else in this flock to share with', 'error'); return false; }
       return true;
     };
@@ -3203,9 +3209,15 @@ export default function ChatDetail({
                       {Icons.ban('var(--accent-red-text)', 16)} Cancel plan
                     </button>
                   )}
+                  {/* A member cannot leave a plan that has finished: it stays
+                      on their history, and the route answers 409 every time.
+                      A control that exists only to be refused is not offered.
+                      The host's Leave, and a cancelled plan's, still work. */}
+                  {(isCreator || flock.status !== 'completed') && (
                   <button className="hit44 glass-btn glass-danger" onClick={() => { setShowFlockMenu(false); setShowLeaveConfirm(true); }} style={{ width: '100%', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: '#EF4444' }}>
                     {Icons.doorOpen('currentColor', 16)} Leave flock
                   </button>
+                  )}
                 </div>
               )}
             </div>
@@ -4436,6 +4448,9 @@ export default function ChatDetail({
                         });
                         setBillSplit(data.bill);
                         setShowCreateBill(false);
+                        // The form is done with: the next bill starts empty.
+                        setBillTotal('');
+                        setBillPaidBy(null);
                         showToast('Bill split created');
                       } catch (err) {
                         // A refusal can follow a handoff that DID commit (the
@@ -5400,6 +5415,9 @@ export default function ChatDetail({
                     leaveFlock(flockId);
                   } catch (err) {
                     showToast(err.message || 'Failed to leave flock', 'error');
+                    // A 409 is the server's settled answer (the plan finished,
+                    // or a bill still binds it), so asking again cannot work.
+                    if (err?.status === 409) setShowLeaveConfirm(false);
                   } finally {
                     setIsLoading(false);
                   }

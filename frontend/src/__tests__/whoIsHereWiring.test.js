@@ -212,6 +212,10 @@ describe('on my way', () => {
     const gate = chatDetailSrc.slice(chatDetailSrc.indexOf('const readyToShare = () => {'), chatDetailSrc.indexOf('const pinnedForBar'));
     expect(gate).toMatch(/setPlusOpen\(false\);/);
     expect(gate).toMatch(/if \(otherMembers === 0\) \{ showToast\('No one else in this flock to share with', 'error'\); return false; \}/);
+    /* A row's roster starts empty and is filled by a read that can be slow or
+       fail. Until it is in, the count the header shows decides, so a plan
+       with members is not told it has none. */
+    expect(gate).toMatch(/const otherMembers = roster\.length > 0\s*\? roster\.filter\(m => m\.id !== authUser\?\.id\)\.length\s*: Math\.max\(0, \(Number\(flock\.memberCount\) \|\| 0\) - 1\);/);
   });
 
   test('the bar upgrades a running share in place, and every tap re-emits', () => {

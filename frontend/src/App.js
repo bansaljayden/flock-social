@@ -16096,7 +16096,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const handleChatImageSelect = useCallback((e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > PICKED_PHOTO_MAX_BYTES) { showToast(PICKED_PHOTO_TOO_BIG, 'error'); return; }
+    // Cleared on the refusal too: an input that still holds the file fires no
+    // change event when the same photo is picked again.
+    if (file.size > PICKED_PHOTO_MAX_BYTES) { e.target.value = ''; showToast(PICKED_PHOTO_TOO_BIG, 'error'); return; }
     // The conversation this photo was picked in (threadEpochRef). Left while
     // the photo was being read and sized, it arms nothing anywhere.
     const epoch = threadEpochRef.current;
@@ -18950,6 +18952,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setChatSearch('');
     setShowVotePanel(false);
     setChatNavOpen(false);
+    // The sheets a plan chat opens over itself, and what was filled in on
+    // them, belong to the plan being left. They are held here, not in the
+    // chat screen, so they outlived it: a push tapped with the invite sheet
+    // open put the sheet, friends still ticked, over the other plan, and a
+    // bill's total and payer were waiting in the next plan's form.
+    setShowFlockInviteModal(false);
+    setFlockInviteSelected([]);
+    setFlockInviteSearch('');
+    setShowVenueShareModal(false);
+    setShowCreateBill(false);
+    setBillTotal('');
+    setBillPaidBy(null);
     setDmPendingImage(null);
     setShowDmImagePreview(false);
     setDmReplyingTo(null);
@@ -19092,7 +19106,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const handleDmImageSelect = useCallback((e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > PICKED_PHOTO_MAX_BYTES) { showToast(PICKED_PHOTO_TOO_BIG, 'error'); return; }
+    if (file.size > PICKED_PHOTO_MAX_BYTES) { e.target.value = ''; showToast(PICKED_PHOTO_TOO_BIG, 'error'); return; }
     // The thread this photo was picked in, as the flock twin notes it: a
     // photo still being sized when the app moves to another thread is
     // dropped, never armed for the wrong person.
