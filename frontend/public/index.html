@@ -186,6 +186,14 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Flock" />
+    <!-- Safari on an iPhone shows its own banner for the App Store app from
+         this tag: "Open" where the app is installed, the listing where it is
+         not. Safari there has no web notifications outside a home-screen
+         install, so the app is the only way that phone can be told anything.
+         The tag does nothing in other browsers or inside the app's own web
+         view. No app-argument: the links the app claims already
+         open in it as universal links. -->
+    <meta name="apple-itunes-app" content="app-id=6781442127" />
 
     <!-- WHICH BUILD THIS IS. scripts/build.js names the build (the short
          commit it came from, or the build date) and the build writes that

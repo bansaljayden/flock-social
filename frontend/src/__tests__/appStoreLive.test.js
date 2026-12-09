@@ -400,3 +400,16 @@ describe('nothing public says the app is not out', () => {
     expect(org.sameAs.some((u) => /apps\.apple\.com/.test(u))).toBe(false);
   });
 });
+
+/* Safari on an iPhone has no web notifications outside a home-screen install,
+   so the App Store app is the only way that phone can be told about a request
+   or a reply. One tag makes Safari offer the app, and it has to name the same
+   listing every badge on the site links to. */
+describe("Safari's own banner for the app", () => {
+  test('the page names the listing once, by its id, and nothing else in the tag', () => {
+    const html = read('public', 'index.html');
+    const tags = html.match(/<meta name="apple-itunes-app"[^>]*>/g) || [];
+    expect(tags).toEqual(['<meta name="apple-itunes-app" content="app-id=6781442127" />']);
+    expect(html).toContain('https://apps.apple.com/app/id6781442127');
+  });
+});
