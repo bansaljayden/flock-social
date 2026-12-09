@@ -22270,6 +22270,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // coordinate, which is exactly why both of its empty states blamed
         // venue search for a location the app had never been given.
         userLocation,
+        dismissNotifAsk,
+        notifAskDismissed,
+        notifStatus,
+        setNotifStatus,
       };
       // A conversation that is not in the list yet, or not there any more, used
       // to render as literally nothing: DmDetail returns false when selectedDm
