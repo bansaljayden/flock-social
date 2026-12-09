@@ -71,7 +71,8 @@
  * new row rather than changed here.
  */
 import React from 'react';
-import { sendFriendRequest, trackDmVenueVote, getDmMessageImage, isOffline as isDeviceOffline, addDmReaction, removeDmReaction, userMessage } from '../services/api';
+import { sendFriendRequest, trackDmVenueVote, trackNotificationPermission, getDmMessageImage, isOffline as isDeviceOffline, addDmReaction, removeDmReaction, userMessage } from '../services/api';
+import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
 import { dmStopSharingLocation, dmVoteVenue, getSocket } from '../services/socket';
 /* NOT from './ChatDetail' any more. Importing these two from the group-chat
    screen put its 146 KB chunk in this route's chunk group, so opening a DM
@@ -275,6 +276,12 @@ export default function DmDetail({
   // and without this prop this screen structurally could not.
   userLocation,
   handleUnsendDm,
+  // The notifications row under the header: the same four the flock chat
+  // and Add Friends are handed.
+  dismissNotifAsk,
+  notifAskDismissed,
+  notifStatus,
+  setNotifStatus,
 }) {
   // LEAVING THIS SCREEN, WRITTEN ONCE. The composer ref and its armed flag
   // are shared with the flock side (App.js chatInputRef), so a draft left
@@ -482,6 +489,9 @@ export default function DmDetail({
      stream, not a crash. */
   const dmSearchQuery = showDmChatSearch && dmChatSearch.trim() ? dmChatSearch : '';
   const dmSourceRows = selectedDm?.messages || NO_DM_ROWS;
+  // Whether this person has said anything here yet. A thread they have only
+  // read holds nothing they are waiting on.
+  const dmSentOne = React.useMemo(() => dmSourceRows.some(m => m.sender === 'You'), [dmSourceRows]);
   const myDmId = authUser?.id;
   /* Who the viewer is in a DM tally: the account id each option's voter_ids
      lists, and the name, which an answer from an older server lists alone
@@ -1035,6 +1045,51 @@ export default function DmDetail({
           <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-card)', padding: '4px 12px', borderRadius: 'var(--r-md)' }}>
             {dmMatchCount} matching messages
           </span>
+        </div>
+      )}
+
+      {/* KNOW WHEN THEY ANSWER. The notifications row of a plan's chat
+          (screens/ChatDetail.js) and of Add Friends, under the same rules: the
+          phone has not answered, the row has not been tapped before on this
+          device (one flag for all three, so the question is put once), and
+          there is something to be told about. Here that is a message this
+          person has sent, which is the first thing somebody who accepted a
+          request, and so never sent one, is ever waiting on. Not drawn for a
+          blocked pair or one that is not connected yet, where no reply can
+          come. The system prompt is reached
+          from the button and from nothing else. */}
+      {dmSentOne && !dmBlocked[String(selectedDmId)] && !dmNotConnected[selectedDmId]
+        && notifStatus !== 'granted' && notifStatus !== 'denied'
+        && notifStatus !== 'unsupported' && !notifAskDismissed && (
+        <div style={{ padding: '10px 14px', background: 'var(--bg-primary)', borderBottom: `1px solid ${colors.creamDark}`, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            {Icons.bell(colors.navy, 18)}
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>Know when they answer</p>
+            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '1px 0 0' }}>Flock can tell you when they reply here.</p>
+          </div>
+          <button
+            type="button"
+            className="hit44 glass-btn glass-navy"
+            onClick={(e) => {
+              confirmClick(e);
+              dismissNotifAsk();
+              requestNotificationPermission().then((token) => {
+                trackNotificationPermission(token ? 'granted' : getNotificationStatus(), 'dm');
+                if (token) { setNotifStatus('granted'); showToast('Notifications are on.'); }
+                else {
+                  // The status Settings draws too. A grant with no token
+                  // (Brave fails every registration) is not on.
+                  setNotifStatus(pushSetupStatus(getNotificationStatus()));
+                  showToast("Notifications aren't on. Check your device settings.", 'error');
+                }
+              }).catch(() => showToast("Notifications aren't on. Check your device settings.", 'error'));
+            }}
+            style={{ padding: '8px 14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', flexShrink: 0 }}
+          >
+            Continue
+          </button>
         </div>
       )}
 

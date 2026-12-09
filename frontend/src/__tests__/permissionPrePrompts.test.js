@@ -29,6 +29,7 @@ const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8')
 const chat = read('screens', 'ChatDetail.js');
 const explore = read('screens', 'ExploreScreen.js');
 const friends = read('screens', 'AddFriends.js');
+const dm = read('screens', 'DmDetail.js');
 const settings = read('screens', 'ProfileSettings.js');
 
 const PERMISSION_WORDS = />\s*(Allow|Enable|Turn on)[^<]*<\/button>/;
@@ -51,6 +52,21 @@ describe('the chat\'s notification row', () => {
 describe('the notification row on Add Friends', () => {
   const start = friends.indexOf('Know when they answer</p>');
   const block = friends.slice(start, friends.indexOf('</div>\n        )}', start) + 20);
+
+  test('asks with Continue and offers no way to close the row', () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(block).toMatch(/requestNotificationPermission\(\)/);
+    expect(block).toMatch(/>\s*Continue\s*<\/button>/);
+    expect(block).not.toMatch(PERMISSION_WORDS);
+    expect(block).not.toMatch(/aria-label="Not now"/);
+    expect(block).not.toMatch(/Icons\.x\(/);
+    expect((block.match(/<button/g) || []).length).toBe(1);
+  });
+});
+
+describe('the notification row in a direct message thread', () => {
+  const start = dm.indexOf('Know when they answer</p>');
+  const block = dm.slice(start, dm.indexOf('{/* Location sharing indicator */}', start));
 
   test('asks with Continue and offers no way to close the row', () => {
     expect(start).toBeGreaterThan(-1);

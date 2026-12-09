@@ -4512,14 +4512,14 @@ export function trackEmailVerified(outcome) {
    before either rendered. 'signup' or 'login', clamped; nothing about the
    person rides. */
 const AUTH_SCREENS = ['signup', 'login'];
-// The single biggest retention lever's outcome, at each of the three places the
-// app asks (a plan's chat, Add Friends, Settings). Both properties are clamped: the Notification API's own vocabulary
+// The single biggest retention lever's outcome, at each of the four places the
+// app asks (a plan's chat, a direct message thread, Add Friends, Settings). Both properties are clamped: the Notification API's own vocabulary
 // is granted/denied/default, ours adds unsupported, and anything a future
 // browser invents lands as 'other' rather than as a new category.
 export function trackNotificationPermission(outcome, surface) {
   track('notification_permission', {
     outcome: ['granted', 'denied', 'default', 'unsupported'].includes(outcome) ? outcome : 'other',
-    surface: ['chat_banner', 'add_friends', 'settings'].includes(surface) ? surface : 'other',
+    surface: ['chat_banner', 'dm', 'add_friends', 'settings'].includes(surface) ? surface : 'other',
   });
 }
 

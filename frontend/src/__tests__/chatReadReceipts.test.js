@@ -658,6 +658,12 @@ function dmProps(over = {}) {
     handleDmImageSelect: fn(),
     handleDmInputChange: fn(),
     handleUnsendDm: fn(),
+    // The notifications row under the header. A device that has answered,
+    // so the row is not drawn here; dmNotificationAsk.test.js draws it.
+    dismissNotifAsk: fn(),
+    notifAskDismissed: false,
+    notifStatus: 'granted',
+    setNotifStatus: fn(),
     isDark: false,
     loadDmVenueVotes: fn(),
     loadOlderDms: fn(),

@@ -384,6 +384,12 @@ function dmProps(over = {}) {
     showToast: fn(),
     userLocation: null,
     handleUnsendDm: fn(),
+    // The notifications row under the header. A device that has answered,
+    // so the row is not drawn here; dmNotificationAsk.test.js draws it.
+    dismissNotifAsk: fn(),
+    notifAskDismissed: false,
+    notifStatus: 'granted',
+    setNotifStatus: fn(),
     ...over,
   };
 }
