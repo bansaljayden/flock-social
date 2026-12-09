@@ -48,6 +48,21 @@ describe('the chat\'s notification row', () => {
   });
 });
 
+describe('the notification row on Add Friends', () => {
+  const start = friends.indexOf('Know when they answer</p>');
+  const block = friends.slice(start, friends.indexOf('</div>\n        )}', start) + 20);
+
+  test('asks with Continue and offers no way to close the row', () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(block).toMatch(/requestNotificationPermission\(\)/);
+    expect(block).toMatch(/>\s*Continue\s*<\/button>/);
+    expect(block).not.toMatch(PERMISSION_WORDS);
+    expect(block).not.toMatch(/aria-label="Not now"/);
+    expect(block).not.toMatch(/Icons\.x\(/);
+    expect((block.match(/<button/g) || []).length).toBe(1);
+  });
+});
+
 describe('location', () => {
   test('Discover\'s banner says what Continue does, and reads Continue', () => {
     const start = explore.indexOf('Location services are off, so venues are not sorted by distance');

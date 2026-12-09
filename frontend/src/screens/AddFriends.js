@@ -62,6 +62,19 @@
  * a tab change, because iOS asks once per install and a denial stands until
  * the person walks into Settings. Opening the tab reads the permission without
  * prompting (App.js), and the card's state follows that reading.
+ *
+ * NOTIFICATIONS
+ *
+ * A request that is waiting on somebody is the first thing most accounts are
+ * ever waiting on, and the answer to it is a push (friend_accepted,
+ * routes/friends.js). The app asked for notifications only inside a plan's
+ * chat and in Settings, and almost nobody got as far as a plan's chat, so
+ * almost no account had a device to ring. So the chat's row is here too,
+ * under the header, while a request this person sent is still waiting. Same
+ * rules as the chat's: the system prompt is reached from the Continue tap and
+ * from nothing else, the row is not drawn once the phone has answered, and a
+ * tap on it is remembered on the device (the one flag both rows share, so the
+ * question is put once and not once per screen).
  */
 import React from 'react';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
@@ -73,6 +86,8 @@ import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useScrollBoxKeyboard, { revealInBox } from '../hooks/useScrollBoxKeyboard';
 import { localeTime } from '../lib/localeFormat';
 import { friendCodeFrom, friendQrText } from '../lib/friendCode';
+import { trackNotificationPermission } from '../services/api';
+import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
 // How many numbers one contacts check sends, for the "Check the next N" button.
 import { CONTACT_BATCH_SIZE, MAX_BATCHES } from '../services/contacts';
 
@@ -227,6 +242,7 @@ export default function AddFriends({
   contactsUnavailable,
   contactsUsers,
   decliningRequests,
+  dismissNotifAsk,
   emailUnconfirmed,
   focusCodeFieldRequest,
   friendCodeInput,
@@ -253,6 +269,8 @@ export default function AddFriends({
   myFriendCodeQr,
   myName,
   myPhotoUrl,
+  notifAskDismissed,
+  notifStatus,
   openEditProfile,
   openQrScanner,
   openUserProfile,
@@ -273,6 +291,7 @@ export default function AddFriends({
   setAddFriendsTab,
   setCurrentScreen,
   setFriendCodeInput,
+  setNotifStatus,
   setPhoneLookupError,
   setPhoneLookupInput,
   setPhoneLookupUsers,
@@ -598,6 +617,51 @@ export default function AddFriends({
             })}
           </div>
         </div>
+
+        {/* KNOW WHEN THEY ANSWER. The notifications row of a plan's chat
+            (screens/ChatDetail.js), under the same conditions: there is
+            something to notify about, the phone has not already answered, and
+            the row has not been tapped before on this device. Here "something
+            to notify about" is a request this person sent that is still
+            waiting, which is exactly what the line under the title promises
+            and what the server sends (friend_accepted). iOS gives one prompt
+            per install and a denial is permanent, so the prompt is reached
+            from the button and never from an effect or a tab change. */}
+        {outgoingRequests.length > 0 && notifStatus !== 'granted' && notifStatus !== 'denied'
+          && notifStatus !== 'unsupported' && !notifAskDismissed && (
+          <div style={{ padding: '10px var(--nest-gutter)', background: 'var(--bg-primary)', borderBottom: `1px solid ${colors.creamDark}`, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              {Icons.bell(colors.navy, 18)}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: 0 }}>Know when they answer</p>
+              <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '1px 0 0' }}>Flock can tell you when a friend accepts your request.</p>
+            </div>
+            <button
+              type="button"
+              className="hit44 glass-btn glass-navy"
+              // No confirmClick here, unlike the chat's row: no button on this
+              // screen draws a tick before there is an answer, and the answer
+              // to this one is the phone's.
+              onClick={() => {
+                dismissNotifAsk();
+                requestNotificationPermission().then((token) => {
+                  trackNotificationPermission(token ? 'granted' : getNotificationStatus(), 'add_friends');
+                  if (token) { setNotifStatus('granted'); showToast('Notifications are on.'); }
+                  else {
+                    // The status Settings draws too. A grant with no token
+                    // (Brave fails every registration) is not on.
+                    setNotifStatus(pushSetupStatus(getNotificationStatus()));
+                    showToast("Notifications aren't on. Check your device settings.", 'error');
+                  }
+                }).catch(() => showToast("Notifications aren't on. Check your device settings.", 'error'));
+              }}
+              style={{ padding: '8px 14px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', flexShrink: 0 }}
+            >
+              Continue
+            </button>
+          </div>
+        )}
 
         {/* CONTENT. One scroller, the Nest's gutter, and room under the last
             row for the home indicator. data-kb-scroll marks a box whose

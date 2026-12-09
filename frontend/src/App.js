@@ -10652,6 +10652,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
   // "Not now" on the notifications row in a flock chat. Remembered on the
   // device, because an ask that comes back on the next screen is not an ask.
+  // The Add Friends screen draws the same row and reads the same flag, so the
+  // question is put once on a device and not once per screen.
   const [notifAskDismissed, setNotifAskDismissed] = useState(() => {
     try { return localStorage.getItem('flock_notif_ask_dismissed') === 'true'; } catch { return false; }
   });
@@ -21753,6 +21755,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         contactsUnavailable,
         contactsUsers,
         decliningRequests,
+        dismissNotifAsk,
         emailUnconfirmed,
         focusCodeFieldRequest,
         friendCodeInput,
@@ -21779,6 +21782,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         myFriendCodeQr,
         myName,
         myPhotoUrl,
+        notifAskDismissed,
+        notifStatus,
         openEditProfile,
         openQrScanner,
         openUserProfile,
@@ -21799,6 +21804,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setAddFriendsTab,
         setCurrentScreen,
         setFriendCodeInput,
+        setNotifStatus,
         setPhoneLookupError,
         setPhoneLookupInput,
         setPhoneLookupUsers,

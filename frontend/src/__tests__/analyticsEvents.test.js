@@ -604,11 +604,13 @@ describe('the notification permission outcome is clamped on both axes', () => {
   test('real outcomes and surfaces pass; invented ones land as other', async () => {
     api.trackNotificationPermission('granted', 'chat_banner');
     api.trackNotificationPermission('default', 'settings');
+    api.trackNotificationPermission('denied', 'add_friends');
     api.trackNotificationPermission('standbad', 'standbad');
     await flush();
     expect(events('notification_permission')).toEqual([
       { outcome: 'granted', surface: 'chat_banner' },
       { outcome: 'default', surface: 'settings' },
+      { outcome: 'denied', surface: 'add_friends' },
       { outcome: 'other', surface: 'other' },
     ]);
   });

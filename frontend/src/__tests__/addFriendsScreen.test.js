@@ -43,6 +43,21 @@ jest.mock('qrcode.react', () => ({
   },
 }));
 
+// The notifications row reaches the system prompt through services/firebase.js
+// and counts the answer through services/api.js. Both are stood in for, so the
+// tests below say what the phone answered.
+const mockAskForNotifications = jest.fn();
+const mockPermissionNow = jest.fn(() => 'default');
+const mockCountPermission = jest.fn();
+jest.mock('../services/firebase', () => ({
+  requestNotificationPermission: (...a) => mockAskForNotifications(...a),
+  getNotificationStatus: (...a) => mockPermissionNow(...a),
+  pushSetupStatus: (status) => status,
+}));
+jest.mock('../services/api', () => ({
+  trackNotificationPermission: (...a) => mockCountPermission(...a),
+}));
+
 const AddFriends = require('../screens/AddFriends').default;
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'screens', 'AddFriends.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -54,19 +69,20 @@ const CONTRACT = [
   'addFriendsError', 'addFriendsResults', 'addFriendsSearch', 'addFriendsSearching', 'addFriendsTab',
   'colors', 'confirmClick',
   'contactsDenied', 'contactsLoading', 'contactsPermission', 'contactsResult', 'contactsRetryAt', 'contactsSupported', 'contactsUnavailable', 'contactsUsers',
-  'decliningRequests', 'emailUnconfirmed', 'focusCodeFieldRequest',
+  'decliningRequests', 'dismissNotifAsk', 'emailUnconfirmed', 'focusCodeFieldRequest',
   'friendCodeInput', 'friendCodeLoading', 'friendStatuses', 'friendSuggestions', 'friendSuggestionsError',
   'handleAcceptFriendRequest', 'handleAddByCode', 'handleAddFriendsSearch', 'handleCancelOutgoingRequest', 'handleDeclineFriendRequest',
   'handleInviteFriend', 'handleLookupByNumber', 'handleOpenAppSettings', 'handleSendFriendRequest', 'handleShareMyCode',
   'handleSyncContacts', 'handleTogglePhoneDiscovery', 'handleUndoDecline',
   'loadAddFriendsData',
   'myFriendCode', 'myFriendCodeFailed', 'myFriendCodeQr', 'myName', 'myPhotoUrl',
+  'notifAskDismissed', 'notifStatus',
   'openEditProfile', 'openQrScanner', 'openUserProfile',
   'outgoingRequests', 'outgoingRequestsError', 'outgoingRequestsLoaded', 'pendingRequests', 'pendingRequestsError',
   'phoneDiscoverable', 'phoneLookupError', 'phoneLookupInput', 'phoneLookupLoading', 'phoneLookupUsers', 'phoneOnFile',
   'requestsTabBadge',
   'setAddFriendsResults', 'setAddFriendsSearch', 'setAddFriendsTab', 'setCurrentScreen', 'setFriendCodeInput',
-  'setPhoneLookupError', 'setPhoneLookupInput', 'setPhoneLookupUsers',
+  'setNotifStatus', 'setPhoneLookupError', 'setPhoneLookupInput', 'setPhoneLookupUsers',
   'showToast', 'startNewDmWithUser', 'styles',
 ];
 
@@ -97,6 +113,7 @@ function props(over = {}) {
     contactsUnavailable: false,
     contactsUsers: [],
     decliningRequests: [],
+    dismissNotifAsk: jest.fn(),
     emailUnconfirmed: false,
     focusCodeFieldRequest: 0,
     friendCodeInput: '',
@@ -123,6 +140,8 @@ function props(over = {}) {
     myFriendCodeQr: 'https://www.flockcorp.com/add/FLOCK-AB12CD34',
     myName: 'Casey Crawler',
     myPhotoUrl: null,
+    notifAskDismissed: false,
+    notifStatus: 'default',
     openEditProfile: jest.fn(),
     openQrScanner: jest.fn(),
     openUserProfile: jest.fn(),
@@ -143,6 +162,7 @@ function props(over = {}) {
     setAddFriendsTab: jest.fn(),
     setCurrentScreen: jest.fn(),
     setFriendCodeInput: jest.fn(),
+    setNotifStatus: jest.fn(),
     setPhoneLookupError: jest.fn(),
     setPhoneLookupInput: jest.fn(),
     setPhoneLookupUsers: jest.fn(),
@@ -1009,5 +1029,95 @@ describe('the scroller and the keyboard', () => {
     } finally {
       delete window.matchMedia;
     }
+  });
+});
+
+/* KNOW WHEN THEY ANSWER, ON ADD FRIENDS.
+
+   The app asked for notifications inside a plan's chat and in Settings and
+   nowhere else, and almost nobody reached a plan's chat, so almost no account
+   had a device to ring. A sent request is the first thing most
+   accounts wait on, so the chat's row is drawn here while one is waiting. */
+describe('the notifications row', () => {
+  const waiting = [{ id: 7, name: 'Maya Patel' }];
+  const row = () => screen.queryByText('Know when they answer');
+
+  beforeEach(() => {
+    mockAskForNotifications.mockReset();
+    mockPermissionNow.mockReset();
+    mockPermissionNow.mockReturnValue('default');
+    mockCountPermission.mockReset();
+  });
+
+  test('is drawn on every tab while a sent request is waiting, and says what it would tell you', () => {
+    const tabs = ['username', 'requests', 'contacts', 'qr'];
+    tabs.forEach((addFriendsTab) => {
+      const { unmount } = draw({ outgoingRequests: waiting, addFriendsTab });
+      expect(row()).not.toBeNull();
+      expect(screen.getByText('Flock can tell you when a friend accepts your request.')).toBeTruthy();
+      unmount();
+    });
+  });
+
+  test('is not drawn with nothing waiting, once the phone has answered, or once it was tapped', () => {
+    const not = (over) => {
+      const { unmount } = draw(over);
+      expect(row()).toBeNull();
+      unmount();
+    };
+    not({ outgoingRequests: [] });
+    not({ outgoingRequests: waiting, notifStatus: 'granted' });
+    not({ outgoingRequests: waiting, notifStatus: 'denied' });
+    not({ outgoingRequests: waiting, notifStatus: 'unsupported' });
+    not({ outgoingRequests: waiting, notifAskDismissed: true });
+  });
+
+  test('is outside the scroller, so it does not scroll away or sit under the search field', () => {
+    draw({ outgoingRequests: waiting });
+    expect(panel().contains(row())).toBe(false);
+  });
+
+  test('Continue is its one button, and the only thing that reaches the prompt', async () => {
+    mockAskForNotifications.mockResolvedValue('a-device-token');
+    const { p } = draw({ outgoingRequests: waiting });
+    expect(mockAskForNotifications).not.toHaveBeenCalled();
+    const bar = row().parentElement.parentElement;
+    const buttons = within(bar).getAllByRole('button');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].textContent.trim()).toBe('Continue');
+
+    await act(async () => { fireEvent.click(buttons[0]); });
+    expect(mockAskForNotifications).toHaveBeenCalledTimes(1);
+    // The tap is remembered whatever the phone answers.
+    expect(p.dismissNotifAsk).toHaveBeenCalledTimes(1);
+    expect(p.setNotifStatus).toHaveBeenCalledWith('granted');
+    expect(p.showToast).toHaveBeenCalledWith('Notifications are on.');
+    expect(mockCountPermission).toHaveBeenCalledWith('granted', 'add_friends');
+  });
+
+  test('a no, or a yes with no device behind it, is said as not on', async () => {
+    mockAskForNotifications.mockResolvedValue(null);
+    mockPermissionNow.mockReturnValue('denied');
+    const { p } = draw({ outgoingRequests: waiting });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); });
+    expect(p.setNotifStatus).toHaveBeenCalledWith('denied');
+    expect(p.showToast).toHaveBeenCalledWith("Notifications aren't on. Check your device settings.", 'error');
+    expect(mockCountPermission).toHaveBeenCalledWith('denied', 'add_friends');
+  });
+
+  test('a prompt that throws is said too, and nothing is left unhandled', async () => {
+    mockAskForNotifications.mockRejectedValue(new Error('no plugin'));
+    const { p } = draw({ outgoingRequests: waiting });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); });
+    expect(p.showToast).toHaveBeenCalledWith("Notifications aren't on. Check your device settings.", 'error');
+    expect(p.setNotifStatus).not.toHaveBeenCalled();
+  });
+
+  test('the prompt is reached from the tap and from nowhere else in the file', () => {
+    const calls = SOURCE.match(/requestNotificationPermission\(\)/g) || [];
+    expect(calls).toHaveLength(1);
+    const at = SOURCE.indexOf('requestNotificationPermission()');
+    expect(SOURCE.slice(Math.max(0, at - 200), at)).toMatch(/onClick=\{/);
+    expect(SOURCE).not.toMatch(/useEffect\([^)]*requestNotificationPermission/);
   });
 });
