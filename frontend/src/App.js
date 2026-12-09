@@ -5401,7 +5401,11 @@ const ToastRegion = React.memo(function ToastRegion({ colors, apiRef, earlyRef }
         top: 'max(50px, calc(var(--notice-h, 0px) + 8px))',
         left: '50%',
         transform: 'translateX(-50%)',
-        zIndex: 400,
+        // Above every sheet. At 400 it was under the venue sheet, the payment
+        // sheets and the photo viewer (9998 and 9999), so a refused review
+        // said nothing until the sheet was closed. Still under the safety
+        // alert (10100).
+        zIndex: 10060,
         display: 'flex',
         alignItems: 'flex-start',
         gap: '10px',
@@ -6640,6 +6644,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setVenueSearching(false);
       setVenueResults(venues);
       setVenueResultsFor(q.trim());
+      // A good answer is on screen, so an earlier search's failure line goes,
+      // as it does when the answer comes from the network.
+      setVenueLoadError('');
       if (venues.length > 0) requestCrowdScores(venues);
       if (commitsPins()) commitSearchPins(venues, null, q.trim());
       setShowSearchDropdown(true);
@@ -10638,6 +10645,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // for a thread since left keep its hands off them.
   const dmVenueSlotsForRef = useRef(null);
   const [pickingVenueForDm, setPickingVenueForDm] = useState(false);
+  // Leaving Discover ends a venue pick, the way it ends the trip above
+  // (venueDetailReturnTo). Only Cancel and the Select buttons ended one, so a
+  // pick left by the tab bar or a push stayed armed: the next venue opened
+  // anywhere offered "Add to Flock" for the plan it was started in, and a DM
+  // pick pinned the place in whichever thread was open by then. Every place
+  // that starts a pick moves to Discover in the same tap, so this never ends
+  // one on its way in.
+  useEffect(() => {
+    if (currentTab === 'explore') return;
+    setPickingVenueForCreate(false);
+    setPickingVenueForFlockId(null);
+    setPickingVenueForDm(false);
+  }, [currentTab]);
 
   // Profile
   // Through pushSetupStatus, every read: a browser that granted permission but
@@ -18964,6 +18984,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowCreateBill(false);
     setBillTotal('');
     setBillPaidBy(null);
+    // The budget picked or typed in one plan was preselected in the next,
+    // and sent there even when that plan's amounts did not include it.
+    setBudgetAmount(null);
+    setBudgetCustom('');
     setDmPendingImage(null);
     setShowDmImagePreview(false);
     setDmReplyingTo(null);

@@ -483,7 +483,6 @@ export default function ProfileSettings({
                 // ADDRESS on it. Without this, everything downstream kept
                 // naming the old one.
                 onUserUpdated,
-                confirmClick,
                 profileBio,
                 profileName,
                 profilePhone,
