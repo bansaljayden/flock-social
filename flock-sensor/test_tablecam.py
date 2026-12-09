@@ -6,6 +6,7 @@ import ast
 import json
 import math
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -208,7 +209,9 @@ class RoomLook(unittest.TestCase):
         self.assertIsNone(second['chairs'])
 
     def test_the_zones_file_keeps_numbers_and_says_where_it_came_from(self):
-        path = Path(tempfile.mkdtemp()) / 'tables.json'
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        path = Path(folder) / 'tables.json'
         previous = [{'n': 7, 'box': (39.0, 41.0, 61.0, 59.0)}]
         body = tc.write_zones(path, [{'box': (40.0, 40.0, 60.0, 60.0), 'chairs': 4},
                                      {'box': (100.0, 20.0, 120.0, 36.0), 'chairs': None}],
@@ -223,7 +226,9 @@ class RoomLook(unittest.TestCase):
 class SeatsSurviveTheCamera(unittest.TestCase):
 
     def test_heat_learned_seats_go_to_the_table_they_belong_to(self):
-        path = Path(tempfile.mkdtemp()) / 'tables.json'
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        path = Path(folder) / 'tables.json'
         body = tc.write_zones(path, [{'box': (40.0, 40.0, 60.0, 60.0), 'chairs': 2},
                                      {'box': (40.0, 20.0, 60.0, 36.0), 'chairs': 2}],
                               seats=[(50.0, 38.0), (45.0, 58.0), (50.0, 22.0), (150.0, 100.0)])
