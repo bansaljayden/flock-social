@@ -6218,6 +6218,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // ever drove the auth screens, so it was never covered here.
       const data = await resendVerificationEmail();
       const sent = data?.verificationSent !== false;
+      // Already confirmed (the link was opened somewhere else): the server
+      // sends nothing and says so. This used to read "Sent. Check your
+      // inbox" for a mail that was never coming.
+      if (data?.email_verified === true) {
+        setVerifyCooldown(0);
+        patchSessionUser({ email_verified: true });
+        setVerifyPrompt(null);
+        showToast('Your email is confirmed.');
+        return;
+      }
       if (data?.mailRefused) setVerifyRefused(true);
       if (sent && !data?.mailRefused) setVerifyLinkSent(true);
       setVerifyNote(data?.mailRefused
@@ -6233,7 +6243,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (e?.status === 429) setVerifyNote(userMessage(e, 'That is a lot of emails. Try again later.'));
       else setVerifyNote(userMessage(e, 'Could not send it just now. Try again shortly.'));
     }
-  }, [verifyCooldown, verifyRefused]);
+  }, [verifyCooldown, verifyRefused, patchSessionUser, showToast]);
 
   // ── Saying it up front, and noticing when it is done ─────────────────────
   // The sheet above only ever appeared AFTER a refusal, so an account that
@@ -24321,6 +24331,13 @@ const FlockApp = () => {
     deadLinkResentRef.current = true;
     resendVerificationEmail()
       .then((data) => {
+        // A link that "did not work" because it had already been used: the
+        // address is confirmed, and no new link is coming.
+        if (data?.email_verified === true) {
+          setAuthUser((prev) => (prev ? { ...prev, email_verified: true } : prev));
+          setLinkNote(EMAIL_VERIFIED_COPY[1]);
+          return;
+        }
         if (data?.mailRefused || data?.verificationSent === false) return;
         const where = authUser.email ? ` to ${authUser.email}` : '';
         setLinkNote(`That link had ${EMAIL_VERIFIED_OUTCOME === 'expired' ? 'expired' : 'stopped working'}, so a new one is on its way${where}. It lasts 24 hours.`);

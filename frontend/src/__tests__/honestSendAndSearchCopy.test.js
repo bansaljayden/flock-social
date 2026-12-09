@@ -43,6 +43,7 @@ jest.mock('../services/api', () => ({
   login: jest.fn(),
   signup: jest.fn(),
   resendVerificationEmail: jest.fn(),
+  getCurrentUser: jest.fn(),
   googleLogin: jest.fn(),
   googleLoginWithToken: jest.fn(),
   appleLogin: jest.fn(),
@@ -180,6 +181,47 @@ describe('what the confirm screen claims about the email', () => {
       await waitFor(() => expect(utils.getByText(/did not go out either/i)).toBeTruthy());
       expect(utils.queryByText(/sent\. check your inbox/i)).toBeNull();
     });
+  });
+});
+
+describe('asking for the link when the address is already confirmed', () => {
+  // The link was opened on another device. The server mails nothing and
+  // answers { email_verified: true } with no verificationSent field, which
+  // both screens used to read as "Sent. Check your inbox".
+  const ALREADY = { message: 'Your email is already confirmed.', email_verified: true };
+
+  test('the signup screen goes on into the app instead of saying a mail was sent', async () => {
+    const onSignupSuccess = jest.fn();
+    api.signup.mockResolvedValueOnce({ emailVerificationRequired: true, verificationSent: true });
+    const utils = render(React.createElement(SignupScreen, { onSignupSuccess, onSwitchToLogin: jest.fn() }));
+    fireEvent.change(utils.getByLabelText('Name'), { target: { value: 'Sam' } });
+    fireEvent.change(utils.getByLabelText('Email'), { target: { value: 'sam@example.com' } });
+    fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'Password1' } });
+    fireEvent.change(utils.getByLabelText('Year of birth'), { target: { value: String(new Date().getFullYear() - 25) } });
+    fireEvent.submit(utils.container.querySelector('form'));
+    const button = await waitFor(() => utils.getByText('Send the link again'));
+    api.resendVerificationEmail.mockResolvedValueOnce(ALREADY);
+    api.getCurrentUser.mockResolvedValueOnce({ user: { id: 7, email: 'sam@example.com', email_verified: true } });
+    fireEvent.click(button);
+    await waitFor(() => expect(onSignupSuccess).toHaveBeenCalledWith(expect.objectContaining({ id: 7, email_verified: true })));
+    expect(utils.queryByText(/sent\. check your inbox/i)).toBeNull();
+  });
+
+  test('the venue portal says so and points at Sign in, with no wait on the button', async () => {
+    const utils = signUpVenue({ emailVerificationRequired: true, verificationSent: true });
+    const button = await waitFor(() => utils.getByText('Send the link again'));
+    api.resendVerificationEmail.mockResolvedValueOnce(ALREADY);
+    fireEvent.click(button);
+    await waitFor(() => expect(utils.getByText('Your email is already confirmed. Sign in to go on.')).toBeTruthy());
+    expect(utils.queryByText(/sent\. check your inbox/i)).toBeNull();
+    expect(utils.getByText('Send the link again').disabled).toBe(false);
+  });
+
+  test('the edit form and the dead-link resend read the same answer', () => {
+    const form = read('components', 'EditProfileForm.js');
+    expect(form).toMatch(/if \(data\?\.email_verified === true\) \{[\s\S]{0,260}?onUserUpdated\(\{ email_verified: true \}\);\s*setEditSuccess\('Saved\. Your address is confirmed\.'\);\s*return;/);
+    const app = read('App.js');
+    expect(app).toMatch(/if \(data\?\.email_verified === true\) \{\s*setAuthUser\(\(prev\) => \(prev \? \{ \.\.\.prev, email_verified: true \} : prev\)\);\s*setLinkNote\(EMAIL_VERIFIED_COPY\[1\]\);\s*return;/);
   });
 });
 

@@ -193,20 +193,22 @@ describe('the flag behind "again" is set by a real send only', () => {
     const open = 'const resendVerification = useCallback(';
     const start = APP.indexOf(open);
     if (start === -1) throw new Error('lift: resendVerification moved');
-    const end = APP.indexOf(', [verifyCooldown, verifyRefused]);', start);
+    const end = APP.indexOf(', [verifyCooldown, verifyRefused, patchSessionUser, showToast]);', start);
     if (end === -1) throw new Error('lift: the close of resendVerification moved');
     return APP.slice(start + open.length, end);
   })();
 
   async function press(answer, { cooldown = 0, refused = false } = {}) {
-    const calls = { linkSent: [], refused: [], note: [] };
+    const calls = { linkSent: [], refused: [], note: [], cooldown: [], patch: [], prompt: [], toast: [] };
     const fn = new Function(
       'verifyCooldown', 'verifyRefused', 'setVerifyNote', 'setVerifyCooldown', 'setVerifyRefused', 'setVerifyLinkSent', 'resendVerificationEmail', 'userMessage',
+      'patchSessionUser', 'setVerifyPrompt', 'showToast',
       `return (${RESEND_BODY});`,
     )(
       cooldown, refused,
-      (n) => calls.note.push(n), () => {}, (v) => calls.refused.push(v), (v) => calls.linkSent.push(v),
+      (n) => calls.note.push(n), (n) => calls.cooldown.push(n), (v) => calls.refused.push(v), (v) => calls.linkSent.push(v),
       answer, (e, fallback) => fallback,
+      (p) => calls.patch.push(p), (v) => calls.prompt.push(v), (m) => calls.toast.push(m),
     );
     await fn();
     return calls;
@@ -221,6 +223,19 @@ describe('the flag behind "again" is set by a real send only', () => {
   test('a send that did not go out does not', async () => {
     const calls = await press(async () => ({ verificationSent: false, mailRefused: false }));
     expect(calls.linkSent).toEqual([]);
+  });
+
+  test('an address that is already confirmed is not told a mail was sent: the sheet closes on the news', async () => {
+    // The server's answer when the link was opened somewhere else
+    // (routes/auth.js: no verificationSent field, nothing mailed).
+    const calls = await press(async () => ({ message: 'Your email is already confirmed.', email_verified: true }));
+    expect(calls.linkSent).toEqual([]);
+    expect(calls.note).toEqual(['']);
+    expect(calls.patch).toEqual([{ email_verified: true }]);
+    expect(calls.prompt).toEqual([null]);
+    expect(calls.toast).toEqual(['Your email is confirmed.']);
+    // The minute's wait is taken back: nothing was sent.
+    expect(calls.cooldown).toEqual([60, 0]);
   });
 
   test('a refused address does not', async () => {

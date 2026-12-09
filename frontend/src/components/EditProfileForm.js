@@ -111,6 +111,15 @@ const EditProfileForm = ({
                 // separately, so a request that was accepted and never left is
                 // not reported as one that arrived.
                 const applyResendResult = (data) => {
+                  // Already confirmed (the link was opened somewhere else):
+                  // nothing is sent, so nothing here says a link is coming.
+                  if (data?.email_verified === true) {
+                    setVerifyPending(false);
+                    setResendCooldown(0);
+                    if (onUserUpdated) onUserUpdated({ email_verified: true });
+                    setEditSuccess('Saved. Your address is confirmed.');
+                    return;
+                  }
                   const sent = data?.verificationSent !== false;
                   setVerifyLinkSent((was) => was || sent);
                   if (data?.mailRefused) setVerifyRefused(true);
