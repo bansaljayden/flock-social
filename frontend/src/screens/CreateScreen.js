@@ -837,9 +837,10 @@ export default function CreateScreen({
                       <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white', flexShrink: 0, overflow: 'hidden' }}>
                         {user.profile_image_url ? <img src={user.profile_image_url} alt="" style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : user.name[0]?.toUpperCase()}
                       </div>
+                      {/* Name only: GET /api/users/search matches and returns
+                          the name, never an address (routes/users.js). */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ fontWeight: '600', fontSize: 'var(--t-label)', color: colors.navy, margin: 0 }}>{user.name}</p>
-                        <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '1px 0 0' }}>{user.email}</p>
                       </div>
                       <div style={{ padding: '4px 10px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', color: colors.steel, fontSize: 'var(--t-meta)', fontWeight: '500', flexShrink: 0 }}>Add</div>
                     </button>
@@ -860,7 +861,7 @@ export default function CreateScreen({
                   size={48}
                   bird={WARM_BIRD}
                   title="Nobody by that name"
-                  body="Check the spelling, or try the email they signed up with."
+                  body="Search by the name they signed up with. Not on Flock yet? Make the flock and send them its link."
                   style={{ marginTop: '10px' }}
                 />
               )}
