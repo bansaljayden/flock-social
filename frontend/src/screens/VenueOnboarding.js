@@ -45,6 +45,7 @@
  */
 import React, { useRef, useState } from 'react';
 import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues } from '../services/api';
+import { forgetVenueIntent } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
 import { queueSync } from '../services/userSettings';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
@@ -147,6 +148,13 @@ export default function VenueOnboarding({
                 setVenueSearchState('idle');
                 setVenueSearchError('');
               }} style={{ background: 'none', border: 'none', padding: '8px 0 0', color: 'rgba(148,163,184,0.75)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', textDecoration: 'underline' }}>Not this one</button>
+              {/* The claim check answers after the pick, and the pick swaps
+                  the search box for this card. The sentence was drawn only
+                  beside the search box, so it was never seen: the owner went
+                  through every later step and was refused at the last one. */}
+              {venueSearchError && (
+                <p role="alert" style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#fca5a5', margin: '10px 0 0', lineHeight: 1.5 }}>{withSupportAddress(venueSearchError)}</p>
+              )}
             </div>
           ) : (
           <div style={{ position: 'relative' }}>
@@ -476,7 +484,9 @@ export default function VenueOnboarding({
       // The place id, not the typed name. See the note on step 1: a profile
       // with no place id can never be matched to crowd history, claimed,
       // badged, or reached by an NFC tap, and the old check let one through.
-      if (venueOnboardingStep === 1) return !!venueOnboardingData.googlePlaceId;
+      // And not a place the claim check has just refused: Continue from
+      // there only led to the same refusal eleven steps later.
+      if (venueOnboardingStep === 1) return !!venueOnboardingData.googlePlaceId && !venueSearchError;
       if (venueOnboardingStep === 2) return venueOnboardingData.category !== '';
       if (venueOnboardingStep === 3) return venueOnboardingData.location.trim().length > 0;
       if (venueOnboardingStep === 4) return venueOnboardingData.goals.length > 0;
@@ -524,6 +534,7 @@ export default function VenueOnboarding({
         // that throws here used to stop the screen change below, so "Launch
         // Dashboard" did nothing and a retry said the venue was already claimed.
         lsSet('flockVenueOnboardingComplete', 'true');
+        forgetVenueIntent();
         // The server just made this account an owner and says so in its
         // answer. Without this the dashboard's role guard bounced a brand-new
         // owner to the consumer feed, and the auto-mode effect had written
@@ -560,7 +571,7 @@ export default function VenueOnboarding({
                  force-quitting the app or crashing the screen. This walks
                  them back to the consumer app they came from; a real owner
                  just doesn't tap it. */
-              <button className="hit44" onClick={() => { setShowVenueOnboarding(false); setUserMode('user'); try { localStorage.setItem('flockUserMode', 'user'); } catch { /* mode still flips for this session */ } queueSync({ userMode: 'user' }); setCurrentTab('home'); setCurrentScreen('main'); }} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Not a venue? Back to Flock</button>
+              <button className="hit44" onClick={() => { forgetVenueIntent(); setShowVenueOnboarding(false); setUserMode('user'); try { localStorage.setItem('flockUserMode', 'user'); } catch { /* mode still flips for this session */ } queueSync({ userMode: 'user' }); setCurrentTab('home'); setCurrentScreen('main'); }} style={{ background: 'none', border: 'none', color: 'rgba(148,163,184,0.6)', fontSize: 'var(--t-label)', cursor: 'pointer', padding: '8px 0', fontWeight: '500' }}>Not a venue? Back to Flock</button>
             )}
             {/* Visible skip on every optional step. The owner can fill any of
                 these in later from Settings, and saying so here is what stops

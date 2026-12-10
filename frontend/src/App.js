@@ -38,6 +38,7 @@ import { setStatusBarOverDark, screenTopIsNavy } from './services/systemBars';
 import { geolocationAvailable, getCurrentPosition, watchPosition, clearWatch } from './services/geolocation';
 import { connectSocket, disconnectSocket, getSocket, joinFlock, leaveFlock, sendMessage as socketSendMessage, startTyping, stopTyping, onNewMessage, onUserTyping, onUserStoppedTyping, emitLocation, stopSharingLocation as socketStopSharing, onLocationUpdate, onMemberStoppedSharing, socketSendDm, onNewDm, dmStartTyping, dmStopTyping, onDmUserTyping, onDmUserStoppedTyping, onDmReactionAdded, onDmReactionRemoved, onDmNewVote, dmShareLocation, dmStopSharingLocation, onDmLocationUpdate, onDmMemberStoppedSharing, dmPinVenue, onDmVenuePinned, onFlockInviteReceived, onFlockInviteResponded, onFriendRequestReceived, onFriendRequestResponded, onBudgetUpdated, onBudgetLocked, onBudgetReminder, onBillCreated, onShareSettled, onShareUnsettled, onBillTally, onBillFullySettled, onBillReminder, onGhostCommitted, onNewVote, onVenueSelected, onFlockReactionAdded, onFlockReactionRemoved, onFlockDeleted, onFlockUpdated, onFlockReconfirmOpened, onFlockReconfirmed, onFlockMemberLeft, onReliabilityUpdated, onFlockMessageUnsent, onDmMessageUnsent, onGuestRsvp, onSafetyAlert, onSafetyAlertCancelled, sendDmAck, sendDmOpen, sendFlockAck, sendFlockOpen, onDmDelivered, onDmOpened, onFlockRead, onFlockPinsChanged, onSocketDisconnect } from './services/socket';
 import { syncPushRegistration, readNotificationPermission, pushSetupStatus, onForegroundMessage, onPushNavigate, unregisterPushToken, watchPendingNavigation, safetyIntentIsFor, noteSafetyStandDown, safetyAlarmWasStoodDown, standDownCovers, forgetDeliveredNotifications } from './services/firebase';
+import { hasVenueIntent } from './services/venueIntent';
 import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, renewSession, primeBootReads, takeBootRead, currentAccount } from './services/api';
 // The last two steps of the invite-link trip: redeem the token this person was
 // carrying when they made an account, then open the flock they were invited to.
@@ -5588,6 +5589,14 @@ const DECLINE_UNDO_MS = 5000;
 // Requests are read again on a return to the app, at most this often.
 const FRIEND_REQUESTS_REREAD_MS = 30000;
 
+// A failed read of the venue profile used to mean "this account has no
+// venue" whatever went wrong, so one timeout or 500 opened "claim your venue"
+// over an owner who has one, and walking through it overwrote their answers
+// (the save is an upsert). Only a 404 says there is none. An account that is
+// not an owner yet cannot have one, so it goes to onboarding either way; an
+// owner's failed read goes to the dashboard, which has its own Try again.
+const venueReadSaysNone = (err, role) => err?.status === 404 || (role !== 'venue_owner' && role !== 'admin');
+
 const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Theme — shadows the outer static colors/styles with reactive versions
   const { toggleTheme, isDark, themeMode, isNightModeActive, setAutoMode } = useTheme();
@@ -5757,9 +5766,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // New venue owner — show onboarding
           setShowVenueOnboarding(true);
         }
-      }).catch(() => {
-        // No profile found — show onboarding
-        if (!launchChoseScreenRef.current && gen === venueRouteGenRef.current) setShowVenueOnboarding(true);
+      }).catch((err) => {
+        if (launchChoseScreenRef.current || gen !== venueRouteGenRef.current) return;
+        // No profile (404), or an account that is not an owner yet and so
+        // cannot have one: onboarding. Any other failed read of an owner's
+        // profile is not "no venue"; see venueReadSaysNone.
+        if (venueReadSaysNone(err, authUser?.role)) setShowVenueOnboarding(true);
+        else { setShowVenueOnboarding(false); setCurrentScreen('venueDashboard'); }
       });
     }
   }, [venueLoginFlag]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -5816,7 +5829,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       } else {
         setShowVenueOnboarding(true);
       }
-    }).catch(() => { if (!launchChoseScreenRef.current && gen === venueRouteGenRef.current) setShowVenueOnboarding(true); })
+    }).catch((err) => {
+      if (launchChoseScreenRef.current || gen !== venueRouteGenRef.current) return;
+      if (venueReadSaysNone(err, authUser?.role)) setShowVenueOnboarding(true);
+      else { setShowVenueOnboarding(false); setCurrentScreen('venueDashboard'); }
+    })
       // Answered either way, so the dashboard's shapes come down (venueBootHold).
       .finally(() => setVenueBootHold(false));
   }, [userMode, authUser?.role, venueLoginFlag]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -12816,7 +12833,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       next[fi] = { ...next[fi], unread: 0 };
       return next;
     });
-  }, [currentScreen, selectedFlockId, selectedFlock?.messages, docVisible]);
+    // The count itself is watched too: a list read that left before the read
+    // mark carries the old count, and when it landed after the chat was open
+    // it wrote that count back onto the row with nothing to clear it until
+    // the next list read.
+  }, [currentScreen, selectedFlockId, selectedFlock?.messages, selectedFlock?.unread, docVisible]);
 
   // ── OPENED: the receipt that names a person (migration 065) ──────────────
   //
@@ -18265,6 +18286,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (newest !== null) markDmRead(newest).catch(() => {});
   }, [currentScreen, selectedDmId, selectedDm?.unread, selectedDm?.messages, dmBlocked, docVisible]);
 
+  // The same late list read as the plan chat's: its count for the thread on
+  // screen is from before the read mark, so it is put back to none here.
+  useEffect(() => {
+    if (currentScreen !== 'dmDetail' || !selectedDmId || !docVisible) return;
+    if (dmHiddenOnRef.current === selectedDmId) return;
+    if (!selectedDm?.unread || !selectedDm?.messages?.length || dmBlocked[String(selectedDmId)]) return;
+    setDirectMessages(prev => prev.map(d => (d.userId === selectedDmId && d.unread ? { ...d, unread: 0 } : d)));
+  }, [currentScreen, selectedDmId, selectedDm?.unread, selectedDm?.messages, dmBlocked, docVisible]);
+
   // Socket-sent DMs waiting for their own echo back from the server, keyed by
   // the optimistic bubble's temp id. Same job as pendingEchoRef in flock chat:
   // a connected socket is not proof of persistence, and a DM the server refused
@@ -19219,7 +19249,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     getVenueProfile().then((p) => {
       if (gen !== venueRouteGenRef.current) return;
       setShowVenueOnboarding(!(p && p.business_name));
-    }).catch(() => { if (gen === venueRouteGenRef.current) setShowVenueOnboarding(true); });
+    }).catch((err) => { if (gen === venueRouteGenRef.current) setShowVenueOnboarding(err?.status === 404); });
     rememberMode('venue');
     setShowModeSelection(false);
     setCurrentScreen('venueDashboard');
@@ -24309,7 +24339,14 @@ const FlockApp = () => {
   // holds the boot on an honest "cannot reach Flock" screen instead, while the
   // retry loop below reconnects on its own.
   const [bootUnreachable, setBootUnreachable] = useState(false);
-  const [venueLoginFlag, setVenueLoginFlag] = useState(false);
+  // True from the first render for a load that came to run a venue: the
+  // email link of a venue sign-up (services/venueIntent.js), or the site's
+  // venue link opened by somebody already signed in. That link was honoured
+  // only for an account that was an owner already, so a new one had no door.
+  const [venueLoginFlag, setVenueLoginFlag] = useState(() => (
+    hasVenueIntent()
+    || (typeof window !== 'undefined' && new URLSearchParams(window.location.search || '').get('venue') === 'true')
+  ));
   // The line shown on the sign-in screen when the session ended without the
   // user pressing Log out. Empty for a normal logout.
   const [sessionNote, setSessionNote] = useState('');
@@ -24740,7 +24777,7 @@ const FlockApp = () => {
             beginSession(user);
             setVenueLoginFlag(true);
           }}
-          onSwitchToUserLogin={() => setAuthScreen('login')}
+          onSwitchToUserLogin={() => { setVenueLoginFlag(false); setAuthScreen('login'); }}
         />
       </React.Suspense>
     ) : (
