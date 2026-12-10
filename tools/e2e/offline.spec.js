@@ -710,6 +710,50 @@ test('coming back online sends nothing by itself, and a tapped retry sends exact
   await ada.context.close();
 });
 
+test('a message the server stored but never got to answer for is not stored again by the retry', async ({ browser }) => {
+  // The connection that drops AFTER the insert: the row is there and the
+  // answer is not. The app can only say it did not send, and the retry it
+  // offers used to be a second message for everybody else in the chat.
+  test.setTimeout(150_000);
+  const ada = await newPerson(browser, 'offline-stored');
+  const name = `Stored ${ada.surname}`;
+  await createFlockNamed(ada.page, name);
+  await killSocket(ada.page);
+  await openFlockChat(ada.page, name);
+
+  let lost = 0;
+  await ada.page.route(SEND, async (route) => {
+    if (route.request().method() === 'POST' && lost === 0) {
+      lost += 1;
+      // The server gets the request and stores the row...
+      await route.fetch();
+      // ...and the answer never reaches the phone.
+      await route.abort('connectionreset');
+      return;
+    }
+    await route.continue();
+  });
+
+  await sendInFlock(ada.page, 'table for six at nine');
+  await expect(failedMark(ada.page).first()).toBeVisible({ timeout: 20_000 });
+  expect(lost).toBe(1);
+
+  await retryButton(ada.page).first().click();
+  await expect(failedMark(ada.page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(ada.page.getByText('table for six at nine')).toHaveCount(1);
+
+  // Once in the database, which is what everybody else reads.
+  await ada.page.unroute(SEND);
+  await ada.page.reload();
+  await openFlockChat(ada.page, name);
+  await expect(ada.page.getByText('table for six at nine')).toHaveCount(1, { timeout: 20_000 });
+  await ada.page.waitForTimeout(1500);
+  await expect(ada.page.getByText('table for six at nine')).toHaveCount(1);
+  await expect(failedMark(ada.page)).toHaveCount(0);
+
+  await ada.context.close();
+});
+
 // ---------------------------------------------------------------------------
 // THE SOCKET
 // ---------------------------------------------------------------------------

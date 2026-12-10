@@ -33,7 +33,11 @@
  *
  * Usage:
  *   node tools/e2e/build.js     # once, and after any frontend change
- *   node tools/e2e/stack.js     # boots, prints the URL, stays up until killed
+ *   node tools/e2e/stack.js     # boots, prints the URL, stays up until stopped
+ *   curl -X POST http://127.0.0.1:3199/__stack/stop   # stops it from a script
+ *
+ * Stop it, do not end it: an ended process leaves its Postgres children and
+ * its data folder behind (the note on the stop route says more).
  */
 'use strict';
 
@@ -52,6 +56,7 @@ const fs = require('fs');
 const os = require('os');
 const { createRequire } = require('module');
 const net = require('net');
+const { execFileSync } = require('child_process');
 
 // Resolve backend dependencies the way the backend itself would. A plain
 // path.join into backend/node_modules assumes nothing was hoisted, and both
@@ -93,7 +98,101 @@ function portTaken(port) {
   });
 }
 
+// True when a process with this pid exists.
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; }
+}
+
+// The name of the program running as this pid, or '' when it cannot be read.
+function programOf(pid) {
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+      const m = /^"([^"]+)"/.exec(out.trim());
+      return m ? m[1].toLowerCase() : '';
+    }
+    return execFileSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 15000 }).trim().toLowerCase();
+  } catch { return ''; }
+}
+
+// Ends every postgres.exe from this repo's embedded binaries whose parent
+// process no longer exists, and returns how many. Windows only; one process
+// listing, asked for only when the database port is found taken.
+function endOrphanedWorkers() {
+  const script = [
+    '$all = Get-CimInstance Win32_Process',
+    '$ids = @{}',
+    'foreach ($p in $all) { $ids[[int]$p.ProcessId] = $true }',
+    '$n = 0',
+    "foreach ($p in ($all | Where-Object { $_.Name -eq 'postgres.exe' })) {",
+    // By command line: a worker in this state reports no executable path.
+    "  $ours = ([string]$p.CommandLine).Replace('\\', '/').ToLowerInvariant().Contains($env:FLOCK_E2E_PG_BIN)",
+    '  if ($ours -and -not $ids.ContainsKey([int]$p.ParentProcessId)) {',
+    '    try { Stop-Process -Id $p.ProcessId -Force -Confirm:$false -ErrorAction Stop; $n++ } catch {}',
+    '  }',
+    '}',
+    '"ended=$n"',
+  ].join('\n');
+  try {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8',
+      timeout: 60000,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        FLOCK_E2E_PG_BIN: `${path.join(BACKEND, 'node_modules', '@embedded-postgres').replace(/\\/g, '/').toLowerCase()}/`,
+      },
+    });
+    const m = /ended=(\d+)/.exec(out);
+    return m ? Number(m[1]) : 0;
+  } catch { return 0; }
+}
+
+// WHAT AN ENDED RUN LEFT BEHIND. A stack that was ended rather than stopped
+// leaves its Postgres running with no parent, still holding the port, and its
+// data folder in the temp directory; the next boot then refused to start for
+// a port held by nothing anybody could see. Each folder is named for the pid
+// of the run that made it, so one whose process is gone belongs to nobody:
+// its Postgres (the pid on the first line of postmaster.pid, ended only if
+// that pid is a postgres program today) is stopped and the folder removed.
+// A pid some other process has since taken keeps its folder; that errs toward
+// leaving a folder, never toward removing a live stack's database.
+async function clearDeadRuns() {
+  let ended = 0;
+  for (const name of fs.readdirSync(os.tmpdir())) {
+    const made = /^flock-e2e-pg-(\d+)$/.exec(name);
+    if (!made || Number(made[1]) === process.pid || pidAlive(Number(made[1]))) continue;
+    const dir = path.join(os.tmpdir(), name);
+    try {
+      const server = Number(fs.readFileSync(path.join(dir, 'postmaster.pid'), 'utf8').split('\n')[0].trim());
+      if (Number.isInteger(server) && server > 0 && pidAlive(server) && programOf(server).startsWith('postgres')) {
+        process.kill(server);
+        ended += 1;
+      }
+    } catch { /* no server file: it shut down cleanly, or never started */ }
+    for (let i = 0; i < 12 && fs.existsSync(dir); i += 1) {
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* its server is still letting go */ }
+      if (fs.existsSync(dir)) await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  // The harder case, and the usual one on Windows: the server is gone too and
+  // ONE OF ITS WORKERS is not, still holding the listening socket it
+  // inherited. Nothing names it. postmaster.pid points at a dead process and
+  // the port reads as held by a pid that does not exist. What marks it is
+  // that it is a postgres.exe out of this repo's own embedded binaries whose
+  // parent is gone: a worker of a live server always has that server as its
+  // parent, and a live server has the node process that started it.
+  if (process.platform === 'win32' && await portTaken(PG_PORT)) ended += endOrphanedWorkers();
+  if (ended) {
+    log(`stopped ${ended} database process(es) an earlier run left behind`);
+    // The port is released a moment after the process goes.
+    for (let i = 0; i < 20 && await portTaken(PG_PORT); i += 1) await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 async function main() {
+  await clearDeadRuns();
+
   // A stack left running from an earlier run holds these ports, and the next
   // one used to die inside postgres with "could not create any TCP/IP
   // sockets", which names neither the port nor the cause. That earlier stack
@@ -105,7 +204,7 @@ async function main() {
   }
   if (taken.length) {
     log(`port already in use: ${taken.join(', ')}. Another stack is probably still running;`);
-    log('stop it (ctrl-c in its window, or end the node process listening on those ports) and start again.');
+    log(`stop it (ctrl-c in its window, or: curl -X POST http://127.0.0.1:${WEB_PORT}/__stack/stop) and start again.`);
     process.exit(1);
   }
 
@@ -202,6 +301,18 @@ async function main() {
   // path has to return index.html or half the app 404s under a browser.
   const express = backendRequire('express');
   const app = express();
+  // THE WAY TO STOP IT FROM A SCRIPT. ctrl-c works in a terminal and nowhere
+  // else: on Windows a background process cannot be sent SIGINT or SIGTERM,
+  // only ended, and an ended process runs none of the stop below. Every
+  // scripted run therefore left its Postgres children behind without a parent
+  // and its data folder in the temp directory, a few of each per run, until
+  // somebody cleared them by hand. A script asks instead:
+  //   curl -X POST http://127.0.0.1:3199/__stack/stop
+  // and waits for the process to leave. The server listens on 127.0.0.1 only.
+  app.post('/__stack/stop', (_req, res) => {
+    res.json({ stopping: true });
+    stop();
+  });
   app.use(express.static(BUILD_DIR, { index: false, maxAge: 0 }));
   app.get('*', (_req, res) => res.sendFile(path.join(BUILD_DIR, 'index.html')));
   await new Promise((r) => app.listen(WEB_PORT, '127.0.0.1', r));
@@ -211,15 +322,50 @@ async function main() {
   log(`  OPEN: ${WEB_BASE}/app`);
   log(`  API:  ${API_BASE}`);
   log('');
-  log('ctrl-c to stop. the database is thrown away on exit.');
+  log('ctrl-c to stop, or POST /__stack/stop on the web port. the database is thrown away on exit.');
 
-  const stop = async () => {
-    log('stopping');
-    try { await pg.stop(); } catch { /* already gone */ }
-    process.exit(0);
-  };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
+
+  // Declared as a function so the stop route above, registered before the
+  // server listens, can name it.
+  let stopping = false;
+  async function stop() {
+    if (stopping) return;
+    stopping = true;
+    log('stopping');
+    // Asked to leave first, on Windows. The library's stop there is
+    // `taskkill /f /t`, and a server that sees a child die before its own
+    // turn comes forks a recovery process, which is then left with no parent
+    // holding the port (clearDeadRuns says what that costs the next boot).
+    // pg_ctl has the server shut itself down; the library's stop is for when
+    // that did not work.
+    const server = pg.process;
+    let left = false;
+    if (process.platform === 'win32' && server && server.spawnfile) {
+      try {
+        execFileSync(path.join(path.dirname(server.spawnfile), 'pg_ctl.exe'),
+          ['stop', '-D', dataDir, '-m', 'immediate', '-w', '-t', '20'],
+          { timeout: 30000, windowsHide: true, stdio: 'ignore' });
+        for (let i = 0; i < 200 && server.exitCode === null && server.signalCode === null; i += 1) {
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        left = server.exitCode !== null || server.signalCode !== null;
+      } catch { /* no pg_ctl, or it would not answer: forced below */ }
+    }
+    // The library waits for an exit that has already happened, so it is not
+    // asked when the server has left.
+    if (left) pg.process = undefined;
+    else try { await pg.stop(); } catch { /* already gone */ }
+    // The library removes the folder inside its own stop, once, and a file a
+    // server process is still letting go of makes that fail on Windows. A few
+    // patient tries, so a stopped stack leaves nothing in the temp directory.
+    for (let i = 0; i < 20 && fs.existsSync(dataDir); i += 1) {
+      try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* still closing */ }
+      if (fs.existsSync(dataDir)) await new Promise((r) => setTimeout(r, 250));
+    }
+    process.exit(0);
+  }
 }
 
 main().catch((err) => {
