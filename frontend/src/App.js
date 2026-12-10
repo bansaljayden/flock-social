@@ -9033,6 +9033,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // redeemed, so an invite path forgets it too, but only used when none was: a
   // redemption has just changed this account's plans, so a list read before it
   // is stale and the read goes out again.
+  // Whether this launch has already raised the confirm sheet for an invite
+  // kept through an unconfirmed sign-up (see the three outcomes below).
+  const inviteVerifyAskedRef = useRef(false);
   const loadFlocks = useCallback(() => {
     setFlocksLoading(true);
     setFlocksError('');
@@ -9200,9 +9203,20 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // navigate nowhere. Say what happened and offer the resend. The stash
         // is deliberately KEPT for this one case, so the next boot after they
         // click the link finishes the join by itself.
+        //
+        // ONCE PER LAUNCH. The kept stash is tried on every list read, and a
+        // list read follows every return to the app and every reconnect (on
+        // the web the socket drops whenever the tab is hidden). Each one is
+        // refused the same way, and the sheet came back up every time the
+        // person switched to Mail to find the link, after they had said Not
+        // now. The Nest's confirm line carries the reminder from there, and
+        // the join still finishes by itself once the address is confirmed.
         if (invite && invite.needsEmailVerification) {
-          setVerifyPrompt(invite.flockName ? `join ${invite.flockName}` : 'join this flock');
-          setVerifyNote('');
+          if (!inviteVerifyAskedRef.current) {
+            inviteVerifyAskedRef.current = true;
+            setVerifyPrompt(invite.flockName ? `join ${invite.flockName}` : 'join this flock');
+            setVerifyNote('');
+          }
         } else if (invite && invite.refused) {
           // The link cannot be redeemed (turned off, plan over or full): the
           // server's own sentence, once (services/inviteHandoff.js).
@@ -18051,6 +18065,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // sentence says which half missed and where to finish it.
       sendFriendRequest(user.id).catch((err) => {
         if (err?.sessionExpired) return;
+        // An unconfirmed address gets the sheet that fixes it, as every
+        // other friend door does, rather than a toast with no button.
+        if (needsEmailVerification(err, 'add friends')) return;
         const lead = "Your message is here, but the friend request didn't send.";
         showToast(`${lead} ${userMessage(err, 'You can add them from their profile.')}`, 'error');
       });
@@ -18085,7 +18102,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDmSearchText('');
     setDmModalResults([]);
     setCurrentScreen('dmDetail');
-  }, [directMessages, deletedDmUserIds, showToast]);
+  }, [directMessages, deletedDmUserIds, showToast, needsEmailVerification]);
 
   // The New Message sheet lives in ./components/NewDmModal.js now. It was
   // declared here and mounted as an element, so every render rebuilt its type
@@ -19933,8 +19950,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                 heaviest thing on a screen where three plans waited on the
                 reader. Same gate the slab had: while the list loads or once
                 there are plans. With none, the empty state carries its own
-                filled button. */}
-            {(flocksLoading || liveFlocks.length > 0) && (
+                filled button. And when the read failed: the empty state
+                waits for an answer, so a new account whose first read missed
+                had no way to start a plan from here until it came back. */}
+            {(flocksLoading || Boolean(flocksError) || liveFlocks.length > 0) && (
               <button type="button" className="hit44" onClick={() => setCurrentScreen('create')} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '0 2px', minHeight: '36px', border: 'none', background: 'none', color: 'var(--accent-purple-text)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap' }}>
                 {Icons.startFlock('var(--accent-purple-text)', 18)} Start a flock
               </button>
