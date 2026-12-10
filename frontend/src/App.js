@@ -12,7 +12,7 @@ import useSheetDrag from './hooks/useSheetDrag';
 // The revenue simulator math (lib/finance.js) moved to screens/RevenueScreen.js
 // with the admin console on 2026-08-27 and is imported there now. It was the
 // only reader of it in App.js, so the import went with it.
-import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, searchUsers, getSuggestedUsers, sendFriendRequest, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
+import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, searchUsers, getSuggestedUsers, sendFriendRequest, checkVenueClaim, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
 // The address book lives behind one service, so nothing in this file has to
 // know which platform it is on or which API answers. See services/contacts.js.
 // contactsPermissionState only READS the permission (checkPermissions); the
@@ -81,6 +81,7 @@ import { onVenuePhotoError } from './lib/venuePhoto';
 // Google's attribution, for the Nest's plan cards (they name their venues).
 import { GoogleMapsMark } from './components/ui/GoogleCredit';
 import { lsGet, lsSet, lsRemove } from './lib/storage';
+import { blankVenueOnboarding, readVenueDraft, saveVenueDraft, VENUE_ONBOARDING_LAST_STEP } from './lib/venueOnboardingDraft';
 import { glideFabHome, stopFabGlide } from './lib/fabGlide';
 import { AVATAR_EDGE, AVATAR_REFIT_MARKER_KEY, encodeAvatar, dataUrlToBlob, needsAvatarRefit, refitAvatar } from './lib/avatarImage';
 // `process.env.REACT_APP_PURCHASES !== 'off'` below is whether this build
@@ -5722,25 +5723,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Venue onboarding
   const [showVenueOnboarding, setShowVenueOnboarding] = useState(false);
   const [venueOnboardingStep, setVenueOnboardingStep] = useState(0);
-  // The whole object is POSTed as-is (createVenueProfile), so every key here is
-  // a key the server validates. '' and [] and null all mean "not answered" and
-  // the server maps them to a NULL column, which is what lets an owner clear a
-  // field they filled in by mistake.
-  const [venueOnboardingData, setVenueOnboardingData] = useState({
-    businessName: '', category: '', location: '', description: '', goals: [],
-    // The room
-    capacity: '', serviceStyle: '', hasOutdoorSeating: null,
-    // Groups, which is what this app plans
-    reservationPolicy: '', largestWalkinGroup: '', typicalDwellMinutes: '', typicalSpendPerPerson: '',
-    // The clock the front door does not show
-    kitchenLastOrder: '', lastCall: '', agePolicy: '', ageRestrictedAfter: '',
-    // The week
-    eventNights: [], eventNote: '', ownerBusyNights: [], targetNight: '',
-    // The street
-    anchorTypes: [], anchorNote: '',
-    // The thing a stranger would not guess
-    quirks: '',
-  });
+  // The form's fields and what each empty value means: lib/venueOnboardingDraft.js.
+  const [venueOnboardingData, setVenueOnboardingData] = useState(blankVenueOnboarding);
   // Set when the profile save is rejected, so the last step can say so instead
   // of walking the owner into a dashboard with nothing saved behind it.
   const [venueOnboardingError, setVenueOnboardingError] = useState('');
@@ -5758,6 +5742,52 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // the retries that cost the most.
   const [venueSearchError, setVenueSearchError] = useState('');
   const venueSearchTimer = React.useRef(null);
+
+  // THE SIGNUP SURVIVES THE APP BEING CLOSED. Every answer above lived here
+  // and nowhere else, so an owner who left to look up their capacity or last
+  // call, and came back to an app iOS had reclaimed, started the twelve steps
+  // again with every box empty. lib/venueOnboardingDraft.js keeps a copy on
+  // the device for this account; Launch Dashboard removes it.
+  //
+  // The save is declared BEFORE the restore on purpose. Effects run in
+  // declaration order, and on the commit where the restore reads the draft
+  // the state still holds the blank form: a save running after it in that
+  // same commit would write the blank form over the draft it is restoring.
+  // Here the save sees the restore's flag still unset and waits, and the next
+  // render saves the restored answers.
+  const venueDraftReadRef = useRef(false);
+  const venueDraftOwner = authUser?.id ?? null;
+  useEffect(() => {
+    if (!showVenueOnboarding || !venueDraftReadRef.current || venueDraftOwner == null) return;
+    saveVenueDraft(venueDraftOwner, venueOnboardingStep, venueOnboardingData);
+  }, [showVenueOnboarding, venueDraftOwner, venueOnboardingStep, venueOnboardingData]);
+  useEffect(() => {
+    if (!showVenueOnboarding || venueDraftReadRef.current || venueDraftOwner == null) return;
+    venueDraftReadRef.current = true;
+    const draft = readVenueDraft(venueDraftOwner, blankVenueOnboarding(), VENUE_ONBOARDING_LAST_STEP);
+    if (!draft) return;
+    setVenueOnboardingData((d) => ({ ...d, ...draft.data }));
+    setVenueOnboardingStep(draft.step);
+    const placeId = draft.data.googlePlaceId;
+    if (!placeId) return;
+    if (draft.data.businessName) setVenueSearchQuery(draft.data.businessName);
+    // What a pick on step 1 asks for, asked again: whether another owner has
+    // claimed the place since, said under the pick rather than at Launch, and
+    // the phone and hours the dashboard starts from, which were never saved.
+    checkVenueClaim(placeId)
+      .then((r) => { if (r?.claimedByAnother) setVenueSearchError(r.message || 'That business is already claimed by a verified owner. If it is yours, email social@flockcorp.com.'); })
+      .catch(() => {});
+    getVenueDetails(placeId).then((data) => {
+      const venue = data?.venue || data || {};
+      if (venue.formatted_phone_number) {
+        setVenueInfo((prev) => ({ ...prev, name: draft.data.businessName || prev.name, address: draft.data.location || prev.address, phone: venue.formatted_phone_number }));
+      }
+      if (venue.opening_hours?.weekdayDescriptions) {
+        const parsed = parseGoogleHours(venue.opening_hours.weekdayDescriptions);
+        if (parsed.length > 0) setOperatingHours(parsed);
+      }
+    }).catch(() => {});
+  }, [showVenueOnboarding, venueDraftOwner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // WHETHER THIS LAUNCH ALREADY CHOSE A SCREEN. A tapped notification, a
   // universal link, or a tag URL the app booted on each put the person
