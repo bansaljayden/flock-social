@@ -22066,6 +22066,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         pendingRequests,
         pendingRequestsError,
         phoneDiscoverable,
+        phoneDiscoveryNeedsNumber,
         phoneLookupError,
         phoneLookupInput,
         phoneLookupLoading,

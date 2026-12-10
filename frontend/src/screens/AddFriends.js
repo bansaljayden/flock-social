@@ -280,6 +280,7 @@ export default function AddFriends({
   pendingRequests,
   pendingRequestsError,
   phoneDiscoverable,
+  phoneDiscoveryNeedsNumber,
   phoneLookupError,
   phoneLookupInput,
   phoneLookupLoading,
@@ -1095,6 +1096,7 @@ export default function AddFriends({
                   <div style={card}>
                     <h2 style={{ ...CARD_TITLE, marginBottom: '12px' }}>Let friends find you</h2>
                     {phoneOnFile ? (
+                      <>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                         <span style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)' }}>Let friends find me by my phone number</span>
                         <button type="button" role="switch" aria-checked={findMeOn} aria-label="Let friends find me by my phone number" aria-busy={findMePending !== null || undefined} className="hit44"
@@ -1103,6 +1105,15 @@ export default function AddFriends({
                           <span aria-hidden="true" style={{ position: 'absolute', top: '2px', left: findMeOn ? '22px' : '2px', width: '20px', height: '20px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--bg-card-solid)', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
                         </button>
                       </div>
+                      {/* The server refused a number that IS on file: it has no
+                          area code, or is another country's national form. The
+                          toast says so; this is the way to fix it, which the
+                          card had none of, so the only thing left to do was tap
+                          the switch again and be refused again. */}
+                      {phoneDiscoveryNeedsNumber && !findMeOn && (
+                        <button type="button" className="hit44 glass-btn glass-secondary" onClick={() => openEditProfile()} style={{ ...SECONDARY, marginTop: '12px' }}>Fix your number</button>
+                      )}
+                      </>
                     ) : (
                       <button type="button" className="hit44 glass-btn glass-secondary" onClick={() => openEditProfile()} style={SECONDARY}>Add your number</button>
                     )}
