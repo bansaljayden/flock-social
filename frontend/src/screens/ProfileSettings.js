@@ -784,7 +784,12 @@ export default function ProfileSettings({
                       no number at all, and after it when the server says so. */}
                   {(phoneDiscoveryNeedsNumber || (!profilePhone && phoneDiscoverable === false)) && (
                     <div style={{ marginTop: '12px' }}>
-                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: '1.4' }}>There is no phone number on your account yet. Add one in Edit Profile and this switch will have something to match against.</p>
+                      {/* A refusal with a number on file is the number's shape
+                          (no area code, or another country's national form),
+                          and "there is no number" would be untrue there. */}
+                      <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 8px', lineHeight: '1.4' }}>{profilePhone
+                        ? 'The number on your account needs its area code, or a + and country code, before it can be matched.'
+                        : 'There is no phone number on your account yet. Add one in Edit Profile and this switch will have something to match against.'}</p>
                       <button className="hit44 glass-btn glass-secondary" onClick={() => setProfileScreen('edit')} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: `1.5px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Go to Edit profile</button>
                     </div>
                   )}

@@ -1869,11 +1869,17 @@ router.put('/phone-discovery',
       // ON needs a number that resolves to one whole E.164 string. A row with no
       // phone, or with something in the column that cannot be canonicalised,
       // gets an explanation rather than a switch that flips and does nothing.
+      //
+      // The second case is reachable: Edit Profile checks the number with
+      // isMobilePhone(), which takes a 7-digit local number and national forms
+      // of other countries (07911 123456), and toE164 declines both rather than
+      // guess. The sentence says what is missing, because "a form we can read"
+      // left people tapping the switch again with nothing to change.
       const hash = phoneDiscoveryHash(phone);
       if (!hash) {
         return res.status(400).json({
           error: phone
-            ? 'Add your phone number in a form we can read before turning this on.'
+            ? 'Your number needs its area code, or a + and country code. Fix it in Edit profile, then turn this on.'
             : 'Add your phone number to your profile before turning this on.',
           phone_discoverable: false,
           phone_on_file: Boolean(phone),

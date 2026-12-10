@@ -457,6 +457,25 @@ test('a number this server cannot canonicalise cannot be turned on either', asyn
   const res = await setDiscovery(true);
   assert.strictEqual(res.status, 400, res.text);
   assert.strictEqual(myRow.phone_discoverable, false);
+  // Edit Profile takes such a number (isMobilePhone), so the refusal has to say
+  // what to change. "In a form we can read" left people retrying the switch.
+  assert.match(res.body.error, /area code/);
+  assert.match(res.body.error, /Edit profile/);
+  assert.strictEqual(res.body.phone_on_file, true);
+  assert.ok(!/—/.test(res.body.error), 'no em dashes in user-visible copy');
+});
+
+test('the numbers Edit Profile accepts but the switch must decline are the ones the sentence names', () => {
+  // isMobilePhone() is what the profile save runs. Each of these passes it and
+  // fails toE164: a local number with no area code, and national forms of
+  // other countries. If one of these starts resolving, the sentence above is
+  // the thing to revisit, not this list.
+  const validator = require('validator');
+  const { toE164 } = require('../utils/phone');
+  for (const n of ['5551234', '07911123456', '0412345678']) {
+    assert.ok(validator.isMobilePhone(n), `${n} would no longer save in Edit Profile`);
+    assert.strictEqual(toE164(n), null, `${n} now resolves`);
+  }
 });
 
 test('the toggle refuses a value that is not a boolean', async () => {

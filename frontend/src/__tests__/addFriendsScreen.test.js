@@ -79,7 +79,7 @@ const CONTRACT = [
   'notifAskDismissed', 'notifStatus',
   'openEditProfile', 'openQrScanner', 'openUserProfile',
   'outgoingRequests', 'outgoingRequestsError', 'outgoingRequestsLoaded', 'pendingRequests', 'pendingRequestsError',
-  'phoneDiscoverable', 'phoneLookupError', 'phoneLookupInput', 'phoneLookupLoading', 'phoneLookupUsers', 'phoneOnFile',
+  'phoneDiscoverable', 'phoneDiscoveryNeedsNumber', 'phoneLookupError', 'phoneLookupInput', 'phoneLookupLoading', 'phoneLookupUsers', 'phoneOnFile',
   'requestsTabBadge',
   'setAddFriendsResults', 'setAddFriendsSearch', 'setAddFriendsTab', 'setCurrentScreen', 'setFriendCodeInput',
   'setNotifStatus', 'setPhoneLookupError', 'setPhoneLookupInput', 'setPhoneLookupUsers',
@@ -151,6 +151,7 @@ function props(over = {}) {
     pendingRequests: [],
     pendingRequestsError: '',
     phoneDiscoverable: null,
+    phoneDiscoveryNeedsNumber: false,
     phoneLookupError: '',
     phoneLookupInput: '',
     phoneLookupLoading: false,
@@ -931,6 +932,21 @@ describe('Contacts', () => {
       expect(screen.queryByRole('switch')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Add your number' }));
       expect(p.openEditProfile).toHaveBeenCalledTimes(1);
+    });
+
+    // A number on file that the server cannot match (no area code, another
+    // country's national form) is refused with a 400. The card had no way to
+    // fix it, so the only move left was the switch, refused again each time.
+    test('a number the server refused gets a way to fix it, under the switch', () => {
+      const { p } = contacts({ phoneDiscoverable: false, phoneOnFile: true, phoneDiscoveryNeedsNumber: true });
+      expect(screen.getByRole('switch', { name: 'Let friends find me by my phone number' })).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(screen.getByRole('button', { name: 'Fix your number' }));
+      expect(p.openEditProfile).toHaveBeenCalledTimes(1);
+    });
+
+    test('no fix button before a refusal', () => {
+      contacts({ phoneDiscoverable: false, phoneOnFile: true, phoneDiscoveryNeedsNumber: false });
+      expect(screen.queryByRole('button', { name: 'Fix your number' })).toBeNull();
     });
   });
 
