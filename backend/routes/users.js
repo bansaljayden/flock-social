@@ -73,7 +73,7 @@ const { isBlockedBetween, getInvisibleUserIds } = require('../utils/blocks');
 // handed to the emit, and the people who are not in the app are exactly the
 // ones who would otherwise turn up at the bar. See the fan-out in
 // deleteAccount.
-const { emitToFlockMembers } = require('../sockets/handlers');
+const { emitToFlockMembers, refreshLiveIdentity } = require('../sockets/handlers');
 const { pushIfOffline, isPushConfigured, recipientZone } = require('../services/pushHelper');
 // The profile streak counts the person's own calendar days. The zone arrives
 // from the app, or is the one their device last reported for push, and is
@@ -1786,6 +1786,13 @@ router.put('/profile',
       // session, access token and refresh credential both, minted under the
       // new version. Handing back only the access token signed this device
       // out a day later with nothing able to renew it.
+      // A new name is on this account's open connections now, not at their
+      // next session re-check a minute away (refreshLiveIdentity says what
+      // that minute looked like). A password change closed them all above.
+      if (name && !hashedPassword) {
+        refreshLiveIdentity(req.app.get('io'), req.user.id, { name: result.rows[0].name });
+      }
+
       const replacement = hashedPassword ? await issueSession(result.rows[0]) : null;
       const { token_version: _tv, ...safeUser } = result.rows[0];
       res.json({
@@ -2534,6 +2541,7 @@ router.post('/upload-image', (req, res) => {
         'UPDATE users SET profile_image_url = $1, updated_at = NOW() WHERE id = $2',
         [dataUrl, req.user.id]
       );
+      refreshLiveIdentity(req.app.get('io'), req.user.id, { profile_image_url: dataUrl });
 
       res.json({ profile_image_url: dataUrl });
     } catch (dbErr) {
@@ -2555,6 +2563,7 @@ router.delete('/profile-image', async (req, res) => {
       'UPDATE users SET profile_image_url = NULL, updated_at = NOW() WHERE id = $1',
       [req.user.id]
     );
+    refreshLiveIdentity(req.app.get('io'), req.user.id, { profile_image_url: null });
     res.json({ profile_image_url: null });
   } catch (err) {
     console.error('Remove profile image error:', err);
@@ -2604,6 +2613,7 @@ router.put('/profile-image',
         'UPDATE users SET profile_image_url = $1, updated_at = NOW() WHERE id = $2',
         [url, req.user.id]
       );
+      refreshLiveIdentity(req.app.get('io'), req.user.id, { profile_image_url: url });
 
       res.json({ profile_image_url: url });
     } catch (err) {

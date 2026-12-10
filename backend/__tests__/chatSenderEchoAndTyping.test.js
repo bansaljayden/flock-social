@@ -15,8 +15,10 @@
 //      look alike (two photos with no caption) could settle the wrong way
 //      round when the server finished the later one first. The app now sends
 //      its own id for each send and the server hands it back on the sender's
-//      copies only. It is validated, never stored and never given to anybody
-//      else.
+//      copies only. It is validated and never given to anybody else. Since
+//      migration 141 it is kept on the row, so a retry of a send that was
+//      already stored is answered with that row instead of storing a second
+//      (the last block of tests here).
 //   3. TYPING NEVER ENDED ON A DROPPED CONNECTION. The app sends the stop from
 //      a two second idle timer, which a locked or backgrounded phone never
 //      runs, and the disconnect handler sent nothing, so "Maya is typing" sat
@@ -125,12 +127,23 @@ const fire = (socket, event, ...args) => socket.handlers.get(event)(...args);
 const settle = () => new Promise((r) => setTimeout(r, 20));
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
-function scriptFlockSend({ members = [2], invisible = [], fanoutFails = false } = {}) {
+function scriptFlockSend({ members = [2], invisible = [], fanoutFails = false, earlier = [], conflict = false } = {}) {
+  let asked = 0;
   routes = [
     [/FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, [{ id: 10 }]],
-    [/INSERT INTO messages/, (p) => [{
-      id: 501, flock_id: p[0], sender_id: p[1], message_text: p[2], message_type: p[3], image_url: p[5],
-    }]],
+    // earlierSend: `earlier` is what the first ask finds. With `conflict`
+    // the first ask finds nothing, the insert writes nothing, and the second
+    // ask finds the row the other copy of the send stored meanwhile.
+    [/FROM messages m WHERE m\.sender_id = \$1 AND m\.client_id = \$2/, () => {
+      asked += 1;
+      if (conflict) return asked === 1 ? [] : [{ id: 640, flock_id: 3, sender_id: 1, message_text: 'ok', message_type: 'text' }];
+      return earlier;
+    }],
+    // What RETURNING * hands back since migration 141: the stored client id
+    // is on the row, and every copy is built from this object.
+    [/INSERT INTO messages/, (p) => (conflict ? [] : [{
+      id: 501, flock_id: p[0], sender_id: p[1], message_text: p[2], message_type: p[3], image_url: p[5], client_id: p[8],
+    }])],
     [/SELECT name FROM flocks WHERE id = \$1/, () => {
       if (fanoutFails) throw new Error('flocks unreadable');
       return [{ name: 'Friday' }];
@@ -217,13 +230,14 @@ test('when live delivery fails, only the sending socket is answered, with its cl
 // The DM echo carries it too
 // ---------------------------------------------------------------------------
 
-function scriptDmSend() {
+function scriptDmSend({ earlier = [] } = {}) {
   routes = [
     [/FROM user_blocks/, []],
     [/SELECT 1 WHERE EXISTS/, [{ '?column?': 1 }]],
     [/SELECT id, name FROM users WHERE id = \$1/, [{ id: 7, name: 'Bo' }]],
+    [/FROM direct_messages dm WHERE dm\.sender_id = \$1 AND dm\.client_id = \$2/, earlier],
     [/INSERT INTO direct_messages/, (p) => [{
-      id: 88, sender_id: p[0], receiver_id: p[1], message_text: p[2], message_type: p[3],
+      id: 88, sender_id: p[0], receiver_id: p[1], message_text: p[2], message_type: p[3], client_id: p[8],
     }]],
   ];
 }
@@ -240,6 +254,107 @@ test("a DM's client id rides on the sender's echo and never on the recipient's c
   const peer = socket.emitted.find((e) => e.event === 'new_dm' && e.target === 'user:7');
   assert.ok(peer, 'the recipient gets the message');
   assert.strictEqual(has(peer.payload, 'client_id'), false);
+});
+
+// ---------------------------------------------------------------------------
+// A retry of a send that was already stored (migration 141)
+// ---------------------------------------------------------------------------
+//
+// The app gives up on a send whose echo does not come back and offers a retry.
+// On a connection that dropped after the insert the row is there, and the
+// retry used to store it again: everybody else read the line twice.
+
+const inserts = () => calls.filter((c) => /^INSERT INTO (messages|direct_messages)/.test(c.sql));
+
+test('the client id is stored with the row', async () => {
+  const { socket } = connect();
+  scriptFlockSend();
+  await fire(socket, 'send_message', { flockId: 3, message_text: 'ok', client_id: 'c-keep' });
+  assert.strictEqual(inserts().length, 1);
+  assert.strictEqual(inserts()[0].params[8], 'c-keep');
+  assert.match(inserts()[0].sql, /ON CONFLICT \(sender_id, client_id\) WHERE client_id IS NOT NULL DO NOTHING/);
+});
+
+test('a flock send whose id is already stored in this plan is answered with that row, and nothing is stored or delivered', async () => {
+  const { io, socket } = connect();
+  scriptFlockSend({ earlier: [{ id: 440, flock_id: 3, sender_id: 1, message_text: 'ok', message_type: 'text', created_at: '2026-12-10T01:00:00Z' }] });
+
+  await fire(socket, 'send_message', { flockId: 3, message_text: 'ok', client_id: 'c-again' });
+
+  assert.deepStrictEqual(inserts(), [], 'no second row');
+  assert.deepStrictEqual(io.emitted, [], 'nobody is sent it again, the other devices of the sender included');
+  const own = socket.emitted.filter((e) => e.event === 'new_message');
+  assert.strictEqual(own.length, 1, 'the device that asked gets its row');
+  assert.strictEqual(own[0].payload.id, 440);
+  assert.strictEqual(own[0].payload.client_id, 'c-again');
+  assert.strictEqual(own[0].payload.status, 'sent');
+  assert.strictEqual(own[0].payload.sender_name, 'Ava');
+  assert.ok(!socket.emitted.some((e) => e.event === 'error'));
+});
+
+test('an id that names a row in another plan, or one that is gone, sends a new message and stores no id', async () => {
+  for (const earlier of [
+    [{ id: 440, flock_id: 9, sender_id: 1, message_text: 'ok' }],
+    [{ id: 440, flock_id: 3, sender_id: 1, message_text: 'ok', sender_deleted_at: '2026-12-10T01:00:00Z' }],
+    [{ id: 440, flock_id: 3, sender_id: 1, message_text: 'ok', is_hidden: true }],
+  ]) {
+    const { io, socket } = connect();
+    scriptFlockSend({ earlier });
+    await fire(socket, 'send_message', { flockId: 3, message_text: 'ok', client_id: 'c-used' });
+    assert.strictEqual(inserts().length, 1, 'the message is stored');
+    assert.strictEqual(inserts()[0].params[8], null, 'without the id the index would refuse');
+    const own = io.emitted.find((e) => e.event === 'new_message' && e.room === 'user:1');
+    assert.strictEqual(own.payload.id, 501);
+    assert.strictEqual(own.payload.client_id, 'c-used', 'the sender still gets their id back');
+    assert.ok(!socket.emitted.some((e) => e.event === 'error'));
+  }
+});
+
+test('two copies of one send at once: the one that stores nothing answers with the row the other stored', async () => {
+  const { io, socket } = connect();
+  scriptFlockSend({ conflict: true });
+
+  await fire(socket, 'send_message', { flockId: 3, message_text: 'ok', client_id: 'c-race' });
+
+  assert.deepStrictEqual(io.emitted, [], 'the copy that stored the row delivers it');
+  const own = socket.emitted.filter((e) => e.event === 'new_message');
+  assert.strictEqual(own.length, 1);
+  assert.strictEqual(own[0].payload.id, 640);
+  assert.strictEqual(own[0].payload.client_id, 'c-race');
+});
+
+test('a send with no id asks nothing and stores none', async () => {
+  const { socket } = connect();
+  scriptFlockSend();
+  await fire(socket, 'send_message', { flockId: 3, message_text: 'ok' });
+  assert.ok(!calls.some((c) => /m\.client_id = \$2/.test(c.sql)));
+  assert.strictEqual(inserts()[0].params[8], null);
+});
+
+test('a DM whose id is already stored in this thread is answered with that row, and the other person is not sent it again', async () => {
+  const { io, socket } = connect();
+  scriptDmSend({ earlier: [{ id: 77, sender_id: 1, receiver_id: 7, message_text: 'ok', message_type: 'text' }] });
+
+  await fire(socket, 'send_dm', { receiverId: 7, message_text: 'ok', client_id: 'c-dm-again' });
+
+  assert.deepStrictEqual(inserts(), []);
+  assert.deepStrictEqual(io.emitted, []);
+  const all = socket.emitted.filter((e) => e.event === 'new_dm');
+  assert.strictEqual(all.length, 1, 'one copy, to the device that asked');
+  assert.strictEqual(all[0].target, 'self');
+  assert.strictEqual(all[0].payload.id, 77);
+  assert.strictEqual(all[0].payload.client_id, 'c-dm-again');
+});
+
+test('a DM id that names a row in another thread sends a new message and stores no id', async () => {
+  const { io, socket } = connect();
+  scriptDmSend({ earlier: [{ id: 77, sender_id: 1, receiver_id: 12, message_text: 'ok' }] });
+
+  await fire(socket, 'send_dm', { receiverId: 7, message_text: 'ok', client_id: 'c-dm-used' });
+
+  assert.strictEqual(inserts().length, 1);
+  assert.strictEqual(inserts()[0].params[8], null);
+  assert.ok(io.emitted.find((e) => e.event === 'new_dm' && e.room === 'user:1'));
 });
 
 // ---------------------------------------------------------------------------

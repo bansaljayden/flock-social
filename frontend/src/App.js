@@ -2193,8 +2193,9 @@ const sameSend = (local, server) => {
   // RETURNING. It no longer does: a photo with a thumbnail now arrives live
   // without image_url too (toLiveImageShape in backend/sockets/handlers.js),
   // which is the other reason the thumbnail has to count here.
-  // A history row no longer settles a photo's bubble at all (sendLandedAs says
-  // why), so presence on a stored row now decides one thing: a line of text
+  // A history row settles a photo's bubble by its client id and never by its
+  // looks (sendLandedAs says why), so presence on a stored row decides one
+  // thing here: a line of text
   // is never taken for a captioned photo that says the same words.
   const serverHasImage = !!(server.image_url || server.thumb_url || server.thumb || null);
   return trim(local.text) === trim(server.message_text)
@@ -2211,8 +2212,10 @@ const SERVER_ID_MAX = 2147483647;
 const isServerId = (id) => typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= SERVER_ID_MAX;
 
 // THIS SEND'S OWN NAME, minted once per send and handed to both transports.
-// The server hands it back on the sender's copies and nowhere else
-// (sockets/handlers.js readClientId validates it and stores nothing). It is
+// The server hands it back on the sender's copies and nowhere else, and keeps
+// it on the row (sockets/handlers.js earlierSend): a retry carries the id of
+// the send it retries, and a send whose id is already stored is answered with
+// that row instead of becoming a second message. It is
 // the one thing that tells two sends apart when they look alike: two photos
 // with no caption, or "ok" twice. Matched on content, whichever bubble came
 // first was settled with whichever row the server finished first, so a bubble
@@ -2256,16 +2259,21 @@ const newestServerId = (messages) => {
 // the bubble left behind offered to retry the photo that had. Matching text is
 // the same words whichever bubble it settles; a matching photo row is not the
 // same picture. So a photo's bubble goes only for a row tied to it by this
-// send's client id. No stored row carries one (the server hands it back on the
-// echo and keeps nothing), and a bubble holding its server id is settled and
-// never asked about here, so a history read leaves a photo's bubble alone: its
-// own echo settles it (the two live handlers), or the person retries or
-// discards it.
+// send's client id. The reader's own stored rows carry theirs (the server
+// keeps it on the row and returns it to its sender alone), so a photo whose
+// echo was lost is settled by the next history read. A row stored before the
+// server kept ids has none, and leaves a photo's bubble alone as before.
+//
+// WHEN BOTH SIDES HAVE AN ID IT DECIDES, for text too, and before the "issued
+// after" test: two "ok"s with one landed are then told apart exactly, and a
+// retry's bubble (which carries the id of the send it retries) is matched to
+// the row that send stored, however long ago that was.
 const sendLandedAs = (bubble, row) => {
   const own = bubble.senderId != null && row.senderId != null
     ? String(row.senderId) === String(bubble.senderId)
     : row.sender === 'You';
   if (!own) return false;
+  if (bubble.clientId != null && row.clientId != null) return row.clientId === bubble.clientId;
   // A bubble from before this field existed has no mark, and keeps the old
   // content match, narrowed to the caller's own rows.
   if (typeof bubble.afterId === 'number' && !(row.id > bubble.afterId)) return false;
@@ -2509,6 +2517,10 @@ const mapDmRow = (m, myId) => ({
   // this migration existed (065 backfills nothing, deliberately) and for a
   // response from a server that predates it.
   status: m.status || null,
+  // The id this account's own app gave the send. The server keeps it on the
+  // row and returns it on the reader's own rows only; it is what ties a bubble
+  // still waiting for its echo to the row it became (sendLandedAs).
+  ...(m.client_id ? { clientId: m.client_id } : {}),
 });
 
 const mapFlockRow = (m, myId) => ({
@@ -2545,6 +2557,10 @@ const mapFlockRow = (m, myId) => ({
   // nothing and this does the same.
   status: m.status || null,
   openedBy: m.openedBy || null,
+  // The id this account's own app gave the send. The server keeps it on the
+  // row and returns it on the reader's own rows only; it is what ties a bubble
+  // still waiting for its echo to the row it became (sendLandedAs).
+  ...(m.client_id ? { clientId: m.client_id } : {}),
   // WHICH plan event this row records (migration 067), when it records one.
   // The server sends the kind and the changed value and never a finished
   // sentence, so the wording, the casing and which piece is accented stay one
@@ -14007,8 +14023,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // Already here: the HTTP answer or a history read got there first.
           // Return the SAME array so React bails out instead of re-rendering
           // the whole tree on every echo. UNLESS THIS SEND'S BUBBLE IS STILL UP
-          // BESIDE IT. A history read never settles a photo (sendLandedAs), so
-          // a photo whose row it brought in is still drawn as sending, and its
+          // BESIDE IT. A history read settles a photo only by its client id
+          // (sendLandedAs), which a row from an older server does not carry, so
+          // a photo whose row it brought in can still be drawn as sending, and its
           // timer was cleared above: left alone it would spin forever. This
           // echo is the tie that read did not have, and the bubble goes.
           if (msgs.some(m => m.id === msg.id)) {
@@ -15596,8 +15613,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // newClientId), and the newest row it was sent after, which is how a later
     // history read tells a stored row that could be this send from one that
     // cannot (see sendLandedAs). Both ride on the bubble and on a failure
-    // written to the reload store.
-    const clientId = newClientId();
+    // written to the reload store. A RETRY IS THE SAME SEND, so it arrives
+    // with the id of the bubble it retries (retryFailedMessage): if that send
+    // did reach the server and only its echo was lost, the server answers the
+    // retry with the row it already has and nobody reads the line twice.
+    const clientId = opts.client_id || newClientId();
     const afterId = newestServerId((flocksRef.current.find(f => f.id === flockId) || {}).messages);
     // Optimistic local update
     const tempId = Date.now();
@@ -15903,6 +15923,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // mode where the answer stops making sense in a busy thread.
       reply_to_id: failedMsg.reply_to?.id || null,
       reply_to: failedMsg.reply_to || null,
+      // And it keeps its id, so a send that had landed is not stored again.
+      client_id: failedMsg.clientId || null,
     });
   }, [transmitFlockMessage]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -18379,8 +18401,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (payload.image_url && currentAccount() !== sentBy) return;
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     // The flock twin's two marks: this send's own name for the echo, and (set
-    // below, from the thread it joins) the newest row it was sent after.
-    const clientId = newClientId();
+    // below, from the thread it joins) the newest row it was sent after. A
+    // retry keeps the id of the bubble it retries, as the flock twin does.
+    const clientId = payload.client_id || newClientId();
     const optimistic = {
       id: tempId,
       sender: 'You',
@@ -18562,6 +18585,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       image_url: failedMsg.image_url || null,
       reply_to_id: failedMsg.reply_to?.id || null,
       reply_to: failedMsg.reply_to || null,
+      client_id: failedMsg.clientId || null,
     });
   }, [transmitDm]);
 
@@ -18753,8 +18777,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                 : d.messages.findIndex(m => typeof m.id === 'string' && m.id.startsWith('temp-') && echoMatches(m, msg));
             }
             // Already here, and the flock twin's rule for a bubble still up
-            // beside it: a history read never settles a photo (sendLandedAs),
-            // so this echo, the tie that read did not have, takes it down.
+            // beside it: a history read settles a photo only by its client id
+            // (sendLandedAs), so when the row carried none this echo, the tie
+            // that read did not have, takes it down.
             if (d.messages.some(m => m.id === msg.id)) {
               return tempIdx === -1 ? d : { ...d, messages: d.messages.filter((_, i) => i !== tempIdx) };
             }

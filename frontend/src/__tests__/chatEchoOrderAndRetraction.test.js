@@ -33,8 +33,9 @@
  *      matched the landed row to whichever bubble came first, so the photo
  *      that never arrived could vanish (reload store included) while the
  *      bubble left behind offered to retry the one that had. A stored row
- *      never settles a photo now; its own echo does, even once the row is
- *      already on screen.
+ *      never settles a photo by its looks now; its own echo does, even once
+ *      the row is already on screen, and so does a stored row that carries
+ *      the send's client id (tenthTraceFixes.test.js).
  *   11. A history read that went out before a block, answering after it,
  *      replaced the pins and the page, and pins or quotes of the blocked
  *      person's OLDER messages came back. A read overtaken by a later one of
@@ -331,12 +332,14 @@ describe('an echo settles the bubble that sent it, not the one that looks like i
 
   test('both transports carry the id, flock and DM, and the pending entries remember it', () => {
     const flock = between(appSource, 'const transmitFlockMessage = useCallback', 'const retryFailedMessage = useCallback');
-    expect(flock).toMatch(/const clientId = newClientId\(\);/);
+    // A retry is handed the id of the bubble it retries; every other send
+    // mints its own (tenthTraceFixes.test.js).
+    expect(flock).toMatch(/const clientId = opts\.client_id \|\| newClientId\(\);/);
     expect(flock).toMatch(/socketSendMessage\(flockId, text, \{[^}]*client_id: clientId, reply_to_id: replyToId \}\)/);
     expect(flock).toMatch(/apiSendMessage\(flockId, text, \{[^}]*client_id: clientId, reply_to_id: replyToId \|\| undefined \}\)/);
     expect(flock).toMatch(/pendingEchoRef\.current\.set\(tempId, \{[^}]*clientId, timer \}\)/);
     const dm = between(appSource, 'const transmitDm = useCallback', 'const sendDmMessage = useCallback');
-    expect(dm).toMatch(/const clientId = newClientId\(\);/);
+    expect(dm).toMatch(/const clientId = payload\.client_id \|\| newClientId\(\);/);
     expect((dm.match(/client_id: clientId,/g) || []).length).toBe(2);
     expect(dm).toMatch(/dmEchoRef\.current\.set\(tempId, \{ userId, payload: \{ \.\.\.payload, clientId \}, timer \}\)/);
     // And both echo handlers match on it.
