@@ -155,6 +155,60 @@ test('tapping the photo button does not throw away what you have typed', async (
   expect(errors).toEqual([]);
 });
 
+test('a wide photo sits in the cropper the way it will be cut', async ({ page }) => {
+  const { errors } = await enterApp(page, 'Crop Tester');
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Change your profile photo' }).click();
+  await expect(page.getByRole('heading', { name: /profile picture/i })).toBeVisible();
+
+  // A picture about twice as wide as it is tall.
+  const wide = path.join(__dirname, '..', '..', 'frontend', 'public', 'og-image.png');
+  await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(wide);
+  await expect(page.getByRole('heading', { name: 'Crop Photo' })).toBeVisible({ timeout: 15_000 });
+
+  /* THE SAVE FITS A WIDE PICTURE TO THE CIRCLE BY ITS HEIGHT, so that is how
+     the circle has to show it. It showed every picture fitted by its width: a
+     wide one sat as a band across the middle with empty space above and below,
+     and Confirm then saved the middle of it at the full height, which is
+     nearly twice as close. What is measured is the picture's own box against
+     the circle it sits in. */
+  const measure = () => page.getByAltText('Crop').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const circle = el.parentElement;
+    return { w: r.width, h: r.height, ch: circle.clientHeight, cw: circle.clientWidth, nw: el.naturalWidth, nh: el.naturalHeight };
+  });
+  await expect.poll(async () => (await measure()).nw, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => { const m = await measure(); return Math.abs(m.h - m.ch); }, { timeout: 10_000 }).toBeLessThanOrEqual(1);
+  const m = await measure();
+  expect(m.nw).toBeGreaterThan(m.nh);
+  // As wide as its shape makes it at that height, so it runs past both sides.
+  expect(Math.abs(m.w - m.h * (m.nw / m.nh))).toBeLessThanOrEqual(2);
+  expect(m.w).toBeGreaterThan(m.cw);
+
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { name: 'Crop Photo' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Edit photo on a generated avatar offers the photo options, not a cropper that cannot save', async ({ page }) => {
+  const { errors } = await enterApp(page, 'Avatar Tester');
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Change your profile photo' }).click();
+  await expect(page.getByRole('heading', { name: /profile picture/i })).toBeVisible();
+  await page.getByRole('button', { name: /generate ai avatar/i }).click();
+  await expect(page.getByText('Profile picture updated.')).toBeVisible({ timeout: 15_000 });
+
+  /* A generated avatar is a link on the API's host. The cropper can show it
+     and cannot read it back off its canvas, so its Confirm answered "That
+     photo couldn't be read. Pick another." every time, on a sheet with nothing
+     to pick with. Edit photo goes to the options for a picture like that. */
+  await page.getByRole('button', { name: 'Edit photo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /profile picture/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Crop Photo' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  expect(errors).toEqual([]);
+});
+
 test('saving a new display name says so, and the new name sticks', async ({ page }) => {
   const { errors } = await enterApp(page, 'Nameless Tester');
   await openEditProfile(page);

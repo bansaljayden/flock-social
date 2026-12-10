@@ -2437,6 +2437,9 @@ describe('a catch-up after more than a page of messages leaves no hidden hole', 
       loadFlockVotes: () => {},
       refreshFlockRoster: () => {},
       loadDmMessages: (id, opts) => reads.push(['dm', id, opts]),
+      // The DM's venue votes and pinned place, read beside its messages
+      // (ninthTraceFixes.test.js); not a history read, so not in `reads`.
+      readDmVenueSlotsRef: { current: () => {} },
       CATCHUP_MIN_GAP_MS: 12000,
       clearTimeout: () => {},
       setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
