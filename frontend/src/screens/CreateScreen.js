@@ -827,8 +827,10 @@ export default function CreateScreen({
               {!inviteSearching && inviteSearch.trim().length >= 1 && inviteResults.length > 0 && (
                 <div style={{ maxHeight: '160px', overflowY: 'auto', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, backgroundColor: 'var(--bg-card-solid)', marginTop: '6px' }}>
                   {inviteResults.filter(u => !flockFriends.some(f => f.id === u.id)).map((user, i, arr) => (
-                    <button className="hit44" key={user.id} onClick={() => {
-                      setFlockFriends(prev => [...prev, user]);
+                    <button className="hit44" key={user.id} disabled={flockFriends.length >= 25} onClick={() => {
+                      // 25 at most, as the Suggested row holds it: a 26th
+                      // from search made the whole create fail.
+                      setFlockFriends(prev => (prev.length >= 25 ? prev : [...prev, user]));
                       setInviteSearch('');
                       setInviteResults([]);
                     }} style={{ width: '100%', padding: '8px 10px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: i < arr.length - 1 ? `1px solid ${colors.creamDark}` : 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', textAlign: 'left' }}>

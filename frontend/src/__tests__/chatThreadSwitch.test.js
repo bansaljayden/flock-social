@@ -343,7 +343,7 @@ describe("App.js puts down the composer it holds when the open conversation chan
     'setShowDmVenueSearch', 'setDmNavOpen', 'setDmSharingLocation', 'dmStopSharingLocation',
     'closeCameraViewfinder',
     'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
-    'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBudgetAmount', 'setBudgetCustom',
+    'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBillTip', 'setBudgetAmount', 'setBudgetCustom',
   ];
   function leaveOpenThread({ dmSharingLocation = null, threadEpochRef = { current: 0 } } = {}) {
     const calls = {};
@@ -388,6 +388,8 @@ describe("App.js puts down the composer it holds when the open conversation chan
     // form: a payer who is not in that plan was sent and refused.
     expect(calls.setBillTotal).toEqual(['']);
     expect(calls.setBillPaidBy).toEqual([null]);
+    // The tip chosen on one plan's bill was preselected on the next plan's.
+    expect(calls.setBillTip).toEqual([18]);
     // The budget picked or typed in one plan was preselected, and sent, in
     // the next.
     expect(calls.setBudgetAmount).toEqual([null]);
@@ -584,7 +586,7 @@ function leaveOver(threadEpochRef, closeCameraViewfinder = () => {}) {
     'setShowDeleteDmConfirm', 'setShowDmChatSearch', 'setDmChatSearch', 'setShowDmVotePanel',
     'setShowDmVenueSearch', 'setDmNavOpen', 'setDmSharingLocation', 'dmStopSharingLocation',
     'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
-    'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBudgetAmount', 'setBudgetCustom',
+    'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBillTip', 'setBudgetAmount', 'setBudgetCustom',
   ].forEach((n) => { scope[n] = () => {}; });
   return lifted('leaveOpenThread', scope);
 }

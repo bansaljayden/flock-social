@@ -1140,14 +1140,18 @@ describe('a regenerated link does not strand a guest who already answered', () =
   const path = require('path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'website', 'GuestInvite.js'), 'utf8');
 
-  it('finds the identity this device holds for the name under an older link and resends it once', () => {
+  it('finds the identity this device holds for the name under an older link and resends it', () => {
     // Identity is stored per link token; the server accepts a guest token by
     // flock. On the name-taken refusal (code NAME_TAKEN) the page looks for
     // the same name under any flock_guest_* key and retries with that token.
-    expect(src).toMatch(/const carriedIdentityFor = \(name, exceptKey\) => \{/);
+    expect(src).toMatch(/const carriedIdentityFor = \(name, exceptKey, tried = \[\]\) => \{/);
     expect(src).toMatch(/key\.startsWith\('flock_guest_'\)/);
-    expect(src).toMatch(/body\.code === 'NAME_TAKEN' && !carried/);
-    expect(src).toMatch(/return submitRsvp\(status, remembered\);/);
+    // The device may hold that name for several plans, and the first one
+    // found may be another plan's: each is tried in turn, three at most.
+    expect(src).toMatch(/body\.code === 'NAME_TAKEN' && tried\.length < 3/);
+    expect(src).toMatch(/const remembered = carriedIdentityFor\(typed, storageKey, tried\);/);
+    expect(src).toMatch(/return submitRsvp\(status, remembered, \[\.\.\.tried, remembered\]\);/);
+    expect(src).toMatch(/sameGuestName\(entry\.name, name\) && !tried\.includes\(entry\.guestToken\)\) return entry\.guestToken;/);
     expect(src).toMatch(/guestToken: carried \|\| \(guest && guest\.guestToken\)/);
   });
 
