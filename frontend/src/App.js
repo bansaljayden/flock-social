@@ -16979,6 +16979,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Whether there is a number to be found by at all, for Add Friends' "Let
   // friends find you" card, which sends somebody to Edit profile when not.
   const phoneOnFile = Boolean(profilePhone);
+  // A refusal is about the number that was on file when the switch was tapped.
+  // Once Edit Profile saves a different one, "Fix your number" and the
+  // area-code line would be about a number that is gone, so they go with it.
+  useEffect(() => { setPhoneDiscoveryNeedsNumber(false); }, [profilePhone]);
 
   const loadPhoneDiscovery = useCallback(async () => {
     try {

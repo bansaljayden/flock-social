@@ -36,4 +36,12 @@ describe('a phone number the discovery switch refused', () => {
     expect(app).toMatch(/phoneDiscoverable,\r?\n\s+phoneDiscoveryNeedsNumber,\r?\n\s+phoneLookupError,/);
     expect(app).toContain('setPhoneDiscoveryNeedsNumber(err?.status === 400);');
   });
+
+  test('a new number on file clears the refusal, so the fix button does not outlive the fix', () => {
+    const app = read('App.js');
+    const decl = app.indexOf('const [phoneDiscoveryNeedsNumber, setPhoneDiscoveryNeedsNumber] = useState(false);');
+    const clear = app.indexOf('useEffect(() => { setPhoneDiscoveryNeedsNumber(false); }, [profilePhone]);');
+    expect(decl).toBeGreaterThan(-1);
+    expect(clear).toBeGreaterThan(decl);
+  });
 });
