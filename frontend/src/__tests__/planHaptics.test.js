@@ -254,10 +254,10 @@ describe('where each verb is called', () => {
   test('a refused vote buzzes the refusal only when the tallies go back', () => {
     const { calls, src } = hapticCallsIn(APP_AST, 'updateFlockVotes');
     expect(calls.map((c) => [c.verb, c.inCatch])).toEqual([['hapticTap', false], ['hapticRefused', true]]);
-    expect(calls[1].args).toEqual(['err', '!!previousVotes']);
+    expect(calls[1].args).toEqual(['err', '!!back']);
     // The flag is the same test that guards the rollback, so the buzz and the
     // tiles moving back cannot disagree.
-    expect(src).toMatch(/if \(previousVotes\) setFlocks\(prev => prev\.map\(f => f\.id === flockId \? \{ \.\.\.f, votes: previousVotes \} : f\)\);/);
+    expect(src).toMatch(/if \(back\) setFlocks\(prev => prev\.map\(f => f\.id === flockId \? \{ \.\.\.f, votes: back \} : f\)\);/);
   });
 
   test('App.js never calls the bare refusal buzz, only the guarded one', () => {

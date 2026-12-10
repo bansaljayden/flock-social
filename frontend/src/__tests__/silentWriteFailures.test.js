@@ -131,7 +131,10 @@ describe('a vote that did not save', () => {
   });
 
   test('a refusal puts them back', () => {
-    expect(votes()).toMatch(/if \(previousVotes\) setFlocks\(prev => prev\.map\(f => f\.id === flockId \? \{ \.\.\.f, votes: previousVotes \} : f\)\)/);
+    // To the last tally the server answered with, which for a lone tap is the
+    // one captured above (voteTapsInOrder.test.js has the quick-taps cases).
+    expect(votes()).toMatch(/if \(line\.open === 0\) line\.base = previousVotes;/);
+    expect(votes()).toMatch(/const back = line\.base;\s*if \(back\) setFlocks\(prev => prev\.map\(f => f\.id === flockId \? \{ \.\.\.f, votes: back \} : f\)\)/);
   });
 
   test('and says so, naming the action, as an error toast', () => {
@@ -168,6 +171,8 @@ describe('a vote that did not save', () => {
       // Which plans have a tally the home screen can go by: an answer that
       // carries the tally adds the plan (ninthTraceFixes.test.js).
       votesLoadedRef: { current: new Set() },
+      // Each plan's line of vote writes (voteTapsInOrder.test.js).
+      voteWritesRef: { current: new Map() },
     };
     const names = Object.keys(scope);
     // eslint-disable-next-line no-new-func
