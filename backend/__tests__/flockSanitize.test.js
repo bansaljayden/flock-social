@@ -86,6 +86,12 @@ pool.query = async (text, params = []) => {
   // utils/ownAvatar.js: the joiner's own photo for the live join event.
   if (has('END AS url') && has('FROM users WHERE id = $1')) return { rows: [{ url: null }], rowCount: 1 };
 
+  // utils/guestRsvp.js goingCount: how many are going, for the same event.
+  // Off the roster this file keeps; it has no link guests.
+  if (has("status = 'accepted')::int AS members") && has('::int AS guests')) {
+    return { rows: [{ members: members.filter((m) => m.status === 'accepted').length, guests: 0 }], rowCount: 1 };
+  }
+
   // middleware/auth.js
   if (has('is_banned, token_version FROM users WHERE id = $1')) {
     const u = users[params[0]];

@@ -35,6 +35,7 @@ const { acceptsInvitesFromSql } = require('../utils/invitesAndSuggestions');
 const OPEN_TO_INVITER_SQL = acceptsInvitesFromSql('users', '$2');
 const {
   GUEST_RSVP_SELECT, toGuestEntry, combineRsvpCounts, carryGuestVote, lockVoteSlot, RETIRE_ON_INVITE_ACCEPT_SQL,
+  goingCount,
 } = require('../utils/guestRsvp');
 // The member-facing venue tally's own fan-out, for the vote an accepted invite
 // carries across from a retired guest row (POST /:id/join).
@@ -2708,13 +2709,20 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
         // exactly once. Block-aware, so an accepted RSVP does not carry the
         // joiner's name and photo to someone who blocked them.
         // The photo is read here: req.user never carries one (utils/ownAvatar).
-        ownAvatar(req.user.id).then((userImage) => emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_invite_responded', {
-          flockId: parseInt(flockId),
-          userId: req.user.id,
-          userName: req.user.name,
-          userImage,
-          action: 'accepted',
-        })).catch(() => {});
+        // And with how many are going now, read after the join, so a card
+        // sets its count instead of adding one to a number that may still
+        // hold the guest answer this person gave before (goingCount).
+        ownAvatar(req.user.id).then(async (userImage) => {
+          const going = await goingCount((q, p) => pool.query(q, p), flockId);
+          return emitToFlockExcludingBlocked(io, flockId, req.user.id, 'flock_invite_responded', {
+            flockId: parseInt(flockId),
+            userId: req.user.id,
+            userName: req.user.name,
+            userImage,
+            action: 'accepted',
+            ...(going == null ? {} : { going }),
+          });
+        }).catch(() => {});
       }
     }
 
