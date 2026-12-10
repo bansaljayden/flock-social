@@ -44,7 +44,7 @@ import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, r
 // carrying when they made an account, then open the flock they were invited to.
 // The reasoning, and everything the token has to survive, is in the service.
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
-import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, deleteCalendarEvent } from './services/api';
+import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorStatus, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, deleteCalendarEvent } from './services/api';
 import { joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
 import { pullSettings, queueSync, sameAsAccount, latestPull } from './services/userSettings';
 import { liftReaders } from './services/flockReaders';
@@ -16121,6 +16121,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!pendingImage) return;
     const image = pendingImage;
     const caption = chatInputRef.current || '';
+    // A photo picked while replying is the reply. The quote went only with
+    // typed words, so the photo left loose and the "Replying to" bar stayed
+    // up, and the next line typed was sent as the answer to that old message.
+    const quoting = flockReplyingTo;
+    setFlockReplyingTo(null);
     setPendingImage(null);
     setShowImagePreview(false);
     setChatInput('');
@@ -16129,8 +16134,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       stopTyping(flockId);
     }
     typingActiveRef.current = false;
-    transmitFlockMessage(flockId, caption, { message_type: 'image', image_url: image });
-  }, [pendingImage, transmitFlockMessage, setChatInput]);
+    transmitFlockMessage(flockId, caption, {
+      message_type: 'image',
+      image_url: image,
+      ...(quoting ? {
+        reply_to_id: quoting.id,
+        reply_to: {
+          id: quoting.id,
+          text: quoting.text,
+          sender: quoting.sender,
+          senderId: quoting.senderId,
+          message_type: quoting.message_type || 'text',
+        },
+      } : {}),
+    });
+  }, [pendingImage, transmitFlockMessage, setChatInput, flockReplyingTo]);
 
   // Handle image selection. The picked file is sized for sending BEFORE it
   // becomes the preview, so what is on screen is what goes out.
@@ -20244,6 +20262,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Hardware sensor data for the venue owner dashboard's analytics tab
   const [ownerSensorData, setOwnerSensorData] = useState(null);
   const [ownerSensorHistory, setOwnerSensorHistory] = useState([]);
+  // Whether this venue runs a unit at all, and when it last reported. The
+  // current reading is empty both for a venue with no hardware and for one
+  // whose unit has been quiet for a quarter of an hour, so without this the
+  // owner's sensor card did not say Offline, it stopped being drawn.
+  const [ownerSensorStatus, setOwnerSensorStatus] = useState(null);
   // The same sensor's table zones (GET /api/sensors/:placeId/tables), and its
   // tables in use by hour over the last 7 days. Both are undefined until
   // their first read of the visit answers, which the Tables tab draws as
@@ -21209,10 +21232,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       Promise.all([
         getSensorCurrent(pid).catch(() => null),
         getSensorHistory(pid, 24).catch(() => null),
-      ]).then(([current, history]) => {
+        // Refused for a claim that is not verified, which reads as no unit.
+        getSensorStatus(pid).catch(() => null),
+      ]).then(([current, history, status]) => {
         if (cancelled || mine !== turn) return;
         if (current || !again) setOwnerSensorData(current || null);
         if (history || !again) setOwnerSensorHistory(history?.readings || []);
+        if (status || !again) setOwnerSensorStatus(status || null);
       });
     };
     read(false);
@@ -22438,6 +22464,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         operatingHours,
         ownerSensorData,
         ownerSensorHistory,
+        ownerSensorStatus,
         ownerTableCameraLooks,
         ownerTableHours,
         ownerTableIncoming,

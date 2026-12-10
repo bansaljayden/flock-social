@@ -200,6 +200,7 @@ import { isEstimateBill, isQuarantinedBill, owedOn, shellEstimate } from '../lib
 import { mergeBudgetUpdate, budgetCrowdSize } from '../lib/budgetStatus';
 import { lsSet } from '../lib/storage';
 import { createDraftStore } from '../lib/draftStore';
+import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
 /* Tables at the places this flock is weighing: one ask for the vote rows and
    the venue cards together (lib/tableSummaries.js), the line itself
    TableAvailability's. */
@@ -3869,6 +3870,8 @@ export default function ChatDetail({
             no business owning a DOM node App.js holds a ref to. */}
         <ChatInputBar
           variant="flock"
+          /* The server's own limit; see the DM composer. */
+          maxLength={MESSAGE_MAX_CHARS}
           /* Without a name the flock branch of the placeholder can never fire,
              and the field announces itself as the bare word "Message". */
           threadName={flock.name}

@@ -84,6 +84,7 @@ import { useStableFn } from '../components/chat/useStableFn';
 import { MessageList, StatusLine, TypingRow, VenueCardRow, ChatInputBar, ComposerPlusSheet, PinStrip, canQuote, DM_FRIEND_COLOUR } from '../components/chat';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
 import { createDraftStore } from '../lib/draftStore';
+import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
 // "Your vote" in the DM tally, by account id, by name only for an old server.
 import { votedFor, moveMyVote, takeBackMyVote, votersCounted } from '../lib/dmVoteMine';
 /* The keyboard lane, the same hook the flock thread calls. See the block at
@@ -1830,6 +1831,10 @@ export default function DmDetail({
             so it is not the bar's DOM node to own. */}
         <ChatInputBar
           variant="dm"
+          /* The server's own limit. A longer paste used to leave the box,
+             be refused, and sit as a bubble whose Retry could only be
+             refused again, with the words gone from the box. */
+          maxLength={MESSAGE_MAX_CHARS}
           threadName={selectedDm.name}
           ownColor="var(--chat-accent)"
           /* NO FOCUS ON ENTRY, for the reason written on the flock chat's
@@ -1866,7 +1871,10 @@ export default function DmDetail({
                  draft ref and chatInputHasText, and the local mirror above is
                  only what the controlled field renders. */
               setChatInput('');
-              sendDmMessage({ text: caption, message_type: 'image', image_url: image, noReply: true });
+              /* The quote goes with it. This passed noReply, so a photo
+                 picked while replying left loose and the bar stayed up for
+                 whatever was typed next. */
+              sendDmMessage({ text: caption, message_type: 'image', image_url: image });
               return;
             }
             if (canSendDmText) sendDmMessage();
