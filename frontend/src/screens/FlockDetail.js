@@ -92,16 +92,43 @@ const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const isDateKey = (day) => DATE_KEY_RE.test(String(day || ''));
 const dateKeyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-const hourOfChoice = (label) => {
-  const m = /^\s*(\d{1,2})\s*(AM|PM)\s*$/i.exec(String(label || ''));
-  if (!m) return 21;
+// The hour chips are 7 PM to 11 PM, on the hour. A plan can sit on any time:
+// an event listing's 7:30 PM, a drafted 6:30 PM dinner. The editor used to
+// open such a plan on '9 PM' (or on the hour with the minutes gone), so
+// changing only its DAY, or saving with nothing changed, moved the hour for
+// every member, and no chip could put it back. The plan's own time is a
+// choice too, written the way the chips are: '6:30 PM', '6 PM'.
+const timeOfChoice = (label) => {
+  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*$/i.exec(String(label || ''));
+  if (!m) return { h: 21, min: 0 };
   const h = parseInt(m[1], 10) % 12;
-  return /pm/i.test(m[2]) ? h + 12 : h;
+  return { h: /pm/i.test(m[3]) ? h + 12 : h, min: m[2] ? Math.min(59, parseInt(m[2], 10)) : 0 };
 };
-const resolveEditTime = (resolveEventTime, day, hour) => {
+const timeChoiceOf = (d) => {
+  const h = d.getHours();
+  const min = d.getMinutes();
+  return `${((h + 11) % 12) + 1}${min ? `:${String(min).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+};
+// The chips in clock order for an evening: the small hours come after 11 PM.
+const eveningOrder = (label) => {
+  const { h, min } = timeOfChoice(label);
+  return (h < 5 ? h + 24 : h) * 60 + min;
+};
+const hourChoicesWith = (choices, own) => (
+  own && !choices.includes(own) ? [...choices, own].sort((a, b) => eveningOrder(a) - eveningOrder(b)) : choices
+);
+const resolveEditTime = (resolveEventTime, day, hour, now = new Date()) => {
+  const { h, min } = timeOfChoice(hour);
   const m = DATE_KEY_RE.exec(String(day || ''));
-  if (!m) return resolveEventTime(day, hour);
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hourOfChoice(hour), 0, 0, 0);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, min, 0, 0);
+  if (!min) return resolveEventTime(day, hour);
+  // resolveEventTime reads whole hours, and decides "that slot has gone by"
+  // against the hour. H:MM has gone by exactly when H:00 had gone by MM
+  // minutes ago, so it is asked as of then and the minutes go back on.
+  const earlier = new Date(now.getTime() - min * 60000);
+  const at = resolveEventTime(day, timeChoiceOf(new Date(2000, 0, 1, h)), sameLocalDay(earlier, now) ? earlier : now);
+  at.setMinutes(min);
+  return at;
 };
 const dayChipLabel = (day) => {
   const m = DATE_KEY_RE.exec(String(day || ''));
@@ -110,7 +137,7 @@ const dayChipLabel = (day) => {
 };
 // The chip that lands on the plan's own day at this hour, else the day itself.
 const dayChipFor = (resolveEventTime, dayChoices, when, hourLabel) => {
-  const hit = dayChoices.find((d) => sameLocalDay(resolveEventTime(d, hourLabel), when));
+  const hit = dayChoices.find((d) => sameLocalDay(resolveEditTime(resolveEventTime, d, hourLabel), when));
   return hit || dateKeyOf(when);
 };
 
@@ -305,12 +332,14 @@ export default function FlockDetail({
     // PUT /api/flocks/:id is creator-only, and an ended plan has no time left
     // to move, so only the host of a live plan gets the editor.
     const canEditTime = isCreator && !isCompleted;
+    // Offered beside the hour chips for as long as the editor is open, so the
+    // plan's own time can be picked again after trying another.
+    const ownTimeChoice = flock.eventTime && !isNaN(new Date(flock.eventTime).getTime()) ? timeChoiceOf(new Date(flock.eventTime)) : null;
     const openTimeEditor = () => {
       const when = flock.eventTime ? new Date(flock.eventTime) : null;
       if (when && !isNaN(when.getTime())) {
-        const h = when.getHours();
-        const label = `${((h + 11) % 12) + 1} ${h < 12 ? 'AM' : 'PM'}`;
-        const hourLabel = FLOCK_HOUR_CHOICES.includes(label) ? label : '9 PM';
+        // The plan's own time, on a chip or not: see timeOfChoice above.
+        const hourLabel = timeChoiceOf(when);
         setTimeEditHour(hourLabel);
         // The plan's own day, not 'Tonight': see dayChipFor above.
         setTimeEditDay(dayChipFor(resolveEventTime, FLOCK_DAY_CHOICES, when, hourLabel));
@@ -1038,7 +1067,7 @@ export default function FlockDetail({
 
               <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Time</label>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                {FLOCK_HOUR_CHOICES.map(t => (
+                {hourChoicesWith(FLOCK_HOUR_CHOICES, ownTimeChoice).map(t => (
                   <button className="hit44" key={t} onClick={() => setTimeEditHour(t)} style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)', border: timeEditHour === t ? `2px solid ${colors.steel}` : '1.5px solid var(--border-default)', backgroundColor: timeEditHour === t ? 'rgba(45,90,135,0.12)' : 'var(--bg-card-solid)', color: 'var(--text-primary)', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>{t}</button>
                 ))}
               </div>

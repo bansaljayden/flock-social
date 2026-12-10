@@ -18984,6 +18984,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowCreateBill(false);
     setBillTotal('');
     setBillPaidBy(null);
+    setBillTip(18);
     // The budget picked or typed in one plan was preselected in the next,
     // and sent there even when that plan's amounts did not include it.
     setBudgetAmount(null);

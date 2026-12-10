@@ -4451,6 +4451,7 @@ export default function ChatDetail({
                         // The form is done with: the next bill starts empty.
                         setBillTotal('');
                         setBillPaidBy(null);
+                        setBillTip(18);
                         showToast('Bill split created');
                       } catch (err) {
                         // A refusal can follow a handoff that DID commit (the
