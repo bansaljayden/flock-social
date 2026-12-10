@@ -253,7 +253,7 @@ describe('what moves the map', () => {
 const SEARCH_SCOPE = [
   'venueQueryRef', 'venueSearchSeqRef', 'setVenueResults', 'setVenueSearching', 'enhanceQuery', 'userLocation',
   'searchCacheRef', 'requestCrowdScores', 'setShowSearchDropdown', 'searchVenues', 'setVenueLoadError', 'showToast',
-  'userMessage', 'setVenueResultsFor', 'venueSearchAbortRef', 'pendingPinsCommitRef', 'commitSearchPins',
+  'userMessage', 'setVenueResultsFor', 'venueSearchAbortRef', 'venueSearchErrorRef', 'pendingPinsCommitRef', 'commitSearchPins',
   'setAllVenues', 'venuesToMapPins', 'setActiveVenue', 'searchResultsOpenRef',
 ];
 const compile = (re, scope, deps) => {
@@ -282,6 +282,7 @@ function searchHarness() {
     userMessage: (err, fallback) => fallback,
     setVenueResultsFor: (v) => { state.resultsFor = v; },
     venueSearchAbortRef: { current: null },
+    venueSearchErrorRef: { current: '' },
     pendingPinsCommitRef: { current: null },
     commitSearchPins: (venues, focus, forQuery) => { state.commits.push({ venues, focus: focus || null }); state.pins = venues.map((v) => v.place_id); state.pinsFor = forQuery; },
     // Writing the pins any other way is what this file is against.

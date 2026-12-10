@@ -53,16 +53,21 @@ test('a committed search that found nothing or failed clears the last city\'s pi
 });
 
 test('zero venues nearby is said, and the budget cap is named', () => {
-  expect(explore).toMatch(/No venues on Flock's map right here yet\. Search a place by name, or move the map\./);
+  expect(explore).toMatch(/No venues on Flock's map right here yet\. Search a place by name\.</);
   expect(searchResults).toMatch(/spots here are above your group's budget, so none show\. The search worked\./);
 });
 
 test('the category filter drives pins, heat and an empty sentence from one predicate', () => {
-  expect(map).toMatch(/^const venueMatchesCategory = \(v, filterCategory\) => \{/m);
+  // The predicate is in lib/, so the count chip and the list can use it
+  // without pulling the lazily loaded map into the first bundle.
+  const lib = fs.readFileSync(path.join(__dirname, '..', 'lib', 'venueCategory.js'), 'utf8');
+  expect(lib).toMatch(/^export const venueMatchesCategory = \(v, filterCategory\) => \{/m);
+  expect(map).toMatch(/import \{ venueMatchesCategory \} from '\.\.\/\.\.\/lib\/venueCategory';/);
+  expect(map).not.toMatch(/^const venueMatchesCategory = /m);
   expect(map).toMatch(/applyCategoryFilter\(mapInstanceRef\.current, markersRef\.current, filterCategory, setFilterHidesAll\);/);
   expect(map).toMatch(/const shown = venueMatchesCategory\(v, filterCategoryRef\.current\);/);
   expect(map).toMatch(/if \(shown && typeof v\.crowd === 'number'\)/);
-  expect(map).toMatch(/spots on this map\. Pick another filter or move the map\./);
+  expect(map).toMatch(/spots on this map\. Pick another filter\.</);
 });
 
 test('a quota refusal that names its window, or search turned off, does not offer a retry that cannot work', () => {

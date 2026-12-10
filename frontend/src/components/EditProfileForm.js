@@ -166,7 +166,10 @@ const EditProfileForm = ({
                   if (!editName.trim()) { setEditError('Name is required'); return; }
                   if (!editEmail.trim()) { setEditError('Email is required'); return; }
                   if (passwordAccount && !currentPw) { setEditError('Current password is required to save changes'); return; }
-                  if (newPw && newPw.length < 8) { setEditError('New password must be at least 8 characters'); return; }
+                  // All three of the server's rules, said together. Only the
+                  // length was checked here, so the server refused a new
+                  // password one rule at a time, a save apart.
+                  if (newPw && (newPw.length < 8 || !/[A-Z]/.test(newPw) || !/[0-9]/.test(newPw))) { setEditError('New password needs at least 8 characters, with one uppercase letter and one number'); return; }
                   if (newPw && newPw !== confirmPw) { setEditError('New passwords do not match'); return; }
 
                   setEditLoading(true);
@@ -383,7 +386,7 @@ const EditProfileForm = ({
                       <div style={{ marginBottom: '12px' }}>
                         <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '4px' }}>New password <span style={{ fontWeight: 'normal', color: 'var(--text-secondary)' }}>(optional)</span></label>
                         <div style={pwFieldStyle}>
-                          <input aria-label="New password" type={showNewPw ? 'text' : 'password'} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="Min 8 characters" style={{ ...styles.input, paddingRight: '40px' }} autoComplete="off" />
+                          <input aria-label="New password" type={showNewPw ? 'text' : 'password'} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="8+ characters, 1 uppercase, 1 number" style={{ ...styles.input, paddingRight: '40px' }} autoComplete="off" />
                           <button className="hit44" type="button" aria-label={showNewPw ? 'Hide new password' : 'Show new password'} onClick={() => setShowNewPw(!showNewPw)} style={eyeBtnStyle}><EyeSvg show={showNewPw} /></button>
                         </div>
                       </div>

@@ -6035,6 +6035,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Why the map has no venues. The server's own sentence, not ours: the venue
   // search failing used to be answered with eight invented venues.
   const [venueLoadError, setVenueLoadError] = useState('');
+  // The sentence the last failed typed search put in venueLoadError, so the
+  // box being emptied can take down that sentence and no other.
+  const venueSearchErrorRef = useRef('');
 
   const toggleLocation = useCallback((enable, { fromAccount = false } = {}) => {
     setLocationEnabled(enable);
@@ -6646,7 +6649,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // The spinner belongs to the newest search, so an older one still out
     // does not switch it off under this one, and this one switches it off
     // however it ends.
-    if (!q.trim() || q.trim().length < 2) { setVenueResults([]); setVenueResultsFor(''); setVenueSearching(false); return; }
+    if (!q.trim() || q.trim().length < 2) {
+      setVenueResults([]); setVenueResultsFor(''); setVenueSearching(false);
+      // The sentence a failed search left goes with the words that failed. It
+      // stayed over a map of good nearby pins until some later load answered.
+      // Only that sentence: a nearby load's own failure stays.
+      const said = venueSearchErrorRef.current;
+      if (said) { venueSearchErrorRef.current = ''; setVenueLoadError(prev => (prev === said ? '' : prev)); }
+      return;
+    }
     const enhanced = enhanceQuery(q);
     const loc = userLocation ? `${userLocation.lat},${userLocation.lng}` : null;
     const cacheKey = `${enhanced}|${loc || ''}`;
@@ -6706,6 +6717,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setVenueResults([]);
       setVenueResultsFor(q.trim());
       setVenueLoadError(userMessage(err, 'Search is not responding. Try again in a moment.'));
+      venueSearchErrorRef.current = userMessage(err, 'Search is not responding. Try again in a moment.');
       if (err.message && (err.message.includes('429') || err.message.toLowerCase().includes('rate') || err.message.toLowerCase().includes('too many'))) {
         showToast('Slow down! Try again in a few seconds', 'error');
       }
@@ -23223,6 +23235,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     ownerReportShown,
     allVenues,
     budgetFilteredVenues,
+    category,
     colors,
     crowdPredictions,
     handleVenueQueryChange,

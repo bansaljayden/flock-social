@@ -83,6 +83,7 @@
  * lines that open and close the gate.
  */
 import React from 'react';
+import { venueMatchesCategory } from '../lib/venueCategory';
 import { AnimatePresence } from 'framer-motion';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -299,7 +300,12 @@ export default function ExploreScreen({
   const boxAheadOfPins = boxWords.length >= 2 && boxWords !== pinsFor;
   const boxAnswerInHand = boxAheadOfPins && venueResultsFor === boxWords && !venueSearching && !venueLoadError;
   const chipCount = (() => {
-    if (!boxAheadOfPins) return (budgetFilteredVenues || []).length;
+    // What the pins show. The category filter lived only inside the map, so
+    // with "Sports" on the chip still counted every venue.
+    if (!boxAheadOfPins) {
+      const list = budgetFilteredVenues || [];
+      return category && category !== 'All' ? list.filter((v) => venueMatchesCategory(v, category)).length : list.length;
+    }
     if (!boxAnswerInHand) return 0;
     const seen = new Set();
     return venueResults.filter((v) => {
@@ -421,7 +427,7 @@ export default function ExploreScreen({
       {!locationLoading && locationEnabled && !locationError && !venueLoadError && mapVenuesLoaded && allVenues.length === 0 && (
         <div style={{ position: 'relative', zIndex: 25, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <BirdieStill size={48} style={{ flexShrink: 0 }} />
-          <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, flex: 1, minWidth: 0, lineHeight: 1.5 }}>No venues on Flock's map right here yet. Search a place by name, or move the map.</p>
+          <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, flex: 1, minWidth: 0, lineHeight: 1.5 }}>No venues on Flock's map right here yet. Search a place by name.</p>
         </div>
       )}
 
