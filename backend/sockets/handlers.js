@@ -372,6 +372,40 @@ function trackUserSocket(io, socket) {
   return evicted;
 }
 
+// A SAVED NAME OR PHOTO REACHES THE ACCOUNT'S OPEN CONNECTIONS AT ONCE.
+//
+// Every handler speaks from `socket.user`, a snapshot taken at the handshake
+// and refreshed by the session re-check (revalidateSession), which runs once
+// a minute. So for up to a minute after somebody saved a new name, each
+// message they sent still went out, and was drawn on everybody else's screen,
+// under the old one, and their new photo likewise. The routes that write
+// those two columns (routes/users.js) call this with what they wrote.
+//
+// Mutated in place, as the re-check does and for its reason: registerHandlers
+// closes over the object once. Only these two fields, and only when the
+// caller names them, so `{ profile_image_url: null }` clears a photo and an
+// absent key leaves the field alone. Returns how many connections it reached.
+function refreshLiveIdentity(io, userId, fields) {
+  const patch = {};
+  if (fields && typeof fields.name === 'string' && fields.name) patch.name = fields.name;
+  if (fields && Object.prototype.hasOwnProperty.call(fields, 'profile_image_url')) {
+    patch.profile_image_url = fields.profile_image_url == null ? null : fields.profile_image_url;
+  }
+  if (Object.keys(patch).length === 0) return 0;
+  const set = userSockets.get(userId) || userSockets.get(Number(userId));
+  if (!set) return 0;
+  let reached = 0;
+  for (const socketId of set) {
+    let live;
+    try { live = io?.sockets?.sockets?.get?.(socketId); } catch (_) { live = null; }
+    if (live && live.user && Number(live.user.id) === Number(userId)) {
+      Object.assign(live.user, patch);
+      reached += 1;
+    }
+  }
+  return reached;
+}
+
 function clearBuckets(socket) {
   const socketId = typeof socket === 'string' ? socket : socket?.id;
   socketBuckets.delete(socketId);
@@ -850,12 +884,12 @@ function normalizeEmoji(value) {
 // one first, and the bubble showing one photo then carried the other photo's
 // id, so an unsend or a report on it acted on the wrong row.
 //
-// Validated and then trusted for NOTHING ELSE: it is never stored (no table
-// has a column for it), never compared with anything server side, and never
-// sent to anybody but the account that sent it. A value that is not a short
-// token of letters, digits, dashes and underscores is dropped rather than
-// refused, so a malformed one costs the sender their exact match and never the
-// message itself. routes/messages.js reads the REST twin's copy through this.
+// Validated, kept on the row it names (migration 141, see earlierSend below)
+// and never sent to anybody but the account that sent it. A value that is not
+// a short token of letters, digits, dashes and underscores is dropped rather
+// than refused, so a malformed one costs the sender their exact match and
+// never the message itself. routes/messages.js reads the REST twin's copy
+// through this.
 const CLIENT_ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 function readClientId(value) {
   return typeof value === 'string' && CLIENT_ID_SHAPE.test(value) ? value : null;
@@ -865,6 +899,65 @@ function readClientId(value) {
 // the send carried one. Only ever emitted to the sender's own account.
 function ownEcho(row, clientId, extra = {}) {
   return { ...row, ...extra, ...(clientId ? { client_id: clientId } : {}) };
+}
+
+// A SEND THIS ACCOUNT HAS ALREADY STORED (migration 141).
+//
+// The app waits a few seconds for its own message to come back and, hearing
+// nothing, shows "Didn't send. Tap to retry". Hearing nothing is not the same
+// as not stored: on a connection that drops between the insert and the echo
+// the row is there and everybody else has read it. The retry used to be a new
+// message, so the chat got the same line twice, and a photo was screened and
+// paid for twice.
+//
+// The retry now carries the client id of the send it retries, and the four
+// send paths ask here before they screen or store anything. The answer is one
+// of three things:
+//   { row }    the id names a row of THIS conversation that is still up. The
+//              caller answers the sender with that row and does nothing else:
+//              no insert, no screening, no delivery, no push.
+//   { spent }  the id names a row somewhere else, or one that has been unsent
+//              or taken down. The send goes ahead as a new message and stores
+//              no id, because the unique index would refuse the same one
+//              twice. The sender still gets it back on the echo.
+//   null       never seen, or the send carried none.
+//
+// The row comes back in the history read's shape (the thumbnail in place of
+// the photo), because the sender's app treats it as it would a reloaded row.
+const EARLIER_SEND_SQL = {
+  flock: `SELECT m.id, m.flock_id, m.sender_id, m.message_text, m.message_type,
+                 m.venue_data, m.created_at, m.thumb_url, m.reply_to_id,
+                 m.is_hidden IS TRUE AS is_hidden, m.sender_deleted_at,
+                 CASE WHEN m.thumb_url IS NOT NULL THEN NULL ELSE m.image_url END AS image_url
+            FROM messages m
+           WHERE m.sender_id = $1 AND m.client_id = $2`,
+  dm: `SELECT dm.id, dm.sender_id, dm.receiver_id, dm.message_text, dm.message_type,
+              dm.venue_data, dm.reply_to_id, dm.read_status, dm.created_at,
+              dm.delivered_at, dm.opened_at, dm.thumb_url,
+              COALESCE(dm.is_hidden, false) AS is_hidden, dm.sender_deleted_at,
+              CASE WHEN dm.thumb_url IS NOT NULL THEN NULL ELSE dm.image_url END AS image_url
+         FROM direct_messages dm
+        WHERE dm.sender_id = $1 AND dm.client_id = $2`,
+};
+
+async function earlierSend(kind, senderId, clientId, conversationId) {
+  if (!clientId) return null;
+  const found = await pool.query(EARLIER_SEND_SQL[kind], [senderId, clientId]);
+  const row = found.rows[0];
+  if (!row) return null;
+  const here = kind === 'flock'
+    ? Number(row.flock_id) === Number(conversationId)
+    : Number(row.receiver_id) === Number(conversationId);
+  if (!here || row.is_hidden || row.sender_deleted_at) return { spent: true };
+  return { row };
+}
+
+// The sender's copy of a row they had already stored: the stored row, their
+// own name on it, and the receipt's first rung. Sent to the device that asked
+// and to nobody else. Every other device of theirs got the row when it was
+// first stored, or reads it from history.
+function earlierCopy(row, senderName, clientId) {
+  return ownEcho({ ...row, sender_name: senderName, reactions: [] }, clientId, { status: 'sent' });
 }
 
 // A PHOTO GOES OUT LIVE AS ITS THUMBNAIL, by the rule the history reads have
@@ -888,8 +981,14 @@ function ownEcho(row, clientId, extra = {}) {
 // Applied to the stored row in place, right after the INSERT, so every copy
 // built from it afterwards (the echo, each member's copy, the HTTP answer) is
 // already the live shape and no path can forget one of them.
+//
+// THE SENDER'S CLIENT ID COMES OFF HERE TOO. Since migration 141 the stored
+// row carries it, RETURNING * hands it back, and every copy below is built
+// from this object, each member's included. It belongs to the sender alone:
+// ownEcho puts it back on their copies and on nothing else.
 function toLiveImageShape(row) {
   if (row && row.thumb_url) row.image_url = null;
+  if (row) delete row.client_id;
   return row;
 }
 
@@ -1963,6 +2062,16 @@ function registerHandlers(io, socket) {
         return;
       }
 
+      // ALREADY STORED? A retry of a send whose echo was lost (earlierSend).
+      // Asked after membership, so somebody who has left is still told so,
+      // and before the screen below, which is billed.
+      const earlier = await earlierSend('flock', user.id, clientId, flockId);
+      if (earlier && earlier.row) {
+        socket.emit('new_message', earlierCopy(earlier.row, user.name, clientId));
+        return;
+      }
+      const storedClientId = earlier ? null : clientId;
+
       if (imageCheck) {
         // an image send was charged the same single token as a
         // one-word text message, and an image is not the same thing. Each one
@@ -2091,8 +2200,9 @@ function registerHandlers(io, socket) {
       // Persist to database (membership was verified above, before the billed
       // image screen)
       const result = await pool.query(
-        `INSERT INTO messages (flock_id, sender_id, message_text, message_type, venue_data, image_url, thumb_url, reply_to_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO messages (flock_id, sender_id, message_text, message_type, venue_data, image_url, thumb_url, reply_to_id, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
          RETURNING *`,
         [
           flockId,
@@ -2106,8 +2216,19 @@ function registerHandlers(io, socket) {
           imageCheck ? sanitizeStoredImage(image_url) : null,
           safeThumb,
           replyToId,
+          storedClientId,
         ]
       );
+      // NOTHING WRITTEN: the same send, arriving twice at once (a retry sent
+      // while the first copy was still being screened), and the other copy
+      // got its row in between the question above and this insert. That copy
+      // delivers it; this one answers its sender with the row and stops.
+      if (result.rows.length === 0) {
+        const twin = await earlierSend('flock', user.id, clientId, flockId);
+        if (twin && twin.row) socket.emit('new_message', earlierCopy(twin.row, user.name, clientId));
+        else socket.emit('error', { message: 'Failed to send message' });
+        return;
+      }
 
       // The thumbnail, not the photo, on every copy that follows.
       const message = toLiveImageShape(result.rows[0]);
@@ -3017,6 +3138,16 @@ function registerHandlers(io, socket) {
       const allowedTypes = ['text', 'venue_card', 'image'];
       const safeType = allowedTypes.includes(message_type) ? message_type : 'text';
 
+      // ALREADY STORED? As send_message asks (earlierSend): after the block
+      // and relationship checks, so a closed thread still answers as closed,
+      // and before the screen below, which is billed.
+      const earlier = await earlierSend('dm', user.id, clientId, receiverId);
+      if (earlier && earlier.row) {
+        socket.emit('new_dm', earlierCopy(earlier.row, user.name, clientId));
+        return;
+      }
+      const storedClientId = earlier ? null : clientId;
+
       // Image safety: socket sends bypassed the moderation endpoint
       // entirely. Only data-URL images are accepted (no arbitrary remote URLs
       // that could track recipients), and every image is screened fail-closed
@@ -3128,14 +3259,24 @@ function registerHandlers(io, socket) {
 
       // Persist to database
       const result = await pool.query(
-        `INSERT INTO direct_messages (sender_id, receiver_id, message_text, message_type, venue_data, image_url, reply_to_id, thumb_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+        `INSERT INTO direct_messages (sender_id, receiver_id, message_text, message_type, venue_data, image_url, reply_to_id, thumb_url, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
+         RETURNING *`,
         [user.id, receiverId, text, safeType, dmVenueCheck.data ? JSON.stringify(dmVenueCheck.data) : null,
           // Same re-typing as send_message: the stored MIME is the sniffed one.
           dmImageCheck ? sanitizeStoredImage(image_url) : null,
           replyRow ? replyToId : null,
-          dmSafeThumb]
+          dmSafeThumb,
+          storedClientId]
       );
+      // Nothing written: the same send twice at once, as in send_message.
+      if (result.rows.length === 0) {
+        const twin = await earlierSend('dm', user.id, clientId, receiverId);
+        if (twin && twin.row) socket.emit('new_dm', earlierCopy(twin.row, user.name, clientId));
+        else socket.emit('error', { message: 'Failed to send message' });
+        return;
+      }
 
       // This row IS the relationship (hasDmRelationship counts an existing DM),
       // so the cached "not connected" from a moment ago is now wrong. Without
@@ -4081,6 +4222,12 @@ module.exports = {
   // than spelling the shape a second time.
   readClientId,
   ownEcho,
+  // A send already stored under its client id (migration 141), asked about by
+  // all four send paths before they store anything.
+  earlierSend,
+  earlierCopy,
+  // A saved name or photo, handed to the account's open connections.
+  refreshLiveIdentity,
   // What a reaction may be, read the same way by dm_react and by the two REST
   // add routes in routes/messages.js.
   normalizeEmoji,

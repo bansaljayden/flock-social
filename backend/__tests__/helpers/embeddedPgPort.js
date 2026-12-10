@@ -253,6 +253,10 @@ const SUITE_SLOTS = {
                                  // account has no device: the one-a-day
                                  // claim under its lock, and the push path
                                  // that calls it.
+  sendOnceRealDb: 40,            // new in 2026-12-10; a retry of a message
+                                 // that was already stored (migration 141):
+                                 // one row and one delivery, through both
+                                 // routes and both socket handlers.
 };
 
 // Two suites sharing a slot would silently reintroduce exactly the collision the
@@ -403,22 +407,56 @@ function createEmbeddedPostgres(EmbeddedPostgres, { suite, port, databaseDir }) 
     // wait on and the suite exits, orphan or no orphan; the orphan is then
     // a leak to clean, not a hang.
     const pipes = [pg.process.stdout, pg.process.stderr].filter(Boolean);
-    // Who is ours, read while the postmaster is still up. On Windows the
-    // process table names it by parent (this process) and its children by
-    // creation order; elsewhere the pid alone is enough, because a POSIX
-    // SIGKILL of the postmaster takes its children with it.
     const t0 = Date.now();
-    const table = process.platform === 'win32' ? postgresProcessTable() : null;
-    const root = table ? ownedPostmaster(pid, table) : { pid, created: null };
+    // ASK IT TO LEAVE BEFORE ANYTHING IS KILLED (2026-12-10). The library's
+    // stop on Windows is `taskkill /f /t`: the tree is ended by force. A
+    // postmaster that sees a child die before its own turn comes starts
+    // recovery and forks a `--forkchild="startup"` process, which is then
+    // left with no parent. A loaded full run showed it in five suites of
+    // fifty-seven (stop threw EBUSY, the folder held for seconds), and two
+    // more such processes were left where nothing threw at all. pg_ctl asks
+    // the server to shut itself down, children first and by its own hand, so
+    // there is no death for it to recover from. When it has left, the
+    // library's stop has nothing to do and is skipped: it waits for an exit
+    // event that has already fired. Anything short of a clean exit falls
+    // through to the library's stop and the sweeps below, as before.
+    const proc = pg.process;
+    let asked = false;
+    if (process.platform === 'win32' && databaseDir && askPostmasterToStop(proc, databaseDir)) {
+      // pg_ctl has said the server is down; Node hears of the exit a turn of
+      // the event loop later.
+      const end = Date.now() + 10000;
+      while (proc.exitCode === null && proc.signalCode === null && Date.now() < end) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      asked = proc.exitCode !== null || proc.signalCode !== null;
+    }
+    const tAsk = Date.now() - t0;
+    // Who is ours, for the stop that has to be forced: read while the
+    // postmaster is still up. On Windows the process table names it by parent
+    // (this process) and its children by creation order; elsewhere the pid
+    // alone is enough, because a POSIX SIGKILL of the postmaster takes its
+    // children with it. A server that left when asked took its children with
+    // it by its own hand, and there is nobody to list: the probe is the slow
+    // step of a stop (one PowerShell per suite, a second or more on a loaded
+    // machine), and it is not paid for then.
+    const table = process.platform === 'win32' && !asked ? postgresProcessTable() : null;
+    const root = asked ? null : (table ? ownedPostmaster(pid, table) : { pid, created: null });
     const family = table && root ? descendantsOf(root, table) : [];
-    const tProbe = Date.now() - t0;
+    const tProbe = Date.now() - t0 - tAsk;
     let timer = null;
     let stopError = null;
     try {
-      await Promise.race([
-        libraryStop(),
-        new Promise((resolve) => { timer = setTimeout(resolve, STOP_TIMEOUT_MS); timer.unref(); }),
-      ]);
+      if (asked) {
+        // What the library's stop would have done next. Its exit hook calls
+        // stop() again later and finds nothing running.
+        pg.process = undefined;
+      } else {
+        await Promise.race([
+          libraryStop(),
+          new Promise((resolve) => { timer = setTimeout(resolve, STOP_TIMEOUT_MS); timer.unref(); }),
+        ]);
+      }
     } catch (err) {
       // A stop that throws still gets the sweep below.
       stopError = err;
@@ -450,16 +488,37 @@ function createEmbeddedPostgres(EmbeddedPostgres, { suite, port, databaseDir }) 
     // "rm 769ms" beside "stop 768ms"). The retry is done by hand, with a
     // real wait between attempts, which is what a handle still closing
     // needs.
-    const rmError = databaseDir ? await removeDirectoryPatiently(databaseDir, 40, 250) : null;
+    let rmError = databaseDir ? await removeDirectoryPatiently(databaseDir, 4, 250) : null;
+    // THE SECOND FAMILY (2026-12-10), for the stop that did fall through to
+    // the library's forced kill. What the postmaster forks on seeing a child
+    // die (see "ask it to leave" above) was born after the family above was
+    // listed, so the sweep never knew it; it is left with no parent, holding
+    // the data directory. Before the server was asked first, a loaded full
+    // run showed "stop (threw EBUSY) ... leftovers=0 ... rm threw EPERM
+    // dir-still-there=true" for one suite and parentless postgres.exe
+    // afterwards. So when the stop threw or the folder will not go, the
+    // table is read once more and whatever names the dead postmaster as its
+    // parent, and was born after it, is ended too. Not when the
+    // postmaster's pid is in use again: its new owner's children would look
+    // the same, and a leak is cheaper than another suite's database.
+    let late = [];
+    if ((rmError || stopError) && table && root && !alivePid(root.pid)) {
+      late = lateBorn(root, family, postgresProcessTable());
+      if (late.length) {
+        killPostgresProcesses(late);
+        await waitGone(late, STOP_GRACE_MS);
+      }
+    }
+    if (rmError) rmError = await removeDirectoryPatiently(databaseDir, 40, 250);
     // FLOCK_PG_DEBUG=1 prints one line per stop, for the day a teardown
     // misbehaves under load and the question is which step took the time.
     if (process.env.FLOCK_PG_DEBUG) {
       const still = Boolean(databaseDir && fs.existsSync(databaseDir));
       const stopNote = stopError ? ' (threw ' + String((stopError && stopError.code) || stopError) + ')' : '';
       const rmNote = rmError ? ' (rm threw ' + String(rmError.code) + ')' : '';
-      console.error('[pg-stop ' + suite + '] probe ' + tProbe + 'ms root=' + (root ? 'yes' : 'no')
+      console.error('[pg-stop ' + suite + '] asked=' + (asked ? 'yes' : 'no') + ' ' + tAsk + 'ms probe ' + tProbe + 'ms root=' + (root ? 'yes' : 'no')
         + ' family=' + family.length + ' stop ' + tStop + 'ms' + stopNote
-        + ' gone ' + tGone + 'ms leftovers=' + leftovers.length
+        + ' gone ' + tGone + 'ms leftovers=' + leftovers.length + ' late=' + late.length
         + ' rm ' + (Date.now() - t0) + 'ms' + rmNote + ' dir-still-there=' + still);
     }
   };
@@ -602,6 +661,42 @@ function descendantsOf(root, table) {
   return [...found.values()];
 }
 
+// Ask a running server to shut itself down, with the pg_ctl that ships beside
+// the postgres binary it was started from. `immediate`: no checkpoint, the
+// data directory is thrown away anyway. True only when pg_ctl reports the
+// server stopped; any failure (no binary, a server that will not answer in
+// twenty seconds) is false and the caller stops it the old way.
+function askPostmasterToStop(proc, databaseDir) {
+  try {
+    const exe = proc && proc.spawnfile;
+    if (!exe) return false;
+    const pgCtl = path.join(path.dirname(exe), 'pg_ctl.exe');
+    if (!fs.existsSync(pgCtl)) return false;
+    const asked = spawnSync(
+      pgCtl,
+      ['stop', '-D', databaseDir, '-m', 'immediate', '-w', '-t', '20'],
+      { encoding: 'utf8', timeout: 30000, windowsHide: true }
+    );
+    return asked.status === 0;
+  } catch (_) {
+    return false;
+  }
+}
+
+// The descendants of a postmaster that are NOT in the family listed before
+// its stop: the set it forked in the moment between its children being ended
+// and its own end (see the stop path). `table` is read after the stop, when
+// the postmaster is gone; its row is not needed, only its pid and birth. If
+// the table shows that pid as a postgres.exe again with another birth, the
+// pid has a new owner and nothing here can be told apart from its children.
+function lateBorn(root, family, table) {
+  if (!root || !table) return [];
+  const now = table.get(root.pid);
+  if (now && now.created !== root.created) return [];
+  const known = new Set((family || []).map((e) => e.pid));
+  return descendantsOf(root, table).filter((e) => !known.has(e.pid));
+}
+
 // Kill the listed processes, each checked against a fresh table just
 // before its own kill, by pid AND birth: the same pid with a different
 // birth is somebody else. Each is named on its own, without /t, so a kill
@@ -702,6 +797,7 @@ module.exports = {
   postgresProcessTable,
   ownedPostmaster,
   descendantsOf,
+  lateBorn,
   killPostgresProcesses,
   pickEmbeddedPgPort,
   isPortFree,

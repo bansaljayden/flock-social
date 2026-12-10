@@ -252,12 +252,27 @@ test('the reply-target lookup keeps its predicate, so the sweep stays swept', ()
   // bare "the predicate appears somewhere in this file" would go on passing
   // the day somebody adds a second, unguarded `FROM messages` beside the
   // guarded one.
+  //
+  // A SECOND READ JOINED ON 2026-12-10 (migration 141): the earlier-send
+  // lookup, which finds the row a retried send already stored and hands it
+  // back to its sender. It cannot filter hidden rows out in SQL, because "a
+  // row exists but was taken down" and "no row" need different answers (the
+  // first must not reuse the id, which the unique index would refuse). So it
+  // reads both flags and the function decides: a hidden or unsent row is
+  // never handed back. Both halves are pinned, for both tables.
   const messageReads = HANDLERS_SRC.match(/FROM messages\b/g) || [];
-  assert.strictEqual(messageReads.length, 1,
-    'exactly one read of `messages` on this file: the send_message reply-target lookup. '
-    + 'A new one needs the takedown predicate and its own assertion here.');
+  assert.strictEqual(messageReads.length, 2,
+    'exactly two reads of `messages` on this file: the send_message reply-target lookup and '
+    + 'the earlier-send lookup. A new one needs the takedown predicate and its own assertion here.');
   assert.match(HANDLERS_SRC, /m\.is_hidden IS NOT TRUE\s*\n?\s*AND m\.sender_deleted_at IS NULL/,
     'a flock reply may not quote a hidden or unsent message back into the thread');
+  const earlierSql = HANDLERS_SRC.slice(HANDLERS_SRC.indexOf('const EARLIER_SEND_SQL = {'), HANDLERS_SRC.indexOf('async function earlierSend('));
+  assert.match(earlierSql, /m\.is_hidden IS TRUE AS is_hidden, m\.sender_deleted_at,[\s\S]*FROM messages m\s+WHERE m\.sender_id = \$1 AND m\.client_id = \$2/,
+    'the flock earlier-send lookup must read both takedown flags');
+  assert.match(earlierSql, /COALESCE\(dm\.is_hidden, false\) AS is_hidden, dm\.sender_deleted_at,[\s\S]*FROM direct_messages dm\s+WHERE dm\.sender_id = \$1 AND dm\.client_id = \$2/,
+    'the DM earlier-send lookup must read both takedown flags');
+  assert.match(HANDLERS_SRC, /if \(!here \|\| row\.is_hidden \|\| row\.sender_deleted_at\) return \{ spent: true \};\n\s+return \{ row \};/,
+    'a hidden or unsent row is never handed back as the answer to a retry');
 
   // The other tables that carry is_hidden and are still never read from here.
   for (const table of ['FROM stories', 'FROM venue_reviews', 'FROM venue_promotions']) {

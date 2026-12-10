@@ -39,6 +39,9 @@ const {
   // validates it and echoed only on the sender's copies. See readClientId.
   readClientId,
   ownEcho,
+  // A retry of a send that was already stored is answered with its row.
+  earlierSend,
+  earlierCopy,
   // The live copy of a photo is its thumbnail, as in history. Shared with the
   // socket send paths so the two transports ship the same row.
   toLiveImageShape,
@@ -691,6 +694,10 @@ router.get('/flocks/:id/messages',
           SELECT m.id, m.flock_id, m.sender_id, m.message_text, m.message_type,
                  m.venue_data, m.created_at, m.is_hidden, m.thumb_url,
                  m.sender_deleted_at, m.reply_to_id, m.system_kind,
+                 -- The reader's own rows carry the id their app gave the send
+                 -- (migration 141), which is how a bubble still waiting for its
+                 -- echo is tied to the row it became. Nobody else's row does.
+                 CASE WHEN m.sender_id = $5 THEN m.client_id END AS client_id,
                  u.name AS sender_name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS sender_image,
                  -- The bandwidth half of the thumbnail feature: when a row has
                  -- one, history ships ONLY the thumbnail (the app draws 260px
@@ -715,7 +722,7 @@ router.get('/flocks/:id/messages',
       // to FALSE, and NOT FALSE keeps the row), meaning two members of the same
       // flock saw two different histories depending on who they had blocked,
       // anywhere else in the app, ever.
-      const params = [flockId, before, limit, invisibleArr];
+      const params = [flockId, before, limit, invisibleArr, req.user.id];
 
       // ── THE DECORATIONS GO OUT TOGETHER, ONCE THE PAGE IS BACK ─────────
       //
@@ -1006,6 +1013,16 @@ router.post('/flocks/:id/messages',
 
       const { message_type, venue_data, reply_to_id } = req.body;
 
+      // ALREADY STORED? A retry of a send whose answer was lost (earlierSend
+      // in sockets/handlers.js). Answered with the row it stored, and nothing
+      // below runs: no screening, no second row, no second delivery. 200, not
+      // 201, because nothing was created.
+      const earlier = await earlierSend('flock', req.user.id, clientId, flockId);
+      if (earlier && earlier.row) {
+        return res.status(200).json({ message: earlierCopy(earlier.row, req.user.name, clientId), repeat: true });
+      }
+      const storedClientId = earlier ? null : clientId;
+
       // UGC text filter (Apple 1.2) — reject objectionable content before storing.
       if (rejectIfProfaneChat(res, message_text)) return;
 
@@ -1084,8 +1101,9 @@ router.post('/flocks/:id/messages',
       }
 
       const result = await pool.query(
-        `INSERT INTO messages (flock_id, sender_id, message_text, message_type, venue_data, image_url, thumb_url, reply_to_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO messages (flock_id, sender_id, message_text, message_type, venue_data, image_url, thumb_url, reply_to_id, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
          RETURNING *`,
         [
           flockId,
@@ -1100,8 +1118,19 @@ router.post('/flocks/:id/messages',
           image_url ? sanitizeStoredImage(image_url) : null,
           safeThumb,
           safeReplyId,
+          storedClientId,
         ]
       );
+      // Nothing written: the same send arrived twice at once and its other
+      // copy stored the row first (send_message says more). That copy
+      // delivers it; this one answers with the row.
+      if (result.rows.length === 0) {
+        const twin = await earlierSend('flock', req.user.id, clientId, flockId);
+        if (twin && twin.row) {
+          return res.status(200).json({ message: earlierCopy(twin.row, req.user.name, clientId), repeat: true });
+        }
+        return res.status(500).json({ error: 'Failed to send message' });
+      }
 
       // The thumbnail, not the photo, on the answer and on every live copy
       // below (toLiveImageShape in sockets/handlers.js has the reasoning).
@@ -1982,6 +2011,8 @@ router.get('/dm/:userId',
                  dm.venue_data, dm.reply_to_id, dm.read_status, dm.created_at,
                  dm.delivered_at, dm.opened_at, dm.is_hidden, dm.thumb_url,
                  dm.sender_deleted_at,
+                 -- On the reader's own rows only, as in the flock history.
+                 CASE WHEN dm.sender_id = $1 THEN dm.client_id END AS client_id,
                  u.name AS sender_name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS sender_image,
                  -- Same rule as the flock history: a row with a thumbnail ships
                  -- only the thumbnail, and this is now its only source.
@@ -2005,7 +2036,7 @@ router.get('/dm/:userId',
             -- on the way: sender_id is ON DELETE CASCADE.
             (SELECT id, sender_id, receiver_id, message_text, message_type, venue_data,
                     reply_to_id, read_status, created_at, delivered_at, opened_at,
-                    is_hidden, thumb_url, sender_deleted_at, image_url
+                    is_hidden, thumb_url, sender_deleted_at, image_url, client_id
                FROM direct_messages
               WHERE sender_id = $1 AND receiver_id = $2
                 AND COALESCE(is_hidden, false) = false AND sender_deleted_at IS NULL
@@ -2014,7 +2045,7 @@ router.get('/dm/:userId',
             UNION ALL
             (SELECT id, sender_id, receiver_id, message_text, message_type, venue_data,
                     reply_to_id, read_status, created_at, delivered_at, opened_at,
-                    is_hidden, thumb_url, sender_deleted_at, image_url
+                    is_hidden, thumb_url, sender_deleted_at, image_url, client_id
                FROM direct_messages
               WHERE sender_id = $2 AND receiver_id = $1 AND $1 <> $2
                 AND COALESCE(is_hidden, false) = false AND sender_deleted_at IS NULL
@@ -2195,6 +2226,14 @@ router.post('/dm/:userId',
 
       const { message_type, venue_data, reply_to_id } = req.body;
 
+      // ALREADY STORED? As the flock twin above asks, after the block and
+      // relationship checks so a closed thread still answers as closed.
+      const earlier = await earlierSend('dm', req.user.id, clientId, receiverId);
+      if (earlier && earlier.row) {
+        return res.status(200).json({ message: earlierCopy(earlier.row, req.user.name, clientId), repeat: true });
+      }
+      const storedClientId = earlier ? null : clientId;
+
       // UGC text filter (Apple 1.2) — reject objectionable content before storing.
       if (rejectIfProfaneChat(res, message_text)) return;
 
@@ -2271,15 +2310,25 @@ router.post('/dm/:userId',
       }
 
       const result = await pool.query(
-        `INSERT INTO direct_messages (sender_id, receiver_id, message_text, message_type, venue_data, image_url, reply_to_id, thumb_url)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO direct_messages (sender_id, receiver_id, message_text, message_type, venue_data, image_url, reply_to_id, thumb_url, client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
          RETURNING *`,
         [req.user.id, receiverId, message_text, message_type || 'text', venueCheck.data,
           // Same re-typing as the flock twin above and both socket paths.
           image_url ? sanitizeStoredImage(image_url) : null,
           safeReplyId,
-          safeThumb]
+          safeThumb,
+          storedClientId]
       );
+      // Nothing written: the same send twice at once, as on the flock twin.
+      if (result.rows.length === 0) {
+        const twin = await earlierSend('dm', req.user.id, clientId, receiverId);
+        if (twin && twin.row) {
+          return res.status(200).json({ message: earlierCopy(twin.row, req.user.name, clientId), repeat: true });
+        }
+        return res.status(500).json({ error: 'Failed to send message' });
+      }
 
       // The thumbnail, not the photo, on the answer and on both live copies
       // below, as on the flock twin above.

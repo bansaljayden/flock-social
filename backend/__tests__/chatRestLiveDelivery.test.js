@@ -69,6 +69,8 @@ const messagesRouter = require('../routes/messages');
 
 // A recorder in the shape Socket.io presents to a route: io.to(room).emit(...).
 let emits = [];
+// The parameters of every scripted chat INSERT, in order.
+let inserted = [];
 const io = { to: (room) => ({ emit: (event, payload) => { emits.push({ room, event, payload }); } }) };
 
 const app = express();
@@ -90,6 +92,7 @@ test.beforeEach(() => {
   handlers = [];
   emits = [];
   pushes = [];
+  inserted = [];
   CURRENT_USER = { id: 1, name: 'Ava', email_verified: true, role: 'user' };
   relationships.__test.relationshipCache.clear();
 });
@@ -115,12 +118,18 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 // Flock chat
 // ═════════════════════════════════════════════════════════════════════════════
 
-function scriptFlockSend({ members = [2, 3], blocked = [] } = {}) {
+function scriptFlockSend({ members = [2, 3], blocked = [], earlier = [] } = {}) {
   on(/SELECT id FROM flock_members WHERE flock_id/, () => ({ rows: [{ id: 10 }], rowCount: 1 }));
-  on(/INSERT INTO messages/, (p) => ({
-    rows: [{ id: 500, flock_id: p[0], sender_id: p[1], message_text: p[2], message_type: p[3] }],
-    rowCount: 1,
-  }));
+  // earlierSend (migration 141): has this sender already stored this id?
+  on(/FROM messages m WHERE m\.sender_id = \$1 AND m\.client_id = \$2/, () => ({ rows: earlier, rowCount: earlier.length }));
+  // What RETURNING * hands back since 141: the stored client id on the row.
+  on(/INSERT INTO messages/, (p) => {
+    inserted.push(p);
+    return {
+      rows: [{ id: 500, flock_id: p[0], sender_id: p[1], message_text: p[2], message_type: p[3], client_id: p[8] }],
+      rowCount: 1,
+    };
+  });
   on(/SELECT name FROM flocks WHERE id/, () => ({ rows: [{ name: 'Friday' }], rowCount: 1 }));
   on(/SELECT user_id FROM flock_members WHERE flock_id/, () => ({
     rows: members.map((id) => ({ user_id: id })), rowCount: members.length,
@@ -192,6 +201,37 @@ test("the sender's OTHER devices get their own REST send, once, as the sender's 
   const toMember = emits.find((e) => e.event === 'new_message' && e.room === 'user:2');
   assert.strictEqual(Object.prototype.hasOwnProperty.call(toMember.payload, 'client_id'), false);
   assert.strictEqual(toMember.payload.status, undefined);
+});
+
+test('a retry of a flock send that was already stored is answered with its row: no second row, nothing delivered, nobody pushed', async () => {
+  // The answer to a send over a bad connection can be lost after the row is
+  // stored. The app then offers a retry, and the retry used to be a second
+  // message for everybody else in the chat.
+  scriptFlockSend({ members: [2], earlier: [{ id: 321, flock_id: 7, sender_id: 1, message_text: 'hi', message_type: 'text' }] });
+  const res = await call('POST', '/api/flocks/7/messages', { message_text: 'hi', client_id: 'c-twice' });
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(res.body.repeat, true);
+  assert.strictEqual(res.body.message.id, 321);
+  assert.strictEqual(res.body.message.client_id, 'c-twice');
+  assert.strictEqual(res.body.message.status, 'sent');
+  await settle();
+  assert.deepStrictEqual(inserted, []);
+  assert.deepStrictEqual(emits, []);
+  assert.deepStrictEqual(pushes, []);
+});
+
+test('the id is stored with the row, and one that names a row elsewhere stores none', async () => {
+  scriptFlockSend({ members: [2] });
+  await call('POST', '/api/flocks/7/messages', { message_text: 'hi', client_id: 'c-keep' });
+  assert.strictEqual(inserted[0][8], 'c-keep');
+
+  handlers = [];
+  inserted = [];
+  scriptFlockSend({ members: [2], earlier: [{ id: 321, flock_id: 99, sender_id: 1, message_text: 'hi' }] });
+  const res = await call('POST', '/api/flocks/7/messages', { message_text: 'hi', client_id: 'c-keep' });
+  assert.strictEqual(res.status, 201, res.text);
+  assert.strictEqual(inserted[0][8], null);
+  assert.strictEqual(res.body.message.client_id, 'c-keep', 'the sender still gets their id back');
 });
 
 test('a client id that is not a short safe token is dropped, never echoed and never a refusal', async () => {
@@ -422,7 +462,8 @@ test("an account that left the plan while its send was screened gets no copy on 
 // DMs
 // ═════════════════════════════════════════════════════════════════════════════
 
-function scriptDmSend({ replyRow = null } = {}) {
+function scriptDmSend({ replyRow = null, earlier = [] } = {}) {
+  on(/FROM direct_messages dm WHERE dm\.sender_id = \$1 AND dm\.client_id = \$2/, () => ({ rows: earlier, rowCount: earlier.length }));
   on(/SELECT 1 FROM user_blocks/, () => ({ rows: [], rowCount: 0 }));
   on(/blocked_id AS id FROM user_blocks/, () => ({ rows: [], rowCount: 0 }));
   on(/FROM friendships/, () => ({ rows: [{ '?column?': 1 }], rowCount: 1 }));
@@ -430,11 +471,27 @@ function scriptDmSend({ replyRow = null } = {}) {
   on(/SELECT dm\.id, dm\.message_text, dm\.sender_id, u\.name AS sender_name/, () => (
     replyRow ? { rows: [replyRow], rowCount: 1 } : { rows: [], rowCount: 0 }
   ));
-  on(/INSERT INTO direct_messages/, (p) => ({
-    rows: [{ id: 900, sender_id: p[0], receiver_id: p[1], message_text: p[2], reply_to_id: p[6] }],
-    rowCount: 1,
-  }));
+  on(/INSERT INTO direct_messages/, (p) => {
+    inserted.push(p);
+    return {
+      rows: [{ id: 900, sender_id: p[0], receiver_id: p[1], message_text: p[2], reply_to_id: p[6], client_id: p[8] }],
+      rowCount: 1,
+    };
+  });
 }
+
+test('a retry of a DM that was already stored is answered with its row and the other person is not sent it again', async () => {
+  scriptDmSend({ earlier: [{ id: 654, sender_id: 1, receiver_id: 2, message_text: 'outside', message_type: 'text' }] });
+  const res = await call('POST', '/api/dm/2', { message_text: 'outside', client_id: 'c_dm-twice' });
+  assert.strictEqual(res.status, 200, res.text);
+  assert.strictEqual(res.body.repeat, true);
+  assert.strictEqual(res.body.message.id, 654);
+  assert.strictEqual(res.body.message.client_id, 'c_dm-twice');
+  await settle();
+  assert.deepStrictEqual(inserted, []);
+  assert.deepStrictEqual(emits, []);
+  assert.deepStrictEqual(pushes, []);
+});
 
 test('a DM sent over REST reaches the recipient live', async () => {
   scriptDmSend();
