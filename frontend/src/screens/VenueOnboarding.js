@@ -47,6 +47,7 @@ import React, { useRef, useState } from 'react';
 import { checkVenueClaim, createVenueProfile, getVenueDetails, searchVenues } from '../services/api';
 import { forgetVenueIntent } from '../services/venueIntent';
 import { lsSet } from '../lib/storage';
+import { clearVenueDraft } from '../lib/venueOnboardingDraft';
 import { queueSync } from '../services/userSettings';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
@@ -535,6 +536,9 @@ export default function VenueOnboarding({
         // Dashboard" did nothing and a retry said the venue was already claimed.
         lsSet('flockVenueOnboardingComplete', 'true');
         forgetVenueIntent();
+        // Saved on the server, so the device's copy of the answers
+        // (lib/venueOnboardingDraft.js) has done its job.
+        clearVenueDraft();
         // The server just made this account an owner and says so in its
         // answer. Without this the dashboard's role guard bounced a brand-new
         // owner to the consumer feed, and the auto-mode effect had written

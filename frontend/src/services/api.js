@@ -635,6 +635,9 @@ function storeSession(data) {
  *                                had found (App.js)
  *     flock_avatar_refit         which oversized avatar the server refused a
  *                                smaller copy of (lib/avatarImage.js)
+ *     flock_venue_onboarding_draft  a venue signup's answers so far, kept
+ *                                until Launch Dashboard saves them
+ *                                (lib/venueOnboardingDraft.js)
  *     flock_guest_<token>        a guest identity from an invite page. These
  *                                two outlive ONE kind of clear: a stored
  *                                session found already dead at boot, where
