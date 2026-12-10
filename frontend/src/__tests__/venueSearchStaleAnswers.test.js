@@ -33,7 +33,7 @@ const SCOPE = [
   'userMessage',
   // Which query the rows answer, and the request a newer search aborts
   // (discoverSearchKeepsRows.test.js).
-  'setVenueResultsFor', 'venueSearchAbortRef',
+  'setVenueResultsFor', 'venueSearchAbortRef', 'venueSearchErrorRef',
   // The query Return committed, and the one way an answer becomes the pins
   // (discoverSearchCommitsPins.test.js): a typed search no longer moves the map,
   // unless the full results list is open over it.
@@ -75,6 +75,7 @@ function harness() {
     userMessage: jest.requireActual('../services/api').userMessage,
     setVenueResultsFor: (v) => { state.resultsFor = v; },
     venueSearchAbortRef: { current: null },
+    venueSearchErrorRef: { current: '' },
     pendingPinsCommitRef: { current: null },
     commitSearchPins: (vs) => { deps.pendingPinsCommitRef.current = null; state.pins = vs.map((v) => v.place_id); },
     searchResultsOpenRef: { current: false },

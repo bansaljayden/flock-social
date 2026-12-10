@@ -207,6 +207,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
 
   // The web half: the same answer /pro renders, from the same route. A sheet
   // that is open with a failed read offers to ask again rather than a price.
+  const onAlreadyProRef = useRef(onAlreadyPro);
+  onAlreadyProRef.current = onAlreadyPro;
   const loadWeb = useCallback(() => {
     let live = true;
     setLoadState('web-loading');
@@ -216,8 +218,13 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
         if (!live) return;
         setWebStatus(data);
         const plans = Array.isArray(data?.plans) ? data.plans : [];
-        if (data?.isPremium) setLoadState('web-pro');
-        else if (data?.checkoutAvailable && plans.length) {
+        if (data?.isPremium) {
+          setLoadState('web-pro');
+          // The rest of the app catches up now, as the iPhone half does:
+          // without it the limit that opened this sheet still applied after
+          // the sheet had said the account already has Pro.
+          onAlreadyProRef.current?.();
+        } else if (data?.checkoutAvailable && plans.length) {
           if (!plans.some((p) => p.id === 'monthly')) setSelected(plans[0].id);
           setLoadState('web-ready');
         } else setLoadState('web-off');
@@ -291,6 +298,14 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     // onAlreadyPro (App.js's refreshEntitlements).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Back from the checkout page can restore this page as it was left, with
+  // busy still on, and busy locks Close, Escape and the backdrop.
+  useEffect(() => {
+    const back = (e) => { if (e && e.persisted) setBusy(false); };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   // PRO LANDED AFTER A PURCHASE THAT WENT THROUGH WITHOUT IT. The poll App.js
   // started for that purchase (onUpgraded('purchase')) found it, so the sheet

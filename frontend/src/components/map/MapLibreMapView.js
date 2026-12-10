@@ -71,6 +71,7 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 // A pin with no photo draws its kind of place (lib/categoryGlyph.js).
 import { glyphSvgGroup, glyphCategoryFor } from '../../lib/categoryGlyph';
+import { venueMatchesCategory } from '../../lib/venueCategory';
 // Which results a new result set and a committed search frame.
 import { clusterPoints, framePoints, COMMITTED_FIT_RADIUS_KM } from '../../lib/fitResults';
 import { useTheme } from '../../context/ThemeContext';
@@ -360,24 +361,6 @@ const PIN_SCALE_FROM = 12;
 const PIN_SCALE_TO = 14.5;
 const pinScaleForZoom = (z) => Math.max(PIN_SCALE_MIN, Math.min(1,
   PIN_SCALE_MIN + (z - PIN_SCALE_FROM) * ((1 - PIN_SCALE_MIN) / (PIN_SCALE_TO - PIN_SCALE_FROM))));
-
-const venueMatchesCategory = (v, filterCategory) => {
-  const t = (v.types || []).join(' ').toLowerCase();
-  const nm = (v.name || '').toLowerCase();
-  let show = true;
-  if (filterCategory && filterCategory !== 'All') {
-    if (filterCategory === 'Food') {
-      show = t.includes('restaurant') || t.includes('cafe') || t.includes('food') || t.includes('bakery') || t.includes('meal') || t.includes('pizza') || t.includes('diner') || t.includes('bar') || t.includes('juice') || t.includes('smoothie') || t.includes('brunch') || t.includes('breakfast') || v.category === 'Food';
-    } else if (filterCategory === 'Nightlife') {
-      show = t.includes('bar') || t.includes('night_club') || t.includes('club') || t.includes('liquor') || t.includes('lounge') || v.category === 'Nightlife';
-    } else if (filterCategory === 'Live Music') {
-      show = t.includes('music') || t.includes('concert') || t.includes('performing_arts') || nm.includes('music') || nm.includes('jazz') || v.category === 'Live Music';
-    } else if (filterCategory === 'Sports') {
-      show = t.includes('stadium') || t.includes('gym') || t.includes('sports') || t.includes('bowling') || t.includes('fitness') || nm.includes('sport') || v.category === 'Sports';
-    }
-  }
-  return show;
-};
 
 const applyCategoryFilter = (map, markers, filterCategory, setFilterHidesAll) => {
   let visible = 0;
@@ -2097,7 +2080,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
         <p role="status" aria-live="polite" ref={poiNoticeRef} style={{ position: 'absolute', bottom: '24px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', width: 'max-content', maxWidth: 'calc(100% - 128px)', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', textAlign: 'center' }}>{poiNotice}</p>
       )}
       {mapReady && filterHidesAll && filterCategory && filterCategory !== 'All' && (
-        <p role="status" style={{ position: 'absolute', top: '10px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', whiteSpace: 'nowrap' }}>No {filterCategory.toLowerCase()} spots on this map. Pick another filter or move the map.</p>
+        <p role="status" style={{ position: 'absolute', top: '10px', left: '50%', transform: 'translateX(-50%)', zIndex: 20, margin: 0, padding: '8px 12px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-card-solid)', border: '1px solid var(--border-default)', color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', whiteSpace: 'nowrap' }}>No {filterCategory.toLowerCase()} spots on this map. Pick another filter.</p>
       )}
       {/* Both panels stand on the map's own ground, the land colour of the
           theme's basemap, instead of a fixed navy that flashed a dark box in
