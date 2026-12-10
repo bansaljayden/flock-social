@@ -110,7 +110,7 @@ function cancelledReturn() {
 
 export default function ProPage() {
   const native = isNativeShell();
-  const [signedIn] = useState(() => !!getToken());
+  const [signedIn, setSignedIn] = useState(() => !!getToken());
   // 'loading' | 'ready' | 'error'. Signed out never leaves 'ready' with no status.
   const [phase, setPhase] = useState(signedIn ? 'loading' : 'ready');
   const [status, setStatus] = useState(null);
@@ -155,11 +155,23 @@ export default function ProPage() {
       })
       .catch((err) => {
         if (!live) return;
+        // A session that has ended (the read's 401 clears it): the signed-out
+        // page, with its Sign in to continue. "Try again" could only repeat a
+        // read that no longer has a session to send.
+        if (!getToken()) { setSignedIn(false); setPhase('ready'); return; }
         setLoadError(err?.message || 'Could not load Flock Pro just now.');
         setPhase('error');
       });
     return () => { live = false; };
   }, [signedIn]);
+
+  // Back from the checkout or billing page can restore this page as it was
+  // left, with its button still saying it is opening.
+  useEffect(() => {
+    const back = (e) => { if (e && e.persisted) setPending(null); };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   useEffect(() => {
     if (native) return undefined;
@@ -298,6 +310,15 @@ export default function ProPage() {
     purchase = (
       <>
         <p className="pro-note">You already have Flock Pro on this account.</p>
+        {/* null is "the billing provider could not be asked": Cancel and the
+            billing button are behind that answer, so it is said, with a way
+            to ask again, and not left looking like there is nothing to manage. */}
+        {status.hasWebSubscription === null && (
+          <div role="alert">
+            <p className="pro-note">Could not load your subscription just now.</p>
+            <button type="button" className="pro-cta pro-cta-quiet" onClick={load}>Try again</button>
+          </div>
+        )}
         {status.hasWebSubscription && (
           <RenewalControls
             status={status}

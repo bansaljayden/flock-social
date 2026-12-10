@@ -42,6 +42,7 @@
  * Nothing was renamed, reformatted or improved on the way across.
  */
 import React from 'react';
+import { venueMatchesCategory } from '../lib/venueCategory';
 import Icons from './ui/Icons';
 import { GoogleMapsMark } from './ui/GoogleCredit';
 import { crowdLabelFor } from '../lib/crowd';
@@ -66,6 +67,7 @@ export default function SearchResultsOverlay({
   // Everything else is declared in FlockAppInner and stays declared there.
   allVenues,
   budgetFilteredVenues,
+  category,
   colors,
   crowdPredictions,
   handleVenueQueryChange,
@@ -97,7 +99,10 @@ export default function SearchResultsOverlay({
               return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
             };
 
-            const filtered = budgetFilteredVenues;
+            // What the pins show: the category filter lived only inside the
+            // map, so with "Sports" on this still listed every venue.
+            const filterOn = !!category && category !== 'All';
+            const filtered = filterOn ? budgetFilteredVenues.filter((v) => venueMatchesCategory(v, category)) : budgetFilteredVenues;
             const sorted = [...filtered].sort((a, b) => {
               if (searchResultsSort === 'rating') return (b.stars || 0) - (a.stars || 0);
               if (searchResultsSort === 'distance') {
@@ -213,7 +218,7 @@ export default function SearchResultsOverlay({
                       {/* Same split as the dropdown: a search that failed must
                           not be reported as a search that found nothing. */}
                       <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '12px 0 0', letterSpacing: '-0.005em' }}>{venueLoadError ? 'Search is not answering' : 'No venues found'}</h3>
-                      <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: '6px 0 0', maxWidth: '280px' }}>{venueLoadError || (allVenues.length > 0 && budgetFilteredVenues.length === 0 ? (allVenues.length === 1 ? "The one spot here is above your group's budget, so it does not show. The search worked." : `All ${allVenues.length} spots here are above your group's budget, so none show. The search worked.`) : 'Try a different search or location.')}</p>
+                      <p style={{ fontSize: 'var(--t-body)', color: 'var(--text-secondary)', margin: '6px 0 0', maxWidth: '280px' }}>{venueLoadError || (allVenues.length > 0 && budgetFilteredVenues.length === 0 ? (allVenues.length === 1 ? "The one spot here is above your group's budget, so it does not show. The search worked." : `All ${allVenues.length} spots here are above your group's budget, so none show. The search worked.`) : (filterOn && budgetFilteredVenues.length > 0 ? `No ${category.toLowerCase()} spots here. Pick another filter.` : 'Try a different search or location.'))}</p>
                     </div>
                   ) : !venueSearching && sorted.map((venue) => {
                     const dist = calcDist(venue.location);

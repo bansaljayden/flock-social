@@ -168,8 +168,12 @@ const DEAD_LINK_COPY = {
     title: 'That link was already used',
     body: 'If you already set a new password, sign in with it. If you did not, ask for a new link now and change the password, because someone else opened this one.',
   },
+  // Asking twice retires the first link, and the first email is often the
+  // one opened. Without this the only thing on the page was a button that
+  // retires the good link too.
   invalid: {
     title: 'That link does not work',
+    body: 'If you asked for more than one link, only the newest one works.',
   },
 };
 

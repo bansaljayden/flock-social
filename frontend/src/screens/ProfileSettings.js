@@ -1130,7 +1130,7 @@ export default function ProfileSettings({
                   // app ships on. The note under it says where to go, because
                   // "Blocked" on its own is a dead end wearing a status label.
                   <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>
-                    {window.Capacitor?.isNativePlatform?.() === true ? 'Blocked in Settings' : 'Blocked in browser'}
+                    {window.Capacitor?.isNativePlatform?.() === true ? 'Blocked in Settings' : notifStatus === 'unsupported' ? 'Not available in this browser' : 'Blocked in browser'}
                   </span>
                 ) : (
                     <button className="hit44 glass-btn glass-secondary" onClick={() => requestNotificationPermission().then((token) => {
@@ -1706,7 +1706,9 @@ function ProRowInner({ isPro, entitlements, colors, setPaywallTrigger, showToast
   const on = <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: '#22c55e' }}>Active</span>;
   const chevron = <span aria-hidden="true" style={{ display: 'flex', flexShrink: 0 }}>{Icons.chevronRight('var(--text-tertiary)', 14)}</span>;
   // Under the row, on its own line, while the last read failed.
-  const statusError = statusFailed ? (
+  // Also when the read answered but could not say whether there is a web
+  // subscription (hasWebSubscription null): Cancel is behind that answer.
+  const statusError = (statusFailed || (premium && !!status && status.hasWebSubscription === null)) ? (
     <span role="alert" style={{ flexBasis: '100%', paddingLeft: '44px', fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>
       Could not load your subscription just now.{' '}
       <button type="button" className="hit44" onClick={loadStatus} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 'var(--t-meta)', fontWeight: '600', color: colors.navy, textDecoration: 'underline' }}>Try again</button>
