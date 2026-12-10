@@ -117,6 +117,9 @@ const USER_SCOPED = {
   // The venue whose tables the owner's dashboard has shown on this device
   // (lib/venueTablesReading.js): a place id, which says where they work.
   flock_venue_tables_place: 'ChIJ_place_id_123',
+  // A venue signup's answers so far (lib/venueOnboardingDraft.js): the
+  // business, its address and the account it belongs to.
+  flock_venue_onboarding_draft: '{"userId":"7","step":4,"data":{"businessName":"The Blue Heron"},"savedAt":1755300000000}',
   // The prefix family. Handled by iterating keys, never by naming them: one
   // row per venue the user tapped into, i.e. where they physically were.
   'flock_checkin_ChIJ_place_id_123': '1755300000000',
