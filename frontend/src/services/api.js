@@ -4064,6 +4064,12 @@ export async function getSensorCurrent(placeId) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/current`);
 }
 
+// The venue's own units and when each last reported. For the verified owner
+// only; anybody else is refused.
+export async function getSensorStatus(placeId) {
+  return request(`/api/sensors/${encodeURIComponent(placeId)}/status`);
+}
+
 export async function getSensorHistory(placeId, hours = 24) {
   return request(`/api/sensors/${encodeURIComponent(placeId)}/history?hours=${encodeURIComponent(hours)}`);
 }

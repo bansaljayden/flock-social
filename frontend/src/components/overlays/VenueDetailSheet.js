@@ -59,7 +59,7 @@ import { openMapsChooser } from '../ui/MapsChooser';
 import StaticVenueMap, { paletteIsDark } from '../map/StaticVenueMap';
 import { BirdNote, WARM_BIRD } from '../ui/BirdieBird';
 import { onVenuePhotoError } from '../../lib/venuePhoto';
-import { submitVenueReview, getPublicReviews } from '../../services/api';
+import { submitVenueReview } from '../../services/api';
 import VenueEventsSection from './VenueEventsSection';
 import { GoogleMapsMark, PhotoCredit, creditAt, usableCredit } from '../ui/GoogleCredit';
 import { SkeletonBar, SkeletonCircle, SkeletonStatus } from '../ui/Skeleton';
@@ -723,12 +723,17 @@ const VenueDetailSheet = ({
                   <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
                     <button className="hit44 glass-btn glass-primary" disabled={!reviewRating || reviewSubmitting} onClick={async () => {
                       setReviewSubmitting(true);
+                      const placeId = venueDetailModal.place_id;
                       try {
-                        await submitVenueReview(venueDetailModal.place_id, reviewRating, reviewText);
-                        const updated = await getPublicReviews(venueDetailModal.place_id);
-                        setVenueDetailReviews(updated.reviews || []);
-                        setVenueDetailReviewTotal(Number.isFinite(updated.total) ? updated.total : null);
+                        await submitVenueReview(placeId, reviewRating, reviewText);
+                        // Saved. Reading the list back is its own request with
+                        // its own Try again: it shared this try, so a review
+                        // that had posted was reported as not posted whenever
+                        // the read after it failed. The reader is also the one
+                        // tied to the open venue, so a sheet opened on another
+                        // place meanwhile is not handed this one's reviews.
                         setShowReviewForm(false);
+                        loadVenueDetailReviews(placeId);
                       } catch (e) {
                         // The server refuses this for reasons the reviewer can
                         // act on — no verified visit to this venue, one review

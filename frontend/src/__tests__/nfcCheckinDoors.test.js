@@ -53,7 +53,9 @@ test('check-ins are visible to the sheet and the dashboard without a hardware se
   expect(app).toMatch(/setOwnerSensorData\(current \|\| null\);/);
   expect(app).not.toMatch(/current && current\.sensor_data \? current : null/);
   expect(card).toMatch(/\{sensorData && !sensorData\.sensor_data && sensorData\.recent_checkins > 0 && \(/);
-  expect(dash).toMatch(/\{ownerSensorData && !ownerSensorData\.sensor_data && \(/);
+  // Only where the venue runs no unit: one that has gone quiet keeps the
+  // sensor card, marked Offline (sensorCardOffline.test.js).
+  expect(dash).toMatch(/\{ownerSensorData && !ownerSensorData\.sensor_data && !sensorUnitOf\(ownerSensorStatus\) && \(/);
 });
 
 test('a signed-out tap is told the check-in is saved once they sign in', () => {

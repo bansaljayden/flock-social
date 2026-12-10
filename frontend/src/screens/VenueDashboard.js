@@ -55,6 +55,7 @@ import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
 // and no plans sheet: Roost is sold on the website only. Native is
 // lib/nativeShell.js's answer, the one VenueBillingControl's buttons ask.
 import { isNativeShell } from '../lib/nativeShell';
+import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
 import { DRINK_DEAL_LINE_PROMO } from '../lib/drinkDeals';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, joinPromoChoice } from '../lib/promoChoice';
 // How an event's date reads, and what the list says about who can see it.
@@ -519,6 +520,7 @@ export default function VenueDashboard({
   operatingHours,
   ownerSensorData,
   ownerSensorHistory,
+  ownerSensorStatus,
   ownerTableCameraLooks,
   ownerTableHours,
   ownerTableIncoming,
@@ -1809,14 +1811,18 @@ export default function VenueDashboard({
           {/* Tag check-ins for a venue with no hardware sensor, which is
               almost every venue. The count used to render only inside the
               sensor block, so it was never shown. */}
-          {ownerSensorData && !ownerSensorData.sensor_data && (
+          {ownerSensorData && !ownerSensorData.sensor_data && !sensorUnitOf(ownerSensorStatus) && (
             <div style={{ padding: '12px 14px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-card-solid)', marginBottom: '12px' }}>
               <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Last hour check-ins</p>
               <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '4px 0 0' }}>{ownerSensorData.recent_checkins || 0}</p>
             </div>
           )}
-          {ownerSensorData?.sensor_data && (() => {
-            const sd = ownerSensorData.sensor_data;
+          {/* Drawn for a fresh reading, and also for a venue whose unit has
+              gone quiet: the current reading is empty then, and the card used
+              to stop existing instead of saying Offline. */}
+          {ownerSensorData && (ownerSensorData.sensor_data || sensorUnitOf(ownerSensorStatus)) && (() => {
+            const sd = ownerSensorData.sensor_data || null;
+            const unit = sensorUnitOf(ownerSensorStatus);
             // Today's IR total = sum of ir_beam_count for readings whose recorded_at is "today"
             const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
             const todaysIr = ownerSensorHistory
@@ -1824,32 +1830,32 @@ export default function VenueDashboard({
               .reduce((sum, r) => sum + (r.ir_beam_count || 0), 0);
             // See the venue sheet's copy of this: a non-numeric reading used to
             // fall through every comparison and get labelled "Loud".
-            const noiseDb = Number(sd.noise_db);
+            const noiseDb = Number(sd?.noise_db);
             const noiseLabel = !Number.isFinite(noiseDb) ? null
               // Same split as the sensor card above: fill vs type.
               : noiseDb < 50 ? { text: 'Quiet', color: colors.steel, ink: colors.steel }
               : noiseDb < 70 ? { text: 'Moderate', color: colors.amber, ink: colors.amberText }
               : noiseDb < 85 ? { text: 'Lively', color: colors.food, ink: colors.foodText }
               : { text: 'Loud', color: colors.red, ink: colors.redText };
-            const lastSeenMin = sd.recorded_at ? Math.round((Date.now() - new Date(sd.recorded_at).getTime()) / 60000) : Infinity;
+            const lastSeenAt = sd ? (sd.recorded_at ? new Date(sd.recorded_at).getTime() : NaN) : (unit?.lastSeenAt ?? NaN);
+            const lastSeenMin = Number.isFinite(lastSeenAt) ? Math.max(0, Math.round((Date.now() - lastSeenAt) / 60000)) : Infinity;
             // 15 matches CURRENT_READING_MAX_AGE_MINUTES in routes/sensors.js,
             // the window the occupancy card itself uses. This used to say 5,
             // so for ten minutes out of every gap the owner's panel called a
             // sensor Offline while the consumer card was still showing its
-            // reading as live. GET /status returns online_within_minutes
-            // precisely so no client has to carry this constant; wire that in
-            // when this panel next grows a fetch.
-            const online = lastSeenMin < 15;
+            // reading as live. GET /status returns online_within_minutes so
+            // the window is the server's when that read answered.
+            const online = !!sd && lastSeenMin < (unit?.onlineWithinMin || 15);
             // Newer sensors send `occupancy`, people inside, worked out on the
             // device from the doorway in/out count and the thermal count.
             // Older ones send only the thermal count. Prefer the room figure
             // per row, so an hour charts with what that hour actually had.
             const people = (r) => (typeof r?.occupancy === 'number' ? r.occupancy : r?.thermal_headcount);
-            const hasOccupancy = typeof sd.occupancy === 'number';
-            const band = hasOccupancy && typeof sd.occupancy_low === 'number'
+            const hasOccupancy = typeof sd?.occupancy === 'number';
+            const band = hasOccupancy && online && typeof sd.occupancy_low === 'number'
               && typeof sd.occupancy_high === 'number' && sd.occupancy_low !== sd.occupancy_high
               ? `${sd.occupancy_low} to ${sd.occupancy_high} inside` : null;
-            const dwell = typeof sd.dwell_minutes === 'number' ? sd.dwell_minutes : null;
+            const dwell = online && typeof sd.dwell_minutes === 'number' ? sd.dwell_minutes : null;
             const max24 = Math.max(1, ...ownerSensorHistory.map(r => people(r) || 0));
             return (
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '14px', marginBottom: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
@@ -1862,11 +1868,12 @@ export default function VenueDashboard({
                     {/* A sensor that has never reported has no timestamp, which
                         made lastSeenMin Infinity and printed "last seen Infinity
                         min ago". Same guard as the break-even figure. */}
-                    <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{!Number.isFinite(lastSeenMin) ? 'never reported' : lastSeenMin === 0 ? 'last seen just now' : `last seen ${lastSeenMin} min ago`}</span>
+                    <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)' }}>{!Number.isFinite(lastSeenMin) ? 'never reported' : `last seen ${sinceWords(lastSeenMin)}`}</span>
                   </div>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginBottom: '12px' }}>
+                  {sd && (
                   <div>
                     {/* "In View Now", not "Currently Inside": the number is
                         a heat-cluster count in one doorway camera's field of
@@ -1879,10 +1886,14 @@ export default function VenueDashboard({
                         measures. A sensor that sends its room estimate is
                         labelled for what that is, an estimate, with the
                         range the device gives around it. */}
-                    <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{hasOccupancy ? 'Estimated inside' : 'In view now'}</p>
+                    {/* Offline, the figure is the last one the unit sent,
+                        and it is called that. It kept the word "now". */}
+                    <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>{!online ? 'Last reading' : hasOccupancy ? 'Estimated inside' : 'In view now'}</p>
                     <p style={{ fontSize: 'var(--t-display)', fontWeight: '600', color: colors.navy, margin: '4px 0 0', lineHeight: 1 }}>~{hasOccupancy ? sd.occupancy : sd.thermal_headcount}</p>
                     {band && <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', margin: '4px 0 0' }}>{band}</p>}
                   </div>
+                  )}
+                  {sd && online && (
                   <div>
                     <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Noise level</p>
                     {/* No dB figure here either, and for the venue owner it
@@ -1896,8 +1907,12 @@ export default function VenueDashboard({
                       </p>
                     ) : <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-tertiary)', margin: '4px 0 0' }}>No reading yet</p>}
                   </div>
+                  )}
                   <div>
-                    <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Today's door count</p>
+                    {/* Crossings, which is what the beam counts: it fires on
+                        the way in and on the way out, so this is about two
+                        per visitor. "Door count" read as people. */}
+                    <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: 0 }}>Door crossings today</p>
                     <p style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '4px 0 0' }}>{todaysIr}</p>
                   </div>
                   <div>
