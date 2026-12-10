@@ -3471,6 +3471,22 @@ const aiResetWaitMs = (resetsAt, nowMs) => {
 // carries (routes/ai.js buildContextDataLine): one line, the server's 120
 // character bound, and the brackets and quotes that could end the line or the
 // name swapped for characters that cannot.
+// The thread a resend starts from. When an answer fails for a reason that
+// passes, Birdie says "hit me again" and the question goes back in the box
+// (sendAiMessage); sending that same question again takes the failed try (the
+// question and Birdie's bubble under it) out first, so the transcript and the
+// history sent to the server hold it once. Anything else is left as it is.
+const withoutFailedTry = (messages, text) => {
+  const list = Array.isArray(messages) ? messages : [];
+  const n = list.length;
+  if (n < 2) return list;
+  const last = list[n - 1];
+  const asked = list[n - 2];
+  if (!last || !last.error || last.retryOf !== text) return list;
+  if (!asked || asked.role !== 'user' || asked.text !== text) return list;
+  return list.slice(0, n - 2);
+};
+
 const toAiWireMessages = (messages) => (Array.isArray(messages) ? messages : []).filter((m) => !m?.error).map((m) => {
   let text = typeof m?.text === 'string' ? m.text : '';
   if (m?.role === 'assistant' && Array.isArray(m.venues) && m.venues.length > 0) {
@@ -12591,7 +12607,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     aiSendingRef.current = true;
     const userMessage = currentAiInput.trim();
     const userEntry = { role: 'user', text: userMessage };
-    const newMessages = [...aiMessages, userEntry];
+    const newMessages = [...withoutFailedTry(aiMessages, userMessage), userEntry];
     setAiMessages(newMessages);
     aiInputValueRef.current = '';
     // The ref has to come down with the state. It did not, and the two are
@@ -12702,7 +12718,23 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // (birdieRefusalText), otherwise Birdie's own retry line, in his
         // voice, never "I'm broken" and never the error's text.
         const serverSaid = birdieRefusalText(err);
-        setAiMessages(prev => [...prev, { role: 'assistant', error: true, text: serverSaid || 'hmm gimme a sec, hit me again' }]);
+        const failed = { role: 'assistant', error: true, text: serverSaid || 'hmm gimme a sec, hit me again' };
+        // "Hit me again" is one tap. A failure that passes (the network, a
+        // 5xx, the route's own "lots of people chatting" 429) puts the
+        // question back in the box, which was cleared when it was sent, and
+        // marks the bubble so the resend replaces this try (withoutFailedTry).
+        // Only over an empty box: the person may already be typing the next
+        // thing. A refusal written for them ("type something first") is not
+        // one to send again.
+        const mayRetry = !serverSaid || err?.status === 429;
+        if (mayRetry) failed.retryOf = userMessage;
+        setAiMessages(prev => [...prev, failed]);
+        if (mayRetry && !aiInputValueRef.current) {
+          aiInputValueRef.current = userMessage;
+          aiInputHasTextRef.current = true;
+          setAiInputHasText(true);
+          if (aiInputRef.current) aiInputRef.current.value = userMessage;
+        }
       }
     } finally {
       aiSendingRef.current = false;
