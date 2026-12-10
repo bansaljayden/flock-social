@@ -9086,15 +9086,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // night-of reconfirm window. A reconnect calls this unconditionally
           // (a gap is not a recovery), and socket.js releases the connection
           // while the document is hidden, so this is the ordinary
-          // background-and-return path, not an edge case. The plan screen is
-          // not covered by the catch-up either -- runCatchUp only handles
-          // chatDetail and dmDetail -- so nothing put any of it back until the
-          // person left the screen and came back.
+          // background-and-return path, not an edge case. The plan screen was
+          // not covered by the catch-up then (runCatchUp handled only the two
+          // conversations), so nothing put any of it back until the person
+          // left the screen and came back. It reads again there now; what is
+          // carried here is what shows until that read answers.
           //
           // Carried, not defaulted: `undefined` means this row never had one,
           // and a nullish fallback keeps a server-sent null as a null.
           return {
             ...f,
+            // The list's count includes members this person has blocked; the
+            // plan's own read took them off, with the faces. Carried without
+            // this, the card said 3 going after the plan was opened and 4
+            // again after every list read.
+            memberCount: old.hiddenAccepted ? Math.max(0, (f.memberCount || 0) - old.hiddenAccepted) : f.memberCount,
             members: old.members && old.members.length ? old.members : f.members,
             votes: old.votes && old.votes.length ? old.votes : f.votes,
             messages: old.messages && old.messages.length ? old.messages : f.messages,
@@ -12235,6 +12241,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // as tapped for a null, which is the truth about this person's vote,
         // and everyone else's comes from a fresh read rather than a guess.
         if (data?.tallyUnavailable) loadFlockVotes(flockId);
+        // The answer carries the whole tally. When the read on entry had
+        // failed, the home screen still went by the list's older "has not
+        // voted" and kept "Needs your vote" over a plan just voted on.
+        else if (Array.isArray(data?.votes)) votesLoadedRef.current.add(flockId);
       })
       .catch((err) => {
         if (previousVotes) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, votes: previousVotes } : f));
@@ -13779,6 +13789,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const catchUpTimerRef = useRef(null);
   const catchUpPendingRef = useRef(false);
   const runCatchUpRef = useRef(null);
+  // readDmVenueSlots is declared further down, with the DM's own effects.
+  const readDmVenueSlotsRef = useRef(null);
 
   // `force` skips the minimum gap, for the one caller that has to: the return
   // to the foreground with the socket gone (the visibility handler below says
@@ -13804,7 +13816,20 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       read = (anchor) => { loadFlockMessages(flockId, { keepOlder: true, anchor }); loadMoneyState(flockId); loadFlockVotes(flockId); refreshFlockRoster(flockId); };
     } else if (screen === 'dmDetail' && dmId) {
       key = `dm:${dmId}`;
-      read = (anchor) => loadDmMessages(dmId, { keepOlder: true, anchor });
+      // The thread's venue votes and pinned place are socket-only with no
+      // replay, like the plan chat's tally: the messages came back after a
+      // pocketed phone and the tally and the pinned strip stayed as they were.
+      read = (anchor) => { loadDmMessages(dmId, { keepOlder: true, anchor }); readDmVenueSlotsRef.current?.(dmId); };
+    } else if (screen === 'detail' && typeof flockId === 'number') {
+      // The plan screen. Joins, leaves, guest answers and votes are socket-only
+      // with no replay, and the list read a reconnect runs carries the old
+      // roster forward, so "Going (3)" and the old tally stayed up here while
+      // the home card had moved to 4. The screen's own entry read runs again
+      // (roster, guests, momentum and votes), stamped so a flapping connection
+      // gets one read per window, not one per reconnect.
+      const planKey = `plan:${flockId}`;
+      key = planKey;
+      read = () => { historyReadAtRef.current[planKey] = Date.now(); setRosterAttempt(n => n + 1); };
     }
     // No conversation open, nothing to catch up on. Nothing is owed either:
     // the next one opened reads fresh, so the snapshot can move on.
@@ -16442,6 +16467,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Crop flow state
   const [cropImageSrc, setCropImageSrc] = useState(null); // raw image data URL for cropping
   const [cropZoom, setCropZoom] = useState(1);
+  // Whether the picture in the cropper is wider than tall, known once it has
+  // loaded. confirmCrop fits a wide picture to the circle by its height, and
+  // the preview fitted every picture by its width, so a wide photo was saved
+  // zoomed in further than the circle showed (1.3x for 4:3, 1.8x for 16:9).
+  const [cropWide, setCropWide] = useState(false);
   // WHERE THE DRAGGED PICTURE SITS, HELD IN A REF AND NOT IN STATE. This was
   // state, set on every pointermove, and every one of those set a value at the
   // top of FlockAppInner: one finger dragging a photo a few hundred pixels
@@ -17757,12 +17787,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           src={cropImageSrc}
           alt="Crop"
           draggable={false}
+          onLoad={(e) => setCropWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight)}
           style={{
             position: 'absolute',
             top: '50%', left: '50%',
             transform: `translate(calc(-50% + ${cropOffsetRef.current.x}px), calc(-50% + ${cropOffsetRef.current.y}px)) scale(${cropZoom})`,
             maxWidth: 'none', maxHeight: 'none',
-            width: '100%', height: 'auto',
+            // The same fit confirmCrop draws: by height when wide, else by width.
+            width: cropWide ? 'auto' : '100%', height: cropWide ? '100%' : 'auto',
             objectFit: 'contain',
             pointerEvents: 'none',
           }}
@@ -18252,6 +18284,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       else setDmPinnedVenue(null);
     }).catch(() => {});
   }, [loadDmVenueVotes]);
+  readDmVenueSlotsRef.current = readDmVenueSlots;
 
   // Load messages when opening a DM conversation
   useEffect(() => {
