@@ -8993,7 +8993,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return redeemPendingInvite()
       .then((invite) => {
         const primed = takeBootRead('flocks');
-        return ((!invite && primed) || getFlocks()).then((data) => ({ data, invite }));
+        // A refused redeem changed nothing, so the primed list still holds.
+        return (((!invite || invite.refused) && primed) || getFlocks()).then((data) => ({ data, invite }));
       })
       .then(({ data, invite }) => {
         const mapped = (data.flocks || []).map(f => ({
@@ -9156,6 +9157,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (invite && invite.needsEmailVerification) {
           setVerifyPrompt(invite.flockName ? `join ${invite.flockName}` : 'join this flock');
           setVerifyNote('');
+        } else if (invite && invite.refused) {
+          // The link cannot be redeemed (turned off, plan over or full): the
+          // server's own sentence, once (services/inviteHandoff.js).
+          showToast(invite.message, 'error');
         } else if (invite) {
           openJoinedFlock(invite);
         }
@@ -9171,7 +9176,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setFlocksError(userMessage(err, 'Your flocks are not loading right now.'));
       })
       .finally(() => setFlocksLoading(false));
-  }, []);
+  }, [showToast]);
   // A flock invite kept through an unconfirmed sign-up is redeemed the moment
   // the address is confirmed. The join was refused for it and the sheet said
   // "Open it and you can join", but a yes from "I've confirmed" (or the quiet
