@@ -1235,7 +1235,7 @@ describe('App.js reads the tables for the dashboard and hands them down', () => 
   test('all four reach the dashboard beside the sensor data, and the venue\'s zone with them', () => {
     // Phase 2's reads sit between the hours and the tables in the same list
     // (venueTablesPhase2.test.js names them).
-    expect(APP).toMatch(/ownerSensorData,\s*ownerSensorHistory,\s*(?:ownerTableCameraLooks,\s*)?ownerTableHours,\s*(?:ownerTable\w+,\s*)*ownerTables,\s*ownerTablesLocked,\s*ownerTablesSeen,\s*ownerVenuePlaceId,\s*ownerVenueTimeZone,\s*promotions,/);
+    expect(APP).toMatch(/ownerSensorData,\s*ownerSensorHistory,\s*(?:ownerSensorStatus,\s*)?(?:ownerTableCameraLooks,\s*)?ownerTableHours,\s*(?:ownerTable\w+,\s*)*ownerTables,\s*ownerTablesLocked,\s*ownerTablesSeen,\s*ownerVenuePlaceId,\s*ownerVenueTimeZone,\s*promotions,/);
   });
 
   test('the venue\'s zone is the Google listing\'s, kept with its place, from every read the dashboard already makes of the listing', () => {

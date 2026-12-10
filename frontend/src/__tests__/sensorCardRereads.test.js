@@ -72,11 +72,12 @@ const reading = (h, ir) => ({ venue_place_id: 'P', recorded_at: hour(h), ir_beam
 
 /** A server that answers what it holds now, and a socket that is recorded. */
 function world() {
-  const server = { current: { sensor_data: null, recent_checkins: 3 }, history: [reading(18, 40)], fail: false };
+  const server = { current: { sensor_data: null, recent_checkins: 3 }, history: [reading(18, 40)], status: { devices: [] }, fail: false };
   const socket = { update: null, checkin: null };
   const api = {
     getSensorCurrent: jest.fn(() => (server.fail ? Promise.reject(new Error('down')) : Promise.resolve(server.current))),
     getSensorHistory: jest.fn(() => (server.fail ? Promise.reject(new Error('down')) : Promise.resolve({ readings: server.history }))),
+    getSensorStatus: jest.fn(() => (server.fail ? Promise.reject(new Error('down')) : Promise.resolve(server.status))),
     joinVenueRoom: jest.fn(),
     leaveVenueRoom: jest.fn(),
     onVenueSensorUpdate: (fn) => { socket.update = fn; return () => {}; },
@@ -86,19 +87,20 @@ function world() {
   return { server, socket, api };
 }
 
-const OWNER_NAMES = ['ownerVenuePlaceId', 'currentScreen', 'getSensorCurrent', 'getSensorHistory', 'setOwnerSensorData',
-  'setOwnerSensorHistory', 'ownerSensorRereadRef', 'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading'];
+const OWNER_NAMES = ['ownerVenuePlaceId', 'currentScreen', 'getSensorCurrent', 'getSensorHistory', 'getSensorStatus', 'setOwnerSensorData',
+  'setOwnerSensorHistory', 'setOwnerSensorStatus', 'ownerSensorRereadRef', 'joinVenueRoom', 'leaveVenueRoom', 'onVenueSensorUpdate', 'onVenueCheckin', 'foldSensorReading'];
 const TRIGGER_NAMES = ['sensorRereadSeenRef', 'reconnectTick', 'docVisible', 'sensorRereadRef', 'ownerSensorRereadRef'];
 
 function openOwnerCard() {
   const w = world();
-  const card = { data: null, history: [] };
+  const card = { data: null, history: [], status: null };
   const scope = {
     ...w.api,
     ownerVenuePlaceId: 'P',
     currentScreen: 'venueDashboard',
     setOwnerSensorData: (v) => { card.data = typeof v === 'function' ? v(card.data) : v; },
     setOwnerSensorHistory: (v) => { card.history = typeof v === 'function' ? v(card.history) : v; },
+    setOwnerSensorStatus: (v) => { card.status = typeof v === 'function' ? v(card.status) : v; },
     ownerSensorRereadRef: { current: null },
   };
   const effect = effectAfter('// Pull live sensor data + history for the dashboard analytics tab.', OWNER_NAMES);

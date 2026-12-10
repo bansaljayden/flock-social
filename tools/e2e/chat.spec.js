@@ -698,6 +698,37 @@ test.describe('flock chat, with two people watching it', () => {
     expect(errors.slice(before)).toEqual([]);
   });
 
+  test('a photo sent while replying carries the quote, and the reply bar comes down', async () => {
+    const before = errors.length;
+    test.setTimeout(90_000);
+    await requireLive(ada, bo);
+    const photo = path.join(__dirname, '..', '..', 'frontend', 'public', 'logo192.png');
+    const said = 'which place was this again';
+    await sendInFlock(ada.page, said);
+    await expect(bo.page.getByText(said)).toBeVisible({ timeout: 20_000 });
+
+    // Bo answers Ada's line with a photo. The quote used to go only with typed
+    // words: the photo left loose, and "Replying to" stayed up for the next
+    // thing he typed.
+    await pressAndHold(bo.page, bo.page.getByText(said));
+    await bo.page.getByRole('button', { name: 'Reply', exact: true }).click();
+    await expect(bo.page.getByRole('button', { name: 'Cancel reply' })).toBeVisible();
+    await bo.page.locator('input[type="file"]').first().setInputFiles(photo);
+    await expect(bo.page.getByRole('button', { name: 'Remove photo' })).toBeVisible({ timeout: 20_000 });
+    await bo.page.getByRole('button', { name: 'Send message' }).click();
+
+    // The bar is down for Bo, and both of them see the photo as an answer:
+    // Ada's line is on screen twice, once as itself and once as the quote
+    // over the photo. (The quote is plain text here, not a control, so it is
+    // counted by its words.)
+    await expect(bo.page.getByRole('button', { name: 'Cancel reply' })).toHaveCount(0, { timeout: 10_000 });
+    for (const who of [bo.page, ada.page]) {
+      await expect(who.getByText(said)).toHaveCount(2, { timeout: 25_000 });
+    }
+    await expect(bo.page.getByText(/^didn't send$/i)).toHaveCount(0);
+    expect(errors.slice(before)).toEqual([]);
+  });
+
   test('new messages land at the bottom and the thread is already scrolled there', async () => {
     const before = errors.length;
     const FILLER_LINES = 20;
