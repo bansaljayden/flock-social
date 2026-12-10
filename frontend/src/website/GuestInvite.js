@@ -143,13 +143,13 @@ const writeStore = (key, value) => {
 // the way the server compares names: case-folded, trimmed, one space.
 const sameGuestName = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g, ' ')
   === String(b || '').trim().toLowerCase().replace(/\s+/g, ' ');
-const carriedIdentityFor = (name, exceptKey) => {
+const carriedIdentityFor = (name, exceptKey, tried = []) => {
   try {
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i);
       if (!key || !key.startsWith('flock_guest_') || key === exceptKey) continue;
       const entry = readStore(key);
-      if (entry && entry.guestToken && sameGuestName(entry.name, name)) return entry.guestToken;
+      if (entry && entry.guestToken && sameGuestName(entry.name, name) && !tried.includes(entry.guestToken)) return entry.guestToken;
     }
   } catch {
     /* no storage, no memory */
@@ -979,7 +979,7 @@ export default function GuestInvite() {
     window.location.assign(where);
   };
 
-  const submitRsvp = async (status, carried = null) => {
+  const submitRsvp = async (status, carried = null, tried = []) => {
     if (busy && !carried) return;
     const typed = (editingName || !guest ? name : (guest.name || '')).trim();
     if (!typed) {
@@ -1029,12 +1029,14 @@ export default function GuestInvite() {
 
     // "Someone already answered as that name": if this device answered under
     // an earlier link to the same plan, that identity is the answer, and it
-    // is resent once. A token from some other plan falls through to the
-    // create path on the server and comes back refused the same way, at
-    // which point the sentence stands.
-    if (r.status === 409 && body && body.code === 'NAME_TAKEN' && !carried) {
-      const remembered = carriedIdentityFor(typed, storageKey);
-      if (remembered) return submitRsvp(status, remembered);
+    // is resent. A token from some other plan falls through to the create
+    // path on the server and comes back refused the same way; this device
+    // may hold that name for several plans, so the next one it holds is
+    // tried, three at most, and then the sentence stands. Trying only the
+    // first found left the right identity unsent behind another plan's.
+    if (r.status === 409 && body && body.code === 'NAME_TAKEN' && tried.length < 3) {
+      const remembered = carriedIdentityFor(typed, storageKey, tried);
+      if (remembered) return submitRsvp(status, remembered, [...tried, remembered]);
     }
 
     if (r.status === 404) {

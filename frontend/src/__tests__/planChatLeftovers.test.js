@@ -29,7 +29,7 @@ test('both photo pickers clear the input when they refuse a photo for its size',
 });
 
 test('a created bill empties its form', () => {
-  expect(CHAT).toMatch(/setBillSplit\(data\.bill\);\s*setShowCreateBill\(false\);\s*(\/\/[^\n]*\s*)*setBillTotal\(''\);\s*setBillPaidBy\(null\);\s*showToast\('Bill split created'\);/);
+  expect(CHAT).toMatch(/setBillSplit\(data\.bill\);\s*setShowCreateBill\(false\);\s*(\/\/[^\n]*\s*)*setBillTotal\(''\);\s*setBillPaidBy\(null\);\s*setBillTip\(18\);\s*showToast\('Bill split created'\);/);
 });
 
 test('the leave dialog closes on a settled refusal', () => {
