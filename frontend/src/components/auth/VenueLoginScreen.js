@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { login, signup, resendVerificationEmail } from '../../services/api';
+import { rememberVenueIntent } from '../../services/venueIntent';
 import useGoogleAuth, { isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
@@ -324,6 +325,9 @@ const VenueLoginScreen = ({ onLoginSuccess, onSwitchToUserLogin }) => {
           // that is treated as sent. Only an explicit false is a failed send.
           setLinkSent(data.verificationSent !== false);
           if (data.mailRefused) setMailRefused(true);
+          // The link in that email loads the app afresh, already signed in.
+          // This is what tells that load the account came to run a venue.
+          rememberVenueIntent();
           setAwaitingVerification(true);
           return;
         }
