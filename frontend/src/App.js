@@ -12083,6 +12083,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // your vote" about plans the person voted in yesterday, the exact lie its
   // own comment says was fixed, until they happened to open the flock.
   const votesLoadedRef = useRef(new Set());
+  // Each plan's line of vote writes (updateFlockVotes): the newest tap's
+  // number, how many are still open, the last one to wait on, and the tally
+  // a refusal goes back to.
+  const voteWritesRef = useRef(new Map());
   // A tally nobody could read is not a tally of nothing. The vote panel is a
   // decision surface, and it said "No votes yet. Be the first to suggest a
   // venue" when the read had failed.
@@ -12244,11 +12248,43 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // un-vote never left the browser.
     hapticTap();
     const myVote = optimistic.find(v => (v.voters || []).includes('You'));
-    const sync = myVote
-      ? voteForVenue(flockId, myVote.venue, myVote.place_id || null)
-      : clearVenueVote(flockId);
+    // ONE AT A TIME, AND THE NEWEST TAP WINS. Every tap used to go out at
+    // once, so two quick taps were two requests in flight: whichever answer
+    // came back last set the tiles, and the screen could settle on the first
+    // pick while the server held the second (or, when the requests crossed,
+    // the reverse). A first tap that failed after the second was made also
+    // rolled the tiles back over a second that had saved.
+    //
+    // Now a plan's vote writes form one line. Each waits for the one before
+    // it, a tap that a newer tap replaced while it waited is never sent, only
+    // the newest tap's answer sets the tiles, and a refusal puts back `base`:
+    // the last tally the server answered with, or the tiles from before the
+    // first tap of this burst, not whatever an unsaved earlier tap left.
+    const line = voteWritesRef.current.get(flockId) || { seq: 0, open: 0, tail: null, base: null };
+    voteWritesRef.current.set(flockId, line);
+    if (line.open === 0) line.base = previousVotes;
+    line.seq += 1;
+    line.open += 1;
+    const seq = line.seq;
+    const newest = () => line.seq === seq;
+    const send = () => {
+      if (!newest()) return Promise.resolve({ replaced: true });
+      return myVote
+        ? voteForVenue(flockId, myVote.venue, myVote.place_id || null)
+        : clearVenueVote(flockId);
+    };
+    const sync = line.tail ? line.tail.then(send) : send();
+    line.tail = sync.then(() => {}, () => {});
     sync
+      .finally(() => {
+        line.open -= 1;
+        if (line.open === 0) line.tail = null;
+      })
       .then((data) => {
+        if (data?.replaced) return;
+        // What the server holds now, whichever tap this was.
+        if (Array.isArray(data?.votes)) line.base = normalizeVotes(data.votes, meRef.current, line.base || []);
+        if (!newest()) return;
         setFlocks(prev => prev.map(f => (
           f.id === flockId ? { ...f, votes: normalizeVotes(data?.votes, meRef.current, f.votes) } : f
         )));
@@ -12263,11 +12299,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         else if (Array.isArray(data?.votes)) votesLoadedRef.current.add(flockId);
       })
       .catch((err) => {
-        if (previousVotes) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, votes: previousVotes } : f));
+        // A newer tap owns the tiles now, and its own answer will settle them.
+        if (!newest()) return;
+        const back = line.base;
+        if (back) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, votes: back } : f));
         // The tap buzzed as the vote landed on screen, so a refusal that puts
         // the tallies back buzzes too, in the pattern iOS keeps for "that did
         // not work". Not when no tally moved, and not for a dead session.
-        hapticRefused(err, !!previousVotes);
+        hapticRefused(err, !!back);
         // The tile has just moved back on its own, so the sentence has to name
         // the action that did not happen or the movement reads as a bug.
         // api.js words the offline and blocked-network cases; that sentence is
