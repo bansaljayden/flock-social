@@ -208,12 +208,12 @@ function callbackFrom(source, marker) {
 
 // loadFlocks, lifted and run against stand-ins for what it closes over.
 function liftedLoadFlocks({ invite, primed }) {
-  const state = { flocks: [], taken: 0, fresh: 0, opened: null, error: '', readAhead: null };
+  const state = { flocks: [], taken: 0, fresh: 0, opened: null, error: '', readAhead: null, toasts: [] };
   // eslint-disable-next-line no-new-func
   const loadFlocks = new Function(
     'useCallback', 'setFlocksLoading', 'setFlocksError', 'redeemPendingInvite', 'takeBootRead', 'getFlocks',
     'formatEventTime', 'resolveVenuePhoto', 'setFlocks', 'setPendingFlockInvites', 'setDeclinedFlockInvites',
-    'setVerifyPrompt', 'setVerifyNote', 'openJoinedFlock', 'prefetchUnreadRef',
+    'setVerifyPrompt', 'setVerifyNote', 'openJoinedFlock', 'prefetchUnreadRef', 'showToast',
     `${callbackFrom(app, 'const loadFlocks = useCallback(')}\nreturn loadFlocks;`,
   )(
     (fn) => fn, () => {}, (message) => { state.error = message; }, () => Promise.resolve(invite),
@@ -223,6 +223,7 @@ function liftedLoadFlocks({ invite, primed }) {
     (next) => { state.flocks = typeof next === 'function' ? next(state.flocks) : next; },
     () => {}, () => {}, () => {}, () => {}, (inv) => { state.opened = inv; },
     { current: (order) => { state.readAhead = order; } },
+    (message, type) => { state.toasts.push([message, type]); },
   );
   return { state, loadFlocks };
 }
@@ -251,6 +252,16 @@ describe('the loaders take the primed reads', () => {
     expect(state.flocks.map((f) => f.id)).toEqual([2]);
     expect(state.opened).toBe(invite);
     expect(state.error).toBe('');
+  });
+
+  test('an invite refused at boot: the primed list is still good, nothing opens, and the refusal is said', async () => {
+    const invite = { refused: true, message: 'This invite link is no longer active', flockName: 'Friday' };
+    const { state, loadFlocks } = liftedLoadFlocks({ invite, primed: PRIMED });
+    await loadFlocks();
+    expect(state.fresh).toBe(0);
+    expect(state.flocks.map((f) => f.id)).toEqual([1]);
+    expect(state.opened).toBeNull();
+    expect(state.toasts).toEqual([['This invite link is no longer active', 'error']]);
   });
 
   test('nothing primed: the loader reads as it always did', async () => {
