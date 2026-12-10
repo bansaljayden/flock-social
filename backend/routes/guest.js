@@ -10,7 +10,7 @@ const { rejectIfProfane } = require('../utils/moderation');
 // retire (whose name it has to carry), and lockVoteSlot the lock it takes
 // first; utils/guestRsvp.js has why for both.
 const {
-  guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL,
+  guestEntryId, carryGuestVote, lockVoteSlot, RETIRE_ON_LINK_JOIN_SQL, goingCount,
 } = require('../utils/guestRsvp');
 // Shape before content — see validators/shape.js. This router is the only
 // UNAUTHENTICATED write surface in the app and every value it takes is
@@ -2301,6 +2301,10 @@ router.post('/:token/join',
           if (res.locals.carriedVote) {
             await broadcastGuestVote(io, link.flock_id, res.locals.carriedVote.venueName);
           }
+          // With how many are going now, as the in-app accept sends it
+          // (utils/guestRsvp.js goingCount): a card that never held the
+          // retired guest row had nothing to take off its count above.
+          const going = await goingCount((q, p) => pool.query(q, p), link.flock_id);
           await emitToFlockExcludingBlocked(io, link.flock_id, req.user.id, 'flock_invite_responded', {
             flockId: link.flock_id,
             userId: req.user.id,
@@ -2308,6 +2312,7 @@ router.post('/:token/join',
             // req.user never carries the photo (utils/ownAvatar).
             userImage: await ownAvatar(req.user.id),
             action: 'accepted',
+            ...(going == null ? {} : { going }),
           });
         }
         const host = await pool.query('SELECT creator_id, name FROM flocks WHERE id = $1', [link.flock_id]);

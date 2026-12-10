@@ -132,6 +132,9 @@ function scriptAccept({ memberStatus = 'invited', transitions = true } = {}) {
   on(/^SELECT user_id FROM flock_members WHERE flock_id = \$1 AND status = 'accepted'/, () => ({ rows: [{ user_id: 9 }, { user_id: 11 }] }));
   on(/FROM user_blocks/, () => ({ rows: [] }));
   on(/^SELECT creator_id, name FROM flocks WHERE id = \$1$/, () => ({ rows: [{ creator_id: 9, name: 'Dinner' }] }));
+  // How many are going, read after the join for the event that announces it
+  // (utils/guestRsvp.js goingCount): the two members above and the joiner.
+  on(/status = 'accepted'\)::int AS members, .*::int AS guests$/, () => ({ rows: [{ members: 3, guests: 0 }] }));
 }
 
 function scriptRetire({ retired = [77], pick = null } = {}) {
@@ -196,6 +199,26 @@ test('open clients drop the guest entry before they hear about the join', async 
   // With the joiner's face. req.user never carries the photo, so this was null
   // on every join until it was read for the event (utils/ownAvatar.js).
   assert.strictEqual(emits[joined].payload.userImage, JOINER_PHOTO);
+  // And with how many are going now. A card that never loaded the guest rows
+  // had nothing to remove above, and adding one to its count would have
+  // counted this person twice.
+  assert.strictEqual(emits[joined].payload.going, 3);
+  const counted = at(/::int AS members, .*::int AS guests$/);
+  assert.ok(counted > at(/^COMMIT/), 'read after the join committed, not inside it');
+});
+
+test('a going count that cannot be read leaves the join announced without one', async () => {
+  scriptAccept();
+  scriptRetire();
+  // Registered after scriptAccept's, so put first to be the one that answers.
+  handlers.unshift([/::int AS members, .*::int AS guests$/, () => { throw new Error('connection lost'); }]);
+
+  const res = await accept({ guestTokens: [UUID] });
+  assert.strictEqual(res.status, 200, res.text);
+  await settle();
+  const joined = emits.find((e) => e.event === 'flock_invite_responded');
+  assert.ok(joined, 'the join is still announced');
+  assert.ok(!('going' in joined.payload), 'with no number, so a card adds one as before');
 });
 
 test('the retired row\'s vote comes across as one vote, under the vote routes\' lock', async () => {
@@ -220,7 +243,11 @@ test('an accept with nothing to carry costs nothing extra', async () => {
   scriptAccept();
   const res = await accept();
   assert.strictEqual(res.status, 200, res.text);
-  assert.strictEqual(ran(/guest_rsvps/).length, 0, 'no body, no guest statement');
+  // The one read of guest_rsvps left is the going count the join is announced
+  // with; nothing is retired, carried or written.
+  assert.strictEqual(ran(/^(UPDATE|INSERT|DELETE)\b.*guest_rsvps/).length, 0, 'no body, no guest row touched');
+  assert.strictEqual(ran(/guest_votes/).length, 0, 'and no vote looked for');
+  assert.strictEqual(ran(/guest_rsvps/).length, 1);
   assert.strictEqual(emits.filter((e) => e.event === 'content_removed').length, 0);
 });
 

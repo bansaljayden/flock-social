@@ -282,7 +282,42 @@ async function carryGuestVote(run, flockId, userId, guestRsvpIds) {
   return { venueName: row.venue_name, moved: true };
 }
 
+// HOW MANY ARE GOING, AS A CARD COUNTS IT: accepted members plus the link
+// guests who said yes and are still up. The same two counts the guest answer's
+// own announcement reads (routes/guest.js announceGuestRsvp), and the number
+// combineRsvpCounts calls `accepted`.
+//
+// For the "somebody joined" event. Its readers used to add one to whatever
+// they held, which is wrong in exactly one case: the joiner had already
+// answered the link as a guest. That guest row is retired and announced as
+// removed first, but a card that had never loaded the plan's guest list has no
+// row to remove and nothing to take off its count, so it then counted the
+// same person twice until its next read. A count read after the join is right
+// whatever the card held.
+//
+// Null when it cannot be read: the join is committed and announced either
+// way, and a reader with no number adds one as before. `query` is the
+// caller's (sql, params) function, so this file still holds no pool.
+const GOING_COUNT_SQL = `SELECT
+  (SELECT COUNT(*) FROM flock_members WHERE flock_id = $1 AND status = 'accepted')::int AS members,
+  (SELECT COUNT(*) FROM guest_rsvps WHERE flock_id = $1 AND status = 'in'
+     AND COALESCE(is_hidden, false) = false)::int AS guests`;
+
+async function goingCount(query, flockId) {
+  try {
+    const counted = await query(GOING_COUNT_SQL, [flockId]);
+    const row = counted && counted.rows && counted.rows[0];
+    if (!row) return null;
+    const total = Number(row.members) + Number(row.guests);
+    return Number.isInteger(total) && total >= 0 ? total : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 module.exports = {
+  GOING_COUNT_SQL,
+  goingCount,
   GUEST_ID_PREFIX,
   GUEST_RSVP_SELECT,
   guestEntryId,
