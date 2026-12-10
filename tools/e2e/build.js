@@ -49,6 +49,15 @@ function restore() {
 }
 
 log(`building with REACT_APP_API_URL=${API_BASE}`);
+// A stash still here means an earlier run was killed mid-build, and what sits
+// in frontend/build is that run's half-made e2e bundle (the one pointed at
+// 127.0.0.1), not anybody's real build. The rename below would fail onto the
+// existing folder on Windows and leave both in place, so the stash goes back
+// first, and this run stashes it again like any other.
+if (fs.existsSync(STASH)) {
+  log('an earlier run left frontend/build stashed; putting it back first');
+  restore();
+}
 if (fs.existsSync(CRA_BUILD)) fs.renameSync(CRA_BUILD, STASH);
 
 try {

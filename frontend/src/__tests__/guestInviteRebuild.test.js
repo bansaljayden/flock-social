@@ -943,7 +943,10 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
     for (const status of [400, 403, 404, 409, 429]) {
       handoff.rememberInvite(NEW_TOKEN);
       joinFlockByInviteToken.mockRejectedValue(fail(status));
-      expect(await handoff.redeemPendingInvite()).toBeNull();
+      // Reported as refused, once (inviteRefusalIsSaid.test.js), never a flock to open.
+      const result = await handoff.redeemPendingInvite();
+      expect(result.refused).toBe(true);
+      expect(result.flockId).toBeUndefined();
       expect(window.localStorage.getItem(KEY)).toBeNull();
     }
   });
@@ -980,11 +983,13 @@ describe('inviteHandoff: carrying the token across the auth round trip', () => {
     // Still kept, so the next boot after they click the link finishes the join.
     expect(handoff.pendingInvite()).not.toBeNull();
 
-    // A plain 403 with no flag is a refusal that will never change, and it
-    // stays silent and still clears.
+    // A plain 403 with no flag is a refusal that will never change: it is
+    // reported as refused rather than as a sheet, and it still clears.
     handoff.rememberInvite(NEW_TOKEN);
     joinFlockByInviteToken.mockRejectedValue(fail(403));
-    expect(await handoff.redeemPendingInvite()).toBeNull();
+    const plain = await handoff.redeemPendingInvite();
+    expect(plain.refused).toBe(true);
+    expect(plain.needsEmailVerification).toBeUndefined();
     expect(handoff.pendingInvite()).toBeNull();
   });
 

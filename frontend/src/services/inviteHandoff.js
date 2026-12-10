@@ -266,13 +266,29 @@ export async function redeemPendingInvite() {
     if (!keep && (status === 404 || status === 409 || status === 429 || status === 400 || status === 403)) {
       forgetInvite();
     }
-    // The one refusal the person can do something about, so it is the one
-    // refusal that gets reported instead of swallowed. Everything else here is
-    // either already finished (revoked, over, full) or will retry itself on the
-    // next boot (a dropped connection), and neither is worth interrupting
-    // somebody's first thirty seconds in the app to say.
+    // The one refusal the person can do something about, and the sheet that
+    // offers it.
     if (unverified) {
       return { needsEmailVerification: true, flockName: saved.flockName || null };
+    }
+    // A REFUSAL THAT WILL NOT CHANGE IS SAID, ONCE. The link was turned off,
+    // the plan is over or full, or a member has a block with them. This used
+    // to answer the same bare null as "nothing to redeem", on the reasoning
+    // that a finished trip was not worth interrupting somebody's first
+    // seconds in the app. But this is a person who made an account to get
+    // into that plan, and landing on an empty home screen with nothing said
+    // reads as the app having lost their join. The server wrote a sentence
+    // for each case (routes/guest.js POST /:token/join), so that is what is
+    // shown; the stash is already cleared above, so it is never said twice.
+    // A dropped connection or a server failure still says nothing: the stash
+    // is kept and the next boot tries again.
+    if (!keep && status >= 400 && status < 500) {
+      const said = err && err.data && typeof err.data.error === 'string' ? err.data.error.trim() : '';
+      return {
+        refused: true,
+        message: said || "That invite link didn't work. Ask them to send it again.",
+        flockName: saved.flockName || null,
+      };
     }
     return null;
   }
