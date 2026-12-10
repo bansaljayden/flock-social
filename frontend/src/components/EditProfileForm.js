@@ -37,6 +37,7 @@
  */
 import React from 'react';
 import Icons from './ui/Icons';
+import { canRecrop } from '../lib/avatarImage';
 import { updateProfile, resendVerificationEmail, userMessage } from '../services/api';
 import { connectSocket } from '../services/socket';
 import { syncPushRegistration } from '../services/firebase';
@@ -300,7 +301,7 @@ const EditProfileForm = ({
                       <button aria-label="Change your profile photo" className="hit44" onClick={() => setShowPicModal(true)} style={{ width: '80px', height: '80px', borderRadius: 'var(--r-pill)', background: colors.navyBg, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' }}>
                         {profilePic ? <img src={profilePic} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : Icons.user('white', 32)}
                       </button>
-                      <button className="hit44" onClick={() => { if (profilePic) { setCropImageSrc(profilePic); setCropZoom(1); setCropOffset({ x: 0, y: 0 }); } else { setShowPicModal(true); } }} style={{ marginTop: '6px', padding: '4px 12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: 'transparent', color: colors.steel, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>
+                      <button className="hit44" onClick={() => { if (canRecrop(profilePic)) { setCropImageSrc(profilePic); setCropZoom(1); setCropOffset({ x: 0, y: 0 }); } else { setShowPicModal(true); } }} style={{ marginTop: '6px', padding: '4px 12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: 'transparent', color: colors.steel, fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>
                         Edit photo
                       </button>
                     </div>

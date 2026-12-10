@@ -174,6 +174,9 @@ function conversation({ readAgoMs, screen = 'chatDetail', socketConnected = fals
     loadFlockVotes: (id) => reads.push(['votes', id]),
     refreshFlockRoster: (id) => reads.push(['roster', id]),
     loadDmMessages: (id, opts) => reads.push(['dm', id, opts]),
+    // The DM's venue votes and pinned place, read beside its messages
+    // (ninthTraceFixes.test.js).
+    readDmVenueSlotsRef: { current: (id) => reads.push(['dmSlots', id]) },
     setTimeout: (fn, ms) => { const t = nextTimer++; timers.set(t, { fn, ms }); return t; },
     clearTimeout: (t) => timers.delete(t),
   };
@@ -232,7 +235,9 @@ describe('the open conversation on the return', () => {
   test('a DM thread is read the same way', () => {
     const c = conversation({ readAgoMs: 1000, screen: 'dmDetail', doc: fakeDocument('hidden') });
     c.doc.show();
-    expect(c.reads).toEqual([['dm', 5, { keepOlder: true, anchor: NO_SNAPSHOT }]]);
+    // Its messages, and the venue votes and pinned place that are socket-only
+    // with no replay, as the plan chat's tally is.
+    expect(c.reads).toEqual([['dm', 5, { keepOlder: true, anchor: NO_SNAPSHOT }], ['dmSlots', 5]]);
   });
 
   test('coming back with the socket still up reads nothing, since nothing was missed', () => {

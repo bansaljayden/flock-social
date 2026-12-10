@@ -165,6 +165,9 @@ describe('a vote that did not save', () => {
       meRef: { current: { id: 1, name: 'Jay' } },
       showToast: jest.fn(),
       loadFlockVotes: jest.fn(),
+      // Which plans have a tally the home screen can go by: an answer that
+      // carries the tally adds the plan (ninthTraceFixes.test.js).
+      votesLoadedRef: { current: new Set() },
     };
     const names = Object.keys(scope);
     // eslint-disable-next-line no-new-func

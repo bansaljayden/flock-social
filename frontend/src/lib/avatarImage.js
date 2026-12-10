@@ -69,6 +69,14 @@ export function dataUrlToBlob(dataUrl) {
 // effect beside confirmCrop in App.js. A flock_ key, so sign-out sweeps it.
 export const AVATAR_REFIT_MARKER_KEY = 'flock_avatar_refit';
 
+// Whether the crop sheet can be opened on a picture that is already set.
+// Only an uploaded one, which is stored as a data URL. A generated avatar (and
+// a legacy /uploads/ path) is a link on the API's host: the sheet can show it,
+// but a canvas it has been drawn on cannot be read back, so Confirm always
+// answered "That photo couldn't be read. Pick another." on a sheet with no
+// picker. Those go to the photo options instead.
+export const canRecrop = (url) => typeof url === 'string' && url.startsWith('data:image/');
+
 // An uploaded avatar the list reads will hide. Only a data URL qualifies: a
 // DiceBear URL or a legacy /uploads/ path is short, and nothing here could
 // redraw it without a network read anyway.
