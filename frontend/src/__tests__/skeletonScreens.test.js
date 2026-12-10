@@ -414,7 +414,7 @@ describe('the boot paints, index.js then App.js', () => {
     expect(effect).toContain("if (authUser?.role !== 'venue_owner' && authUser?.role !== 'admin') return;");
     expect(effect).toContain('if (venueLoginFlag) return;');
     // Down when the read answers, either way.
-    expect(effect).toMatch(/\.catch\(\(\) => \{[^\n]*\}\)\s*\.finally\(\(\) => setVenueBootHold\(false\)\);/);
+    expect(effect).toMatch(/\.catch\(\(err\) => \{[\s\S]{0,400}?\n\s*\}\)\s*\.finally\(\(\) => setVenueBootHold\(false\)\);/);
     // Only ever in place of 'main', after every screen the launch can choose.
     expect(app).toContain("const venueBootHolding = venueBootHold && userMode === 'venue' && currentScreen === 'main';");
     const tail = app.slice(app.indexOf("if (currentScreen === 'adminRevenue') {"), app.indexOf('switch (currentTab) {', app.indexOf("if (currentScreen === 'adminRevenue') {")));

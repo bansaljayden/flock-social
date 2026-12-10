@@ -104,8 +104,9 @@ test('the admin and venue links are read once per page load, not on every profil
   // The You-tab row reads the profile itself (the boot routing does not run
   // again when the mode is already venue), under its own routing count.
   expect(app).toMatch(/const openVenueDashboard = useCallback\(\(\) => \{\s*setUserMode\('venue'\);[\s\S]{0,600}?const gen = \+\+venueRouteGenRef\.current;\s*getVenueProfile\(\)\.then\(\(p\) => \{\s*if \(gen !== venueRouteGenRef\.current\) return;\s*setShowVenueOnboarding\(!\(p && p\.business_name\)\);/);
-  // A profile read answers only while no newer choice has been made.
-  expect((app.match(/if \(launchChoseScreenRef\.current \|\| gen !== venueRouteGenRef\.current\) return;/g) || []).length).toBe(2);
+  // A profile read answers only while no newer choice has been made: both
+  // routes, when the read answers and when it fails.
+  expect((app.match(/if \(launchChoseScreenRef\.current \|\| gen !== venueRouteGenRef\.current\) return;/g) || []).length).toBe(4);
 });
 
 test('one door per mode under You, admin choices end a venue read in flight, and onboarding closing reloads the dashboard', () => {
