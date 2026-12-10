@@ -114,6 +114,7 @@ function dmList({ threads = [], deleted = [] } = {}) {
     deletedDmUserIds: state.deleted,
     sendFriendRequest: () => Promise.resolve(),
     showToast: noop,
+    needsEmailVerification: () => false,
     setDeletedDmUserIds: set('deleted'),
     setDirectMessages: set('threads'),
     setSelectedDmId: set('selected'),
