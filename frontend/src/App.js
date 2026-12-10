@@ -14737,7 +14737,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           const alreadyMember = (f.members || []).some(m => m.id === data.userId);
           return {
             ...f,
-            memberCount: (f.memberCount || 0) + 1,
+            // The server's own count, read after the join, when the event
+            // carries one. Adding one was wrong for a joiner who had already
+            // answered the invite link as a guest: that answer is retired and
+            // announced as removed first, but a card that never loaded the
+            // plan's guests had no row to remove and nothing to take off, and
+            // then counted the same person twice until its next read. Less
+            // the members this viewer has hidden, as the guest answer's count
+            // is below.
+            memberCount: Number.isFinite(data.going)
+              ? Math.max(0, Number(data.going) - (f.hiddenAccepted || 0))
+              : (f.memberCount || 0) + 1,
             // The plan screen's loader keeps an invited member's row, so the
             // joiner can be here already, as 'invited'. Left that way, their
             // face stayed off the Going row, and the count with it, until the
