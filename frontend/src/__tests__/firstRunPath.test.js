@@ -216,7 +216,11 @@ describe('the confirmation link says what happened', () => {
 
   it('the notice is rendered whether or not this device holds a session', () => {
     const app = codeOnly(APP);
-    expect(app).toMatch(/const noticeText = linkNote \|\| sessionNote/);
+    expect(app).toMatch(/const noticeText = linkText \|\| sessionNote/);
+    // linkText is linkNote, except that a good link opened where nobody is
+    // signed in sends the person back to the app they signed up in.
+    expect(app).toMatch(/const linkText = \(linkNote === EMAIL_VERIFIED_COPY\[1\] && !authUser && !isNativeShell\(\)\)\s*\? EMAIL_VERIFIED_SIGNED_OUT_COPY\s*: linkNote;/);
+    expect(APP).toMatch(/const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed\. Go back to the Flock app, or sign in here\.';/);
     // Two render sites: the signed-out auth screens already had one, and the
     // signed-in tree is the one that was silent. The link can be opened in a
     // browser that is already signed in.
