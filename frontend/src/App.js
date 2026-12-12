@@ -24491,6 +24491,16 @@ const EMAIL_VERIFIED_COPY = {
   error: 'We could not confirm your email just now. Open the link again in a minute.',
 };
 
+// THE GOOD LINK, OPENED WHERE NOBODY IS SIGNED IN. Somebody who signs up in
+// the iPhone app taps the link in Mail, and Mail opens Safari, not the app.
+// Safari holds no session, so the line above sat on a sign-in screen and read
+// as "now sign in here": an account made in the app on 2026-12-11 did exactly
+// that, signed in to the website a minute after confirming, was asked for a
+// date of birth the app never asks for, and spent its first five minutes on
+// the website while the app, already signed in, waited. The way on is back to
+// the app, and the website is still there for somebody who signed up on it.
+const EMAIL_VERIFIED_SIGNED_OUT_COPY = 'Your email is confirmed. Go back to the Flock app, or sign in here.';
+
 // Read once, at module evaluation, and taken off the address bar as it is read.
 // Module scope rather than a state initialiser on purpose: stripping the
 // parameter is a side effect, and StrictMode runs an initialiser twice, so the
@@ -24941,7 +24951,10 @@ const FlockApp = () => {
   // heading and profile button. NoticeBar publishes its height while it is up
   // and index.css counts that in --safe-top, so every screen starts below it
   // (components/NoticeBar.js has the measurements).
-  const noticeText = linkNote || sessionNote || (!authUser ? (checkinNote || inviteNote) : '');
+  const linkText = (linkNote === EMAIL_VERIFIED_COPY[1] && !authUser && !isNativeShell())
+    ? EMAIL_VERIFIED_SIGNED_OUT_COPY
+    : linkNote;
+  const noticeText = linkText || sessionNote || (!authUser ? (checkinNote || inviteNote) : '');
   const notice = noticeText ? (
     <NoticeBar onDismiss={() => { setLinkNote(''); setSessionNote(''); setCheckinNote(''); setInviteNote(''); }}>
       {withSupportAddress(noticeText)}

@@ -62,6 +62,6 @@ test('a signed-out tap is told the check-in is saved once they sign in', () => {
   expect(app).toMatch(/const \[checkinNote, setCheckinNote\] = useState\(\(\) => \(/);
   expect(app).toMatch(/'Sign in and this check-in is saved to your account\.'/);
   // The invite note shares the same bar since 2026-09-04.
-  expect(app).toMatch(/const noticeText = linkNote \|\| sessionNote \|\| \(!authUser \? \(checkinNote \|\| inviteNote\) : ''\);/);
+  expect(app).toMatch(/const noticeText = linkText \|\| sessionNote \|\| \(!authUser \? \(checkinNote \|\| inviteNote\) : ''\);/);
   expect(app).toMatch(/setLinkNote\(''\); setSessionNote\(''\); setCheckinNote\(''\); setInviteNote\(''\);/);
 });
