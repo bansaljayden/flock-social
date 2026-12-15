@@ -176,20 +176,59 @@ async function newPerson(browser, name, errors, { live: needsLive = true } = {})
   return { context, page, email, name, offences, live };
 }
 
-/** The same person again, on a later worker. Sign in, do not sign up. */
+/**
+ * The same person again, on a later worker. Sign in, do not sign up.
+ *
+ * A sign-in that does not take closes the phone it opened. It used to leave
+ * it: the caller only ever closed the people who HAD come back, so the one who
+ * had not stayed on the sign-in screen, refused, for the rest of that worker's
+ * run, and every later spec on that worker shared its browser with it.
+ */
 async function returningPerson(browser, person, errors) {
   const context = await openPhone(browser);
-  const page = await context.newPage();
-  failOnPageErrors(page, errors);
-  const live = trackLiveConnection(page);
-  const offences = pinToLocalApi(page);
-  await page.goto('/app');
-  await page.getByRole('textbox', { name: /email/i }).fill(person.email);
-  await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page.getByRole('button', { name: /^Messages(,|$)/ })).toBeVisible({ timeout: 25_000 });
-  await waitForLive(page, live, 60_000);
-  return { context, page, ...person, offences, live };
+  try {
+    const page = await context.newPage();
+    failOnPageErrors(page, errors);
+    const live = trackLiveConnection(page);
+    const offences = pinToLocalApi(page);
+    await page.goto('/app');
+    await page.getByRole('textbox', { name: /email/i }).fill(person.email);
+    await page.getByRole('textbox', { name: /password/i }).first().fill(PASSWORD);
+    await page.getByRole('button', { name: /^sign in$/i }).click();
+    await expect(page.getByRole('button', { name: /^Messages(,|$)/ })).toBeVisible({ timeout: 25_000 });
+    await waitForLive(page, live, 60_000);
+    return { context, page, ...person, offences, live };
+  } catch (err) {
+    try { await context.close(); } catch { /* gone */ }
+    throw err;
+  }
+}
+
+/**
+ * Are the recorded people accounts in THIS stack's database?
+ *
+ * The record lives in the temp folder for 45 minutes and every stack starts
+ * with an empty database, so a second run inside that time read the first
+ * run's people. Each `cast` then spent 25 seconds watching a sign-in that
+ * could not work before it gave up and built new ones, once per group of
+ * specs per worker. Two full runs half an hour apart took 18 minutes instead
+ * of 13 and lost three specs each to their time limits. Asking the database
+ * first costs one query.
+ */
+async function castIsFromThisStack(saved) {
+  const emails = (saved.people || []).map((p) => String(p.email || '').toLowerCase());
+  if (emails.length === 0) return false;
+  const client = new Client({ connectionString: PG_URL });
+  await client.connect();
+  try {
+    const found = await client.query(
+      'SELECT COUNT(*)::int AS n FROM users WHERE LOWER(email) = ANY($1::text[])',
+      [emails]
+    );
+    return found.rows[0].n === emails.length;
+  } finally {
+    await client.end();
+  }
 }
 
 /**
@@ -199,15 +238,17 @@ async function returningPerson(browser, person, errors) {
  * through to building them from scratch again.
  */
 async function cast(key, browser, errors, make) {
-  const saved = readCast(key);
+  const recorded = readCast(key);
+  const saved = recorded && await castIsFromThisStack(recorded).catch(() => false) ? recorded : null;
   if (saved) {
     const people = [];
     try {
       for (const person of saved.people) people.push(await returningPerson(browser, person, errors));
       return { people, extra: saved.extra || null };
     } catch {
-      // Most likely a stack that has been thrown away and rebuilt since, so
-      // the accounts no longer exist. Drop whatever did open and make new ones.
+      // The accounts are in this database (asked above), so this is a sign-in
+      // that did not take. Drop whoever did open and make new ones; the one
+      // that failed has closed its own phone.
       for (const p of people) { try { await p.context.close(); } catch { /* gone */ } }
     }
   }
