@@ -191,6 +191,8 @@ export default function CreateScreen({
   // The venue sheet, for the picked venue's photo and name.
   openVenueDetail,
   selectedVenueForCreate,
+  // The plan, said in the direct message a one-person plan becomes.
+  sendPlanToDm,
   setCurrentScreen,
   setCurrentTab,
   setFlockBudgetContext,
@@ -237,6 +239,17 @@ export default function CreateScreen({
     // what the read-back line above it claims is about to happen.
     const dmTarget = flockFriends.length === 1 && flockFriends[0]?.id ? flockFriends[0] : null;
     const dmFirstName = dmTarget ? String(dmTarget.name || '').split(' ')[0] : '';
+    // A direct message needs no name, so the "give the flock a name" line from
+    // an earlier tap goes the moment one person is picked. It stayed up, red
+    // and announced as invalid, under a button that now read Message.
+    useEffect(() => {
+      if (dmTarget && flockNameError) setFlockNameError('');
+    }, [dmTarget, flockNameError, setFlockNameError]);
+    // Did the person pick the day or the hour? Tonight at 9 PM is where the
+    // form starts (App.js flockDate and flockTime), so only a move off it is a
+    // choice. A direct message with no name and no venue still says a time
+    // that was picked, and says nothing for one that was not.
+    const whenChosen = flockDate !== 'Tonight' || flockTime !== '9 PM';
 
     // THE MADE STEP'S STATE, and it is local on purpose. `made` holds the
     // flock row the create just returned, and it is null for the life of
@@ -260,7 +273,11 @@ export default function CreateScreen({
     }, [made]);
 
     const handleCreate = async () => {
-      if (!flockName.trim()) {
+      // A name is what a flock's invite says, so a flock needs one. A direct
+      // message does not: the button reads "Message Dana", and answering that
+      // tap with "Name your flock first" asked for something the screen had
+      // just said it was not making.
+      if (!flockName.trim() && !dmTarget) {
         setFlockNameError('Give the flock a name so your friends know what they are saying yes to.');
         showToast('Name your flock first', 'error');
         const input = document.getElementById('flock-name-input');
@@ -276,12 +293,23 @@ export default function CreateScreen({
       // and then wiped the name, the venue, the date, the time and the budget
       // on the way out, with no toast and no undo. The footer and the button
       // now name the DM and the person before the tap (see dmTarget below), and
-      // NOTHING is cleared here: come back, add a second person, and everything
-      // you typed is still on the screen.
+      // NOTHING is cleared here.
+      //
+      // AND THE PLAN GOES WITH IT (2026-12-15). The thread this opened was
+      // empty: the name, the day and hour and the venue all stayed behind on
+      // this form, so the plan had to be typed a second time into the chat.
+      // It is now said there, by the DM's own send path: the name and the
+      // time as one line, then the venue as the card every other "share a
+      // place" door posts (lib/planAsDm.js). App.js clears the form once the
+      // server has stored the plan, the way a made flock clears it. Until
+      // then everything typed is still here, which is where it stays while a
+      // send is refused (somebody who has not accepted a friend request yet):
+      // come back, add a second person, and it is a flock.
       const invitedFriends = flockFriends.filter(f => f.id);
       if (invitedFriends.length === 1) {
         const friend = invitedFriends[0];
         startNewDmWithUser({ id: friend.id, name: friend.name, profile_image_url: friend.profile_image_url || null });
+        sendPlanToDm(friend.id, { name: flockName.trim(), when: whenLong, venue: selectedVenueForCreate, whenChosen });
         return;
       }
       setIsLoading(true);
@@ -311,6 +339,13 @@ export default function CreateScreen({
       const capturedBudgetCtx = flockBudgetContext;
       const capturedGhostMode = flockGhostMode;
       setFlockName(''); setFlockFriends([]); setInviteSearch(''); setInviteResults([]); setFlockCashPool(false); setFlockBudgetContext('dinner'); setFlockGhostMode(true); setSelectedVenueForCreate(null);
+      // The day and the hour go back to where the form starts them too. They
+      // used to stay, and `whenChosen` above reads a day or hour that is
+      // anywhere else as one the person picked: the next person messaged from
+      // an otherwise empty form was sent this flock's time.
+      const capturedDate = flockDate;
+      const capturedTime = flockTime;
+      setFlockDate('Tonight'); setFlockTime('9 PM');
 
       try {
         const data = await apiCreateFlock({ name: capturedName, venue_name: venueName, venue_address: venueAddr, venue_id: venueId, venue_latitude: venueLat || undefined, venue_longitude: venueLng || undefined, venue_rating: venueRating || undefined, venue_photo_url: venuePhoto || undefined, event_time: capturedEventTime, invited_user_ids: invitedIds.length > 0 ? invitedIds : undefined, budget_enabled: capturedBudget || undefined, budget_context: capturedBudget ? capturedBudgetCtx : undefined, ghost_mode_enabled: capturedBudget ? capturedGhostMode : undefined });
@@ -419,6 +454,8 @@ export default function CreateScreen({
         setFlockCashPool(capturedBudget);
         setFlockBudgetContext(capturedBudgetCtx);
         setFlockGhostMode(capturedGhostMode);
+        setFlockDate(capturedDate);
+        setFlockTime(capturedTime);
         setIsLoading(false);
       }
     };
@@ -916,7 +953,10 @@ export default function CreateScreen({
             <span aria-hidden="true" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', flexShrink: 0 }}>·</span>
             <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
               {dmTarget ? `Just ${dmTarget.name}` : flockFriends.length === 0 ? 'Just you so far' : `You and ${flockFriends.length} more`}
-              {selectedVenueForCreate && !dmTarget ? ` at ${selectedVenueForCreate.name}` : ''}
+              {/* The venue is read back for a direct message too: it goes
+                  into that thread as a card now, so leaving it off said less
+                  than the tap does. */}
+              {selectedVenueForCreate ? ` at ${selectedVenueForCreate.name}` : ''}
               {!selectedVenueForCreate && !dmTarget ? ', venue by vote' : ''}
             </span>
           </div>
