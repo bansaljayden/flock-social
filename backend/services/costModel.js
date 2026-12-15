@@ -707,13 +707,13 @@ const RECONCILED = {
       // expense row whose replaces_line is 'railway' still stands in for it.
       id: 'railway',
       label: 'Railway (backend and Postgres)',
-      usdPerMonth: 33.40,
-      asOf: '2026-11-05',
-      // The latest receipt, paid 2026-10-15. The one before it was $24.52 for
-      // Aug 15 to Sep 15 (receipt of 2026-09-15).
-      previous: { usdPerMonth: 42.99, period: 'Sep 15 to Oct 15, 2026', paidOn: '2026-10-15' },
+      usdPerMonth: 30.56,
+      asOf: '2026-12-15',
+      // The latest receipt, paid 2026-11-15. The one before it was $42.99 for
+      // Sep 15 to Oct 15 (receipt of 2026-10-15).
+      previous: { usdPerMonth: 33.26, period: 'Oct 15 to Nov 15, 2026', paidOn: '2026-11-15' },
       readFrom: 'the estimated bill `railway usage` prints for the current billing period',
-      note: 'Railway\'s own estimated bill for the Oct 15 to Nov 15, 2026 billing period (Oct 16 to Nov 16 in UTC, as `railway usage` prints it): $33.40 as `railway usage` printed it on 2026-11-05, with $21.90 of usage billed so far, $15.74 of it memory, $2.83 egress, $1.77 backups, $1.01 volume and $0.54 CPU (`railway usage --json`). By service, Postgres is $18.94 of the $21.90 ($12.93 of that memory), the API $2.02 and the BestTime collector $0.66 (`railway usage projects`). The last bill, for Sep 15 to Oct 15, 2026, was $42.99, paid on 2026-10-15 (Railway\'s receipt of that day): $42.99 of usage, $32.66 of it memory, plus the $20 Pro plan, less the $20 of usage the plan includes. The one before, Aug 15 to Sep 15, was $24.52, $19.55 of it memory. Memory drove that rise: over the 7 days to 2026-10-03 Postgres averaged 3.24 GB of memory (peak 4.61), mostly page cache, until a 2 GB memory limit went on the database on 2026-10-08. It has stayed under the limit since (a 1.95 GB average over the 7 days to 2026-11-05, Railway service metrics), which is why this period\'s estimate is below the last bill. Each bill is the $20 Pro plan fee plus whatever usage runs past the $20 of credit the plan includes, so it moves with compute and volume from one period to the next. Each new period\'s figure is recorded in the reconciled-cost form on the admin dashboard\'s Costs tab, and a saved entry replaces this one.',
+      note: 'Railway\'s own estimated bill for the Nov 15 to Dec 15, 2026 billing period (Nov 16 to Dec 16 in UTC, as `railway usage` prints it): $30.56 as `railway usage` printed it on 2026-12-15, the last day of the period, with $30.30 of usage billed so far, $18.39 of it memory, $5.10 egress, $3.31 volume, $2.88 backups and $0.63 CPU (`railway usage --json`). By service, Postgres is $23.12 of the $30.30 ($11.49 of that memory), the API $5.89 and the BestTime collector $0.88 (`railway usage projects`). The last bill, for Oct 15 to Nov 15, 2026, was $33.26, paid on 2026-11-15 (Railway\'s receipt of that day): $33.26 of usage, $23.84 of it memory, plus the $20 Pro plan, less the $20 of usage the plan includes. The one before, Sep 15 to Oct 15, was $42.99, $32.66 of it memory, and Aug 15 to Sep 15 was $24.52. Memory drove the October figure: over the 7 days to 2026-10-03 Postgres averaged 3.24 GB of memory (peak 4.61), mostly page cache, until a 2 GB memory limit went on the database on 2026-10-08. Both periods since have cost less. Each bill is the $20 Pro plan fee plus whatever usage runs past the $20 of credit the plan includes, so it moves with compute and volume from one period to the next. Each new period\'s figure is recorded in the reconciled-cost form on the admin dashboard\'s Costs tab, and a saved entry replaces this one.',
     },
   ],
   note: 'Read off the vendor billing pages by hand. Nothing in the app can verify this, so each line is only as current as the date beside it.',
