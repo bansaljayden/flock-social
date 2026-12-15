@@ -80,3 +80,22 @@ test('the story and the bios are filled out: no "coming soon", first line kept, 
   // "High School", so this reads only the story and the people).
   expect(`${story.textContent} ${people.textContent}`).not.toMatch(/Moravian|High School|Academy/i);
 });
+
+test('each person has a LinkedIn link of their own, under the name, with no tracking on it', () => {
+  const people = Array.from(page().querySelectorAll('.ab-person'));
+  const links = people.map((p) => p.querySelector('.ab-link a'));
+  expect(links.map((a) => a.getAttribute('href'))).toEqual([
+    'https://www.linkedin.com/in/jayden-bansal-9b968a3bb',
+    'https://www.linkedin.com/in/asad-ali-ba0a41336',
+  ]);
+  for (const [i, a] of links.entries()) {
+    // A profile address copied from the LinkedIn app ends in ?utm_source=...
+    expect(a.getAttribute('href')).not.toMatch(/[?#]/);
+    expect(a.textContent).toBe('LinkedIn');
+    expect(a.getAttribute('target')).toBe('_blank');
+    expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(a.closest('.ab-link').previousElementSibling.tagName).toBe('H3');
+    // Both read "LinkedIn", so the name is what tells them apart out loud.
+    expect(a.getAttribute('aria-label')).toBe(`${['Jayden Bansal', 'Asad Ali'][i]} on LinkedIn`);
+  }
+});

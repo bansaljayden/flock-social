@@ -63,9 +63,40 @@
   text-wrap: balance;
 }
 .rs-paper-by { font-size: 15px; color: var(--cream-2); margin: 0 0 18px !important; }
-/* The paper and its full technical version, side by side; they stack when the
-   row is too narrow for both. */
+/* A row of buttons under a paper's citation; they wrap when the row is too
+   narrow for all of them. */
 .rs-paper-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* The research page's rows (.rs-paper-lines) are three lines: the summary,
+   then each paper with its archive link (arXiv, Zenodo) beside it, so a reader
+   can see which link goes with which paper. Each pair takes a whole line and
+   never breaks apart. The wider pair, the forecast's, is 346px (254 + 10 +
+   82): in a line narrower than that every button tightens, which brings it to
+   296px, and in a line narrower still each paper's label takes two lines
+   beside its link. Left to wrap on their own the pairs split unevenly: on a
+   390px phone (a 335px line) Owl's fits and the forecast's does not, so arXiv
+   dropped to a line of its own while Zenodo stayed beside its paper. The line
+   is the container because its width, not the screen's, decides. */
+.rs-paper-lines { container-type: inline-size; }
+.rs-paper-pair { flex: 1 1 100%; display: flex; gap: 10px; align-items: center; min-width: 0; }
+.rs-paper-pair > .lp-btn { flex: none; }
+.rs-paper-pair > .lp-btn:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: 46px;
+  padding-block: 5px;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+@container (max-width: 351px) {
+  .rs-paper-lines .lp-btn { padding-inline: 14px; font-size: 14px; }
+  .rs-paper-pair { gap: 8px; }
+}
+@container (max-width: 296px) {
+  .rs-paper-pair > .lp-btn:first-child { max-width: 11.5em; }
+}
 
 /* Body sections */
 .rs h2 { margin: 0 0 20px; }
@@ -191,11 +222,16 @@
   .rs-thumb img { width: 96px; }
   .rs-row { grid-template-columns: minmax(0, 1fr); }
 }
-/* At 320 the card's button beside a 96px page ran 19px past the edge, so the
-   narrowest phones stack the page above its citation. */
-@media (max-width: 420px) {
+/* Phones stack the page above its citation. Beside a 96px page the buttons
+   had 256px on a 430px phone, and a paper with its archive link needs 296.
+   Stacked, the title has the whole width, and near 387px of it (a 445px
+   screen) it is two lines in the fallback face and three in Fraunces, so the
+   lines under it jumped 24px when the face arrived. 18em keeps it at three
+   lines in both, as it is on every narrower phone. */
+@media (max-width: 480px) {
   .rs-paper { grid-template-columns: minmax(0, 1fr); }
   .rs-thumb img { width: 112px; }
+  .rs-paper-title { max-width: 18em; }
 }
 
 /* The birds (see LandingPage.css): Flux's sensor beside the two questions,

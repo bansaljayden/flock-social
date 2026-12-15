@@ -7,7 +7,7 @@ import SiteNav, { useSiteMenu } from './SiteNav';
 import { shareThisPage } from './shareCard';
 import { citePaper } from './scholarCitation';
 import {
-  OWL_PAGE, OWL_URL, OWL_PAGES, OWL_TITLE, OWL_AUTHOR, OWL_INSTITUTION, OWL_ABSTRACT, OWL_CITATION,
+  OWL_PAGE, OWL_URL, OWL_PAGES, OWL_TITLE, OWL_AUTHOR, OWL_INSTITUTION, OWL_ABSTRACT, OWL_CITATION, OWL_DOI_URL,
 } from './owlPaper';
 
 const DESCRIPTION = 'Owl is a small thermal vision model that counts the people in a room and identifies no one. The abstract of the research paper, and the paper itself.';
@@ -64,6 +64,7 @@ export default function OwlPaperPage() {
               <a className="lp-btn lp-btn-cream" href={OWL_URL} target="_blank" rel="noopener noreferrer">
                 Read the paper (PDF, {OWL_PAGES} pages)
               </a>
+              <a className="lp-btn lp-btn-ghost" href={OWL_DOI_URL} aria-label="Owl paper on Zenodo" target="_blank" rel="noopener noreferrer">Zenodo</a>
               <a className="lp-btn lp-btn-ghost" href="/research">All of the research</a>
             </div>
           </div>

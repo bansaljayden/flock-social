@@ -20,6 +20,11 @@
 export const OWL_PAGE = '/papers/owl';
 export const OWL_URL = '/papers/flock-owl-paper.pdf';
 export const OWL_PAGES = 15;
+// The paper's archived copy and its DOI (Zenodo, published 2026-12-15). The
+// record holds the paper's full edition; the PDF this site serves is the site
+// edition, so OWL_CITATION keeps pointing Scholar at the site's own file.
+export const OWL_DOI = '10.5281/zenodo.25256035';
+export const OWL_DOI_URL = `https://doi.org/${OWL_DOI}`;
 export const OWL_TITLE = 'Owl: A Real-Time Thermal Vision Model for Counting People in Restaurants and Other Venues';
 export const OWL_AUTHOR = 'Jayden Bansal';
 export const OWL_INSTITUTION = 'Flock Social LLC';
