@@ -69,6 +69,14 @@ const CARDS = [
     </div>`,
   },
   {
+    route: '/papers/owl',
+    name: 'owl-paper',
+    title: 'Owl, a thermal vision model',
+    line: 'The research paper on counting the people in a room from their heat.',
+    alt: 'Owl, a thermal vision model for counting people. The first page of the research paper.',
+    panel: `<div class="panel navy"><img class="page alone" src="${img.owl}" alt=""></div>`,
+  },
+  {
     route: '/ai',
     name: 'ai',
     title: 'How the AI works',
@@ -131,6 +139,7 @@ const page = (card) => `<!doctype html>
   .page { position: absolute; width: 300px; border-radius: 4px; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
   .page.back { left: 56px; top: 92px; transform: rotate(-5deg); }
   .page.front { left: 214px; top: 58px; transform: rotate(3deg); }
+  .page.alone { width: 340px; left: 110px; top: 95px; transform: rotate(2deg); }
   .plate { position: absolute; left: 40px; right: 40px; top: 94px; border-radius: 22px; overflow: hidden; }
   .plate img { display: block; width: 100%; }
   .people { display: flex; align-items: center; justify-content: center; gap: 44px; }

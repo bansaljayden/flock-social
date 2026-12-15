@@ -971,6 +971,16 @@ const PAGES = [
     load: () => import('./website/ResearchPage'),
     Loading: PaperLoading,
   },
+  {
+    // Owl's paper on a page of its own: the title, the author, the abstract
+    // and the PDF, with the tags Google Scholar indexes a paper by
+    // (website/owlPaper.js says why it is not a section of /research). Linked
+    // from /research.
+    id: 'owl-paper',
+    test: (p) => p === '/papers/owl',
+    load: () => import('./website/OwlPaperPage'),
+    Loading: PaperLoading,
+  },
   // One plan from the first invite to the bill, the venue side, the four AIs
   // and the pitch video. Linked from the site menu and the footer. The chunk
   // is named for the Pages preload, like the landing page's. It describes

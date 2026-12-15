@@ -73,6 +73,8 @@ const PAGES = [
   // /research is set on the landing page's stylesheet, so its way home is the
   // wordmark in the top bar (.lp-brand) rather than the paper pages' back link.
   { file: 'ResearchPage.js', route: '/research', title: 'Research: forecasting and counting crowds | Flock', back: '.lp-brand' },
+  // Owl's paper on its own page, on the research page's stylesheets.
+  { file: 'OwlPaperPage.js', route: '/papers/owl', title: 'Owl: a thermal vision model for counting people | Flock', back: '.lp-brand' },
 ];
 
 const load = (file) => {
@@ -340,6 +342,7 @@ describe('the prerendered pages carry their own link card', () => {
     { route: '/how-it-works', file: 'HowItWorksPage.js' },
     { route: '/about', file: 'AboutPage.js' },
     { route: '/research', file: 'ResearchPage.js' },
+    { route: '/papers/owl', file: 'OwlPaperPage.js' },
     { route: '/flux', file: 'FluxPage.js' },
     { route: '/ai', file: 'AiPage.js' },
   ];

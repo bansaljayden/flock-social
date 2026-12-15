@@ -810,8 +810,8 @@ const PAGE_BLOCKS = {
 
 // The pages sitemap.xml lists, so a crawler that lands on one document can
 // discover the rest; /pro is in neither, and the two lists change together.
-// /how-it-works, /ai, /flux and /research are prerendered HTML for every
-// visitor (scripts/build-cloudflare.js PRERENDER). /guidelines and
+// /how-it-works, /ai, /flux, /research and /papers/owl are prerendered HTML
+// for every visitor (scripts/build-cloudflare.js PRERENDER). /guidelines and
 // /delete-account have no bot rendering yet; the links still resolve for the
 // JS-rendering crawlers and for humans.
 const NAV_LINKS = [
@@ -820,6 +820,7 @@ const NAV_LINKS = [
   ['/ai', 'How the AI works: the four models in Flock'],
   ['/flux', 'Flux: the people counter for venues'],
   ['/research', 'Research: how the crowd forecast and the people counter were tested'],
+  ['/papers/owl', 'The Owl paper: a thermal vision model for counting people'],
   ['/about', 'About: who makes Flock and where things stand'],
   ['/support', 'Support and common questions'],
   ['/privacy', 'Privacy Policy'],
