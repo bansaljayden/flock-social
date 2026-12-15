@@ -446,7 +446,9 @@ test('a group budget asked for at create time is there in the flock', async ({ b
 });
 
 test('picking exactly one person turns Create flock into a message, and says so first', async ({ browser }) => {
-  test.slow();
+  // Two refusals are waited out here (eight seconds each), then a friend
+  // request is accepted and the plan retried.
+  test.setTimeout(240_000);
   const host = await newPerson(browser, 'flock-dm', 'Ada');
   const mate = await newPerson(browser, 'flock-dm2', 'Bea');
 
@@ -464,7 +466,142 @@ test('picking exactly one person turns Create flock into a message, and says so 
   await expect(host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') })).toBeVisible();
   await expect(host.page.getByRole('button', { name: /create flock/i })).toHaveCount(0);
 
+  // THE TAP, WITH SOMEBODY WHO IS NOT A FRIEND YET. The thread opens and the
+  // plan is in it, in words, but nothing is delivered until the request is
+  // accepted, and the thread says so. The form is the only other copy of the
+  // plan, so it is kept: one more person and it is a flock, which does reach
+  // them.
+  const messageMate = host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') });
+  const said = host.page.getByText(new RegExp(`^Solo ${host.surname} · `));
+  const didNotSend = host.page.getByText(/^didn.t send$/i);
+  await messageMate.click();
+  await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
+  await expect(said).toBeVisible({ timeout: 20_000 });
+  await expect(host.page.getByText(`You are not connected to ${mate.name} yet`)).toBeVisible({ timeout: 25_000 });
+  // The refusal itself, on the bubble. Until it shows the plan is only "still
+  // sending", and a form kept while sending says nothing about a form kept
+  // after a refusal.
+  await expect(didNotSend).toBeVisible({ timeout: 25_000 });
+
+  await goTab(host.page, 'Nest');
+  await host.page.getByRole('button', { name: /start a flock/i }).first().click();
+  await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue(`Solo ${host.surname}`);
+  await expect(host.page.getByText(`Just ${mate.name}`)).toBeVisible();
+
+  // THE SAME PLAN, TAPPED AGAIN, IS STILL ONE PLAN. It used to be said a
+  // second time under the first; now the tap retries the bubble that is there.
+  // The retry is seen happening: the bubble stops saying it did not send and
+  // goes back to sending (a tap that did nothing would leave the words up),
+  // and eight seconds on it is refused again, still as one bubble.
+  await messageMate.click();
+  await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
+  await expect(didNotSend).toHaveCount(0, { timeout: 4_000 });
+  await expect(said).toHaveCount(1);
+  await expect(didNotSend).toBeVisible({ timeout: 25_000 });
+  await expect(said).toHaveCount(1);
+  await expect(didNotSend).toHaveCount(1);
+
+  // THE REQUEST IS ACCEPTED, AND RETRY FINISHES THE PLAN. Opening the thread
+  // sent the friend request; once it is accepted the same bubble goes through,
+  // the friend has the plan, and the form, untouched all this while, is done.
+  await goTab(mate.page, 'Nest');
+  await mate.page.getByRole('button', { name: /add friends/i }).first().click();
+  await expect(mate.page.getByRole('tab', { name: /^Requests/ })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  await mate.page.getByRole('button', { name: /accept friend request/i }).click();
+  await expect(mate.page.getByRole('button', { name: /accept friend request/i })).toHaveCount(0, { timeout: 20_000 });
+
+  await host.page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(didNotSend).toHaveCount(0, { timeout: 25_000 });
+  await expect(said).toHaveCount(1);
+  await expect(host.page.getByText(`You are not connected to ${mate.name} yet`)).toHaveCount(0, { timeout: 20_000 });
+  await goTab(mate.page, 'Messages');
+  await expect(mate.page.getByText(new RegExp(`Solo ${host.surname} · `)).first()).toBeVisible({ timeout: 30_000 });
+
+  await goTab(host.page, 'Nest');
+  await host.page.getByRole('button', { name: /start a flock/i }).first().click();
+  await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue('', { timeout: 20_000 });
+  await expect(host.page.getByText(/just you so far, venue by vote/i)).toBeVisible();
+
   expect(host.errors).toEqual([]);
+  expect(mate.errors).toEqual([]);
+  await host.context.close();
+  await mate.context.close();
+});
+
+test('a plan for one friend arrives in their messages, and the form is done with it', async ({ browser }) => {
+  test.slow();
+  const host = await newPerson(browser, 'plan-dm', 'Ada');
+  const mate = await newPerson(browser, 'plan-dm2', 'Bea');
+  await becomeFriends(host, mate);
+  const plan = `Sushi ${host.surname}`;
+
+  await goTab(host.page, 'Nest');
+  await host.page.getByRole('button', { name: /start a flock/i }).first().click();
+  await typeInto(host.page.getByLabel(/what.s the plan/i), plan);
+  // A day and an hour that are not where the form starts, so the line can be
+  // checked against the day and hour that were picked and not just for having
+  // some date after the name.
+  await host.page.getByRole('button', { name: 'Next Week', exact: true }).click();
+  await host.page.getByRole('button', { name: '7 PM', exact: true }).click();
+  const when = await host.page.evaluate(() => {
+    const d = new Date();
+    d.setHours(19, 0, 0, 0);
+    d.setDate(d.getDate() + 7);
+    return d.toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  });
+  const line = `${plan} · ${when}`;
+  await typeInto(host.page.getByLabel(/search people by name/i), mate.surname);
+  await host.page.getByRole('button', { name: new RegExp(`${mate.name}[\\s\\S]*Add`) }).click({ timeout: 20_000 });
+  await host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') }).click();
+
+  // IN THE THREAD, NOT LEFT ON THE FORM. The name and the day and hour chosen
+  // are the first thing said there, word for word, once, and the box is still
+  // empty for whatever the person wants to add.
+  await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
+  await expect(host.page.getByText(line, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(host.page.getByText(line, { exact: true })).toHaveCount(1);
+  await expect(host.page.getByRole('textbox', { name: /^Message / })).toHaveValue('');
+  await expect(host.page.getByText(`You are not connected to ${mate.name} yet`)).toHaveCount(0);
+  await expect(host.page.getByText(/^didn.t send$/i)).toHaveCount(0);
+
+  // The friend has it: the thread is in their list, and in it the same line.
+  await goTab(mate.page, 'Messages');
+  await expect(mate.page.getByText(new RegExp(`${plan} · `)).first()).toBeVisible({ timeout: 30_000 });
+  await mate.page.locator('button').filter({ hasText: host.name }).first().click();
+  await expect(mate.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
+  await expect(mate.page.getByText(line, { exact: true })).toBeVisible({ timeout: 20_000 });
+
+  // And the form is finished with: stored, so it starts clean next time, the
+  // day and the hour included.
+  await goTab(host.page, 'Nest');
+  await host.page.getByRole('button', { name: /start a flock/i }).first().click();
+  await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue('', { timeout: 20_000 });
+  await expect(host.page.getByText(/just you so far, venue by vote/i)).toBeVisible();
+  await expect(host.page.getByRole('button', { name: 'Tonight', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(host.page.getByRole('button', { name: '9 PM', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(host.page.getByRole('button', { name: 'Next Week', exact: true })).toHaveAttribute('aria-pressed', 'false');
+
+  // SO THE NEXT MESSAGE FROM AN EMPTY FORM SAYS NOTHING. The last plan's day
+  // and hour used to stay picked, and picking only the person then sent them
+  // that time as if it had been chosen for them.
+  const startsAt = await host.page.evaluate(() => {
+    const d = new Date();
+    d.setHours(21, 0, 0, 0);
+    if (d <= new Date()) d.setDate(d.getDate() + 1);
+    return d.toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  });
+  await typeInto(host.page.getByLabel(/search people by name/i), mate.surname);
+  await host.page.getByRole('button', { name: new RegExp(`${mate.name}[\\s\\S]*Add`) }).click({ timeout: 20_000 });
+  await host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') }).click();
+  await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
+  await expect(host.page.getByText(line, { exact: true })).toHaveCount(1);
+  await host.page.waitForTimeout(1_500);
+  await expect(host.page.getByText(line, { exact: true })).toHaveCount(1);
+  await expect(host.page.getByText(when, { exact: true })).toHaveCount(0);
+  await expect(host.page.getByText(startsAt, { exact: true })).toHaveCount(0);
+
+  expect(host.errors).toEqual([]);
+  expect(mate.errors).toEqual([]);
   await host.context.close();
   await mate.context.close();
 });
