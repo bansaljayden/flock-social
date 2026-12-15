@@ -97,6 +97,11 @@ describe('what a reader sees', () => {
     // Nothing starts in the middle of a line (the stylesheet says what that
     // would break).
     expect(h1.querySelectorAll('br, span span')).toHaveLength(0);
+    // The blocks are in the heading's face. The site sets the text face on
+    // every element, so without this the title is painted in Hanken Grotesk,
+    // which is how the page first shipped (2026-12-15).
+    const css = fs.readFileSync(path.join(FRONTEND, 'src', 'website', 'OwlPaperPage.css'), 'utf8');
+    expect(css).toMatch(/\.pp-title-a, \.pp-title-b \{[^}]*font-family: inherit;/);
   });
 
   test('the abstract is the paper\'s, whole', () => {

@@ -48,7 +48,10 @@
   text-wrap: wrap;
   margin: 0 0 16px;
 }
-.pp-title-a, .pp-title-b { display: block; }
+/* font-family: inherit, because the site sets the text face on every element
+   (`*` in index.css), so a span in a heading is in Hanken Grotesk unless it
+   asks for the heading's face. */
+.pp-title-a, .pp-title-b { display: block; font-family: inherit; }
 .pp-title-a { max-width: 13.5em; }
 .pp-title-b { max-width: 11em; }
 @container (min-width: 640px) {
