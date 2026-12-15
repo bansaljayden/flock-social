@@ -69,6 +69,7 @@ const PEOPLE = [
   {
     name: 'Asad Ali',
     initials: 'AA',
+    linkedin: 'https://www.linkedin.com/in/asad-ali-ba0a41336',
     role: 'Growth & Competitions Lead',
     line: 'On Flock since late August 2026.',
     more: 'He leads Flock’s growth and its competition entries. With the maintainer he took Flock into the Conrad Challenge’s Innovation Stage and is entering DECA’s Start-Up Business Plan and the Diamond Challenge. He also tests the app the way a new user would.',
@@ -233,7 +234,9 @@ export default function AboutPage() {
                   <h3>{p.name}</h3>
                   {p.linkedin && (
                     <p className="ab-link">
-                      <a href={p.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                      {/* Two people, two links that both read "LinkedIn": the
+                          name tells a screen reader whose each one is. */}
+                      <a href={p.linkedin} aria-label={`${p.name} on LinkedIn`} target="_blank" rel="noopener noreferrer">LinkedIn</a>
                     </p>
                   )}
                   <p className="ab-role">{p.role}</p>

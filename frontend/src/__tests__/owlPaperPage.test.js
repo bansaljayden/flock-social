@@ -8,9 +8,9 @@
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import OwlPaperPage, { TITLE_SECOND_BLOCK } from '../website/OwlPaperPage';
-import ResearchPage from '../website/ResearchPage';
+import ResearchPage, { PAPER_ARXIV_URL } from '../website/ResearchPage';
 import {
-  OWL_PAGE, OWL_URL, OWL_TITLE, OWL_AUTHOR, OWL_INSTITUTION, OWL_ABSTRACT, OWL_CITATION,
+  OWL_PAGE, OWL_URL, OWL_TITLE, OWL_AUTHOR, OWL_INSTITUTION, OWL_ABSTRACT, OWL_CITATION, OWL_DOI, OWL_DOI_URL,
 } from '../website/owlPaper';
 
 const fs = require('fs');
@@ -118,6 +118,89 @@ describe('what a reader sees', () => {
     const pdf = within(main).getByRole('link', { name: /^Read the paper \(PDF, 15 pages\)$/ });
     expect(pdf).toHaveAttribute('href', OWL_URL);
     expect(within(main).getByRole('link', { name: 'All of the research' })).toHaveAttribute('href', '/research');
+  });
+
+  test('the archived copy is one click from the PDF, by its DOI', () => {
+    render(<OwlPaperPage />);
+    const main = screen.getByRole('main');
+    const pdf = within(main).getByRole('link', { name: /^Read the paper/ });
+    const archive = within(main).getByRole('link', { name: 'Owl paper on Zenodo' });
+    expect(archive.textContent).toBe('Zenodo');
+    expect(archive).toHaveAttribute('href', OWL_DOI_URL);
+    expect(archive).toHaveAttribute('target', '_blank');
+    expect(archive).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(pdf.nextElementSibling).toBe(archive);
+    // The tags Scholar reads keep naming the file this site serves: the
+    // archived copy is another edition of the paper, not this page's PDF.
+    expect(OWL_CITATION.pdfUrl).toBe(`https://www.flockcorp.com${OWL_URL}`);
+  });
+});
+
+describe('each paper\'s archive link on the research page', () => {
+  // The DOI and the arXiv number are typed once each; a slip in either sends
+  // a reader to someone else's paper, or nowhere.
+  test('the addresses are a Zenodo DOI and an arXiv abstract, with nothing after them', () => {
+    expect(OWL_DOI).toMatch(/^10\.5281\/zenodo\.\d+$/);
+    expect(OWL_DOI_URL).toBe(`https://doi.org/${OWL_DOI}`);
+    expect(PAPER_ARXIV_URL).toMatch(/^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{5}$/);
+  });
+
+  test('arXiv sits right after the forecast paper and Zenodo right after Owl, in both rows of buttons', () => {
+    render(<ResearchPage />);
+    const rows = [...document.querySelectorAll('.rs-paper-actions')];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const pairs = [...row.querySelectorAll('.rs-paper-pair')];
+      expect(pairs).toHaveLength(2);
+      const [forecast, owl] = pairs.map((pair) => [...pair.querySelectorAll('a')]);
+      expect(forecast).toHaveLength(2);
+      expect(forecast[0].textContent.trim()).toMatch(/^Forecast paper \(PDF, \d+ pages\)$/);
+      expect(forecast[1].textContent).toBe('arXiv');
+      expect(forecast[1]).toHaveAttribute('href', PAPER_ARXIV_URL);
+      expect(forecast[1]).toHaveAttribute('aria-label', 'Forecast paper on arXiv');
+      expect(owl).toHaveLength(2);
+      expect(owl[0].textContent.trim()).toMatch(/^Owl paper \(PDF, \d+ pages\)$/);
+      expect(owl[0]).toHaveAttribute('href', OWL_URL);
+      expect(owl[1].textContent).toBe('Zenodo');
+      expect(owl[1]).toHaveAttribute('href', OWL_DOI_URL);
+      expect(owl[1]).toHaveAttribute('aria-label', 'Owl paper on Zenodo');
+      for (const link of [forecast[1], owl[1]]) {
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      }
+      // The summary still leads the row, ahead of both papers.
+      expect(row.firstElementChild.textContent.trim()).toMatch(/^Read the summary/);
+    }
+  });
+
+  test('the summary has a line to itself, then each paper has one with its archive link', () => {
+    // The first version let the five buttons wrap freely: on a laptop arXiv
+    // sat after the forecast paper on the summary's line and on a 390px phone
+    // it dropped to a line of its own, so a reader could not tell which link
+    // went with which paper. A pair takes a whole line and does not wrap;
+    // where the line is too narrow the buttons tighten, then the paper's
+    // label takes two lines. The line is the container because its width
+    // decides, not the screen's.
+    render(<ResearchPage />);
+    for (const row of document.querySelectorAll('.rs-paper-actions')) {
+      expect(row.classList.contains('rs-paper-lines')).toBe(true);
+    }
+    const css = fs.readFileSync(path.join(FRONTEND, 'src', 'website', 'ResearchPage.css'), 'utf8');
+    const pair = css.match(/\.rs-paper-pair \{([^}]*)\}/)[1];
+    expect(pair).toMatch(/flex: 1 1 100%;/);
+    expect(pair).toMatch(/display: flex;/);
+    expect(pair).not.toMatch(/flex-wrap/);
+    expect(css).toMatch(/\.rs-paper-lines \{ container-type: inline-size; \}/);
+    expect(css).toMatch(/\.rs-paper-pair > \.lp-btn:first-child \{[^}]*flex: 0 1 auto;[^}]*white-space: normal;/);
+    expect(css).toMatch(/@container \(max-width: 351px\) \{\s*\.rs-paper-lines \.lp-btn \{[^}]*font-size: 14px;/);
+    expect(css).toMatch(/@container \(max-width: 296px\) \{\s*\.rs-paper-pair > \.lp-btn:first-child \{ max-width: [\d.]+em; \}/);
+  });
+
+  test('the Owl page keeps its own row of buttons: one paper, nothing to pair', () => {
+    render(<OwlPaperPage />);
+    const row = document.querySelector('.rs-paper-actions');
+    expect(row.classList.contains('rs-paper-lines')).toBe(false);
+    expect(row.querySelector('.rs-paper-pair')).toBeNull();
   });
 });
 

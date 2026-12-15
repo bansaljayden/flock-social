@@ -216,6 +216,7 @@ const PAGE_BLOCKS = {
     ["p", "An 11th grader in Pennsylvania who started Flock and builds all of it, from the app to the Flux sensor."],
     ["p", "That covers the iPhone app and the website, Birdie, Starling, and Owl, the model inside Flux that counts people from heat. He also published Flock’s research on forecasting crowds and counting people, in two papers."],
     ["h3", "Asad Ali"],
+    ["p", "LinkedIn"],
     ["p", "Growth & Competitions Lead"],
     ["p", "On Flock since late August 2026."],
     ["p", "He leads Flock’s growth and its competition entries. With the maintainer he took Flock into the Conrad Challenge’s Innovation Stage and is entering DECA’s Start-Up Business Plan and the Diamond Challenge. He also tests the app the way a new user would."],

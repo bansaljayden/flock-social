@@ -6,7 +6,7 @@ import SiteNav, { useSiteMenu } from './SiteNav';
 import { THERMAL_SETS, ROBOFLOW_SETS, COUNT_SOURCES, SOFTWARE } from './researchThanks';
 import { shareThisPage } from './shareCard';
 import { citePaper } from './scholarCitation';
-import { OWL_PAGE, OWL_URL, OWL_PAGES, OWL_TITLE } from './owlPaper';
+import { OWL_PAGE, OWL_URL, OWL_PAGES, OWL_TITLE, OWL_DOI_URL } from './owlPaper';
 
 // Two documents, read in order: a three-page summary first (the questions,
 // the findings, the equations and every model input), and the full paper for
@@ -26,6 +26,9 @@ const SUMMARY_THUMB = '/papers/flock-research-summary-p1.png';
 const SUMMARY_PAGES = 3;
 const PAPER_URL = '/papers/flock-research-paper.pdf';
 const PAPER_PAGES = 21;
+// The forecast paper on arXiv (2612.04070). The link names no version, so it
+// opens the latest one.
+export const PAPER_ARXIV_URL = 'https://arxiv.org/abs/2612.04070';
 export const FORECAST_TITLE = 'Starling: Real-Time Venue Crowd Forecasting with Gradient-Boosted Trees and Live Readings';
 // Owl's paper is named in owlPaper.js, which its own page shares.
 export { OWL_TITLE };
@@ -183,7 +186,7 @@ export default function ResearchPage() {
                   <source
                     type="image/webp"
                     srcSet="/papers/flock-research-summary-p1-300.webp 300w, /papers/flock-research-summary-p1-520.webp 520w"
-                    sizes="(max-width: 420px) 112px, (max-width: 600px) 96px, 150px"
+                    sizes="(max-width: 480px) 112px, (max-width: 600px) 96px, 150px"
                   />
                   <img src={SUMMARY_THUMB} width="520" height="673" alt="" />
                 </picture>
@@ -192,10 +195,18 @@ export default function ResearchPage() {
                 <p className="rs-paper-kicker">Research summary &middot; November 2026 &middot; {SUMMARY_PAGES} pages</p>
                 <p className="rs-paper-title">Forecasting How Busy a Venue Will Be, and Counting How Many People Are There</p>
                 <p className="rs-paper-by">Jayden Bansal, Flock Social LLC</p>
-                <div className="rs-paper-actions">
+                {/* Three lines: the summary, then each paper with its archive
+                    link beside it (.rs-paper-lines, .rs-paper-pair). */}
+                <div className="rs-paper-actions rs-paper-lines">
                   <a className="lp-btn lp-btn-cream" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer">Read the summary (PDF)</a>
-                  <a className="lp-btn lp-btn-ghost" href={PAPER_URL} title={FORECAST_TITLE} target="_blank" rel="noopener noreferrer">Forecast paper (PDF, {PAPER_PAGES} pages)</a>
-                  <a className="lp-btn lp-btn-ghost" href={OWL_URL} title={OWL_TITLE} target="_blank" rel="noopener noreferrer">Owl paper (PDF, {OWL_PAGES} pages)</a>
+                  <span className="rs-paper-pair">
+                    <a className="lp-btn lp-btn-ghost" href={PAPER_URL} title={FORECAST_TITLE} target="_blank" rel="noopener noreferrer">Forecast paper (PDF, {PAPER_PAGES} pages)</a>
+                    <a className="lp-btn lp-btn-ghost" href={PAPER_ARXIV_URL} aria-label="Forecast paper on arXiv" target="_blank" rel="noopener noreferrer">arXiv</a>
+                  </span>
+                  <span className="rs-paper-pair">
+                    <a className="lp-btn lp-btn-ghost" href={OWL_URL} title={OWL_TITLE} target="_blank" rel="noopener noreferrer">Owl paper (PDF, {OWL_PAGES} pages)</a>
+                    <a className="lp-btn lp-btn-ghost" href={OWL_DOI_URL} aria-label="Owl paper on Zenodo" target="_blank" rel="noopener noreferrer">Zenodo</a>
+                  </span>
                 </div>
               </div>
             </div>
@@ -317,16 +328,22 @@ export default function ResearchPage() {
               Start with the {SUMMARY_PAGES}-page summary. Each study has its own paper:
               the forecast and <a href={OWL_PAGE}>Owl</a>. Both are complete as of November 2026.
             </p>
-            <div className="rs-paper-actions">
+            <div className="rs-paper-actions rs-paper-lines">
               <a className="lp-btn lp-btn-cream" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer">
                 Read the summary (PDF, {SUMMARY_PAGES} pages)
               </a>
-              <a className="lp-btn lp-btn-ghost" href={PAPER_URL} title={FORECAST_TITLE} target="_blank" rel="noopener noreferrer">
-                Forecast paper (PDF, {PAPER_PAGES} pages)
-              </a>
-              <a className="lp-btn lp-btn-ghost" href={OWL_URL} title={OWL_TITLE} target="_blank" rel="noopener noreferrer">
-                Owl paper (PDF, {OWL_PAGES} pages)
-              </a>
+              <span className="rs-paper-pair">
+                <a className="lp-btn lp-btn-ghost" href={PAPER_URL} title={FORECAST_TITLE} target="_blank" rel="noopener noreferrer">
+                  Forecast paper (PDF, {PAPER_PAGES} pages)
+                </a>
+                <a className="lp-btn lp-btn-ghost" href={PAPER_ARXIV_URL} aria-label="Forecast paper on arXiv" target="_blank" rel="noopener noreferrer">arXiv</a>
+              </span>
+              <span className="rs-paper-pair">
+                <a className="lp-btn lp-btn-ghost" href={OWL_URL} title={OWL_TITLE} target="_blank" rel="noopener noreferrer">
+                  Owl paper (PDF, {OWL_PAGES} pages)
+                </a>
+                <a className="lp-btn lp-btn-ghost" href={OWL_DOI_URL} aria-label="Owl paper on Zenodo" target="_blank" rel="noopener noreferrer">Zenodo</a>
+              </span>
             </div>
           </div>
         </section>
