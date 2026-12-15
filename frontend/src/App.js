@@ -101,6 +101,7 @@ import { forgetTables, nextIncomingState, nextTablesState, nextWaitsState, remem
 // Whether the viewer's own Tonight pulse is still on. See lib/pulse.js.
 import { livePulse, pulseEndsAt, pulseTapAction, friendsDownLine, mergePlanFriends } from './lib/pulse';
 import { socketRefusalToShow } from './lib/socketRefusals';
+import { advancePlanHandOffs, planDmSends, planFormReopened, tapPlanHandOff } from './lib/planAsDm';
 import { cameraErrorCopy } from './lib/cameraErrorCopy';
 // PaywallSheet is NOT imported here; it is fetched, at the lazy block below.
 // The paywall is dormant behind PAYWALL_ENABLED, so for every session that
@@ -2677,8 +2678,24 @@ const mergeHistory = (local, history, { keepOlder = false, drop = null, held = n
     if (newestId === null || h.id > newestId) newestId = h.id;
   }
   // An empty history says nothing about ordering, so nothing is positioned
-  // against it.
-  if (newestId === null) return [...hist, ...unsettled];
+  // against it. Point 2 still stands for it: a row that arrived after the read
+  // went out is one the page was built too early to have, and an empty page is
+  // the earliest there is. Without this a brand new thread lost its first
+  // message: the opening read was answered "nothing yet", the send was stored
+  // and echoed, and the read's answer then landed and emptied the thread the
+  // other person was already reading. "After the read went out" is newer than
+  // everything held then, as it is below, and not merely absent from it: an
+  // older page that "Load earlier" brought in while the read was away is also
+  // absent from it, and those rows are ones the empty answer says are gone. A
+  // caller that cannot say what it held keeps the old answer.
+  if (newestId === null) {
+    let newestHeld = null;
+    for (const id of held || []) if (newestHeld === null || id > newestHeld) newestHeld = id;
+    const since = held
+      ? mine.filter((m) => settled(m) && isServerId(m.id) && (newestHeld === null || m.id > newestHeld))
+      : [];
+    return [...hist, ...since, ...unsettled];
+  }
 
   // Point 3: scrollback stays only under a page that reaches it.
   const place = pageAgainstHeld(history, reach);
@@ -18725,6 +18742,97 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [transmitDm]);
 
+  // A ONE-PERSON PLAN, SAID IN THE DM IT BECOMES.
+  //
+  // Start a flock with exactly one person picked opens that person's thread
+  // (startNewDmWithUser, called first by the create screen) and used to stop
+  // there, leaving the name, the time and the venue on the form. This sends
+  // them into the thread through transmitDm, the same path a typed message
+  // takes, so each one is an ordinary bubble: pending, then stored, or failed
+  // with its own Retry. lib/planAsDm.js decides what is said and keeps the
+  // rules below; this is the wiring.
+  //
+  // ONE PLAN, ONE COPY. Each message is given its client id once, and the plan
+  // is remembered by what it says and who it is for. The form stays as it was
+  // until the plan is stored, so the same plan can be tapped again: while the
+  // first is still on its way, after it was refused, after a friend request
+  // was accepted. A second tap used to mint new ids and say the whole plan
+  // again beside the first. It now picks up where the first stands: it retries
+  // the message that failed under the id it already has, which the server
+  // stores once however many times it is asked, sends again one whose bubble
+  // was removed, and leaves alone what is stored or still going.
+  //
+  // ONE MESSAGE AT A TIME. Only the first is sent by the tap. The effect below
+  // sends each next one when the one before it is stored, so the venue card
+  // can never be given the smaller id and sit above the line naming the plan.
+  //
+  // The list is every plan still going, oldest first, and the last one is the
+  // plan the form holds (lib/planAsDm.js, "THE PLANS HANDED OFF").
+  const planHandOffsRef = useRef([]);
+  // The create form as this render has it, for "is it still as it was when
+  // the plan was sent" (formUntouched). Written every render, like
+  // catchUpTargetRef, so neither reader below closes over an old form.
+  const planFormRef = useRef(null);
+  planFormRef.current = { flockName, flockFriends, flockDate, flockTime, selectedVenueForCreate, inviteSearch, flockCashPool, flockBudgetContext, flockGhostMode };
+  // What Start a flock clears after it makes a flock, for a plan that became
+  // a message instead. The day and the hour go back to where the form starts
+  // them, because the create screen reads a day or hour that is anywhere else
+  // as one the person picked: left behind, the last plan's time was sent to
+  // the next person messaged from a form with nothing on it.
+  const clearPlanForm = useCallback(() => {
+    setFlockName('');
+    setFlockFriends([]);
+    setInviteSearch('');
+    setInviteResults([]);
+    setFlockCashPool(false);
+    setFlockBudgetContext('dinner');
+    setFlockGhostMode(true);
+    setSelectedVenueForCreate(null);
+    setFlockDate('Tonight');
+    setFlockTime('9 PM');
+  }, []);
+  const sendPlanToDm = useCallback((userId, plan) => {
+    // The thread startNewDmWithUser has just made is not in the mirror yet,
+    // which reads as an empty thread: what a new thread is.
+    const thread = directMessagesRef.current.find(d => d.userId === userId);
+    const next = tapPlanHandOff(planHandOffsRef.current, {
+      userId,
+      sends: planDmSends(plan),
+      form: planFormRef.current,
+      messages: thread ? thread.messages : [],
+      now: Date.now(),
+      newId: newClientId,
+      // A plan whose message was unsent since is not in the thread any more.
+      retractions: retractionsRef.current.log,
+    });
+    if (next.send) transmitDm(userId, next.send);
+    if (next.retry) retryFailedDm(userId, next.retry);
+    if (next.clearForm) clearPlanForm();
+  }, [transmitDm, retryFailedDm, clearPlanForm]);
+
+  // Back on the create form, it is the person's: a plan stored from here on
+  // does not clear it from under them. Declared before the effect below so
+  // that, in a render where both moved, this one is read first.
+  useEffect(() => {
+    if (currentScreen === 'create') planFormReopened(planHandOffsRef.current);
+  }, [currentScreen]);
+
+  // The rest of the hand-off, run each time the threads change.
+  //
+  // The next message goes when the one before it is stored. And the create
+  // form is cleared once the WHOLE plan is stored, and only then. A plan that
+  // was refused (no connection, or somebody who has not accepted a friend
+  // request yet, which the thread says in its standing notice) stays on the
+  // form, where adding a second person still makes it a flock, and stays
+  // watched too: a Retry that lands later finishes the plan and clears a form
+  // nobody has been back to. A plan one of whose messages was unsent or taken
+  // down is forgotten here, on the change that removes the row.
+  useEffect(() => {
+    const next = advancePlanHandOffs(planHandOffsRef.current, directMessages, planFormRef.current, retractionsRef.current.log);
+    next.sends.forEach(({ userId, payload }) => { transmitDm(userId, payload); });
+    if (next.clearForm) clearPlanForm();
+  }, [directMessages, transmitDm, clearPlanForm]);
+
   // A refused socket send comes back on the server's generic 'error' channel:
   // moderation rejections, rate limits, "you can no longer message this user".
   // services/socket.js only console.warns it, so over the socket a photo the
@@ -18865,6 +18973,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // nothing else, so an incoming DM arrives here with none, which is
         // right: a receipt belongs to whoever sent the message.
         status: msg.status || null,
+        // This send's own name, which the server puts on the sender's copy and
+        // no other. mapDmRow keeps it on a row read from history; kept here
+        // too, the row an echo settles says for itself which send it was, so
+        // "has this been stored" is read off the row and never guessed from a
+        // bubble having left the screen (lib/planAsDm.js planHandOffStep).
+        ...(msg.client_id ? { clientId: msg.client_id } : {}),
       }, blockedIdsRef.current);
       const previewText = messagePreview(mapped);
       // Own echo = the server's acknowledgement that the socket send was
@@ -22184,6 +22298,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         newlyCreatedFlockRef,
         openVenueDetail,
         selectedVenueForCreate,
+        sendPlanToDm,
         setCurrentScreen,
         setCurrentTab,
         setFlockBudgetContext,
