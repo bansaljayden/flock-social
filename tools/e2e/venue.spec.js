@@ -228,11 +228,23 @@ async function tapVenueRow(page, venue) {
     .click({ position: { x: 60, y: 25 } });
 }
 
-/** Give the newest flock a venue, plus one venue somebody already suggested. */
+/**
+ * Give the suggester's newest flock a venue, plus one venue they already
+ * suggested.
+ *
+ * The flock is found through the suggester, who is a member of exactly the
+ * flock the calling test made. It used to be the newest flock in the whole
+ * database, and the tests in this file run two at a time: when the other one
+ * made its flock in between, the venue and the vote went there, and this test
+ * opened a vote panel reading "0 votes cast" with nothing to tap.
+ */
 async function seedVenuesOnLatestFlock(suggesterName) {
   return withDb(async (c) => {
-    const flockId = (await c.query('SELECT id FROM flocks ORDER BY id DESC LIMIT 1')).rows[0].id;
     const suggester = (await c.query('SELECT id FROM users WHERE name = $1', [suggesterName])).rows[0].id;
+    const flockId = (await c.query(
+      'SELECT flock_id AS id FROM flock_members WHERE user_id = $1 ORDER BY flock_id DESC LIMIT 1',
+      [suggester],
+    )).rows[0].id;
     await c.query(
       "UPDATE flocks SET venue_name = 'The Wren Room', venue_address = '12 Aviary Lane' WHERE id = $1",
       [flockId],
