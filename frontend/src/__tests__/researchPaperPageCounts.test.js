@@ -11,11 +11,15 @@ const fs = require('fs');
 const path = require('path');
 
 const FRONTEND = path.join(__dirname, '..', '..');
-const source = fs.readFileSync(path.join(FRONTEND, 'src', 'website', 'ResearchPage.js'), 'utf8');
+const read = (file) => fs.readFileSync(path.join(FRONTEND, 'src', 'website', file), 'utf8').replace(/\r\n/g, '\n');
+// The summary and the forecast paper are named on the research page; Owl's
+// paper in owlPaper.js, which its own page shares.
+const source = read('ResearchPage.js');
+const declared = `${source}\n${read('owlPaper.js')}`;
 
 const stated = (name) => {
-  const found = source.match(new RegExp(`^const ${name} = (.+);$`, 'm'));
-  if (!found) throw new Error(`ResearchPage.js no longer declares ${name}`);
+  const found = declared.match(new RegExp(`^(?:export )?const ${name} = (.+);$`, 'm'));
+  if (!found) throw new Error(`neither ResearchPage.js nor owlPaper.js declares ${name}`);
   // eslint-disable-next-line no-new-func
   return Function(`return (${found[1]});`)();
 };
@@ -39,7 +43,9 @@ describe('each PDF on the research page is as long as the page says', () => {
   test('the page reads its counts from those three names and nowhere else', () => {
     // A number typed into the text beside a button would pass the check above
     // and still be wrong.
-    expect(source).not.toMatch(/\(PDF, \d+ pages\)/);
-    expect(source).not.toMatch(/\d+-page summary/);
+    for (const page of [source, read('OwlPaperPage.js')]) {
+      expect(page).not.toMatch(/\(PDF, \d+ pages\)/);
+      expect(page).not.toMatch(/\d+-page summary/);
+    }
   });
 });

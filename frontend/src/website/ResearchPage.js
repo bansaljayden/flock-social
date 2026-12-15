@@ -6,6 +6,7 @@ import SiteNav, { useSiteMenu } from './SiteNav';
 import { THERMAL_SETS, ROBOFLOW_SETS, COUNT_SOURCES, SOFTWARE } from './researchThanks';
 import { shareThisPage } from './shareCard';
 import { citePaper } from './scholarCitation';
+import { OWL_PAGE, OWL_URL, OWL_PAGES, OWL_TITLE } from './owlPaper';
 
 // Two documents, read in order: a three-page summary first (the questions,
 // the findings, the equations and every model input), and the full paper for
@@ -25,10 +26,9 @@ const SUMMARY_THUMB = '/papers/flock-research-summary-p1.png';
 const SUMMARY_PAGES = 3;
 const PAPER_URL = '/papers/flock-research-paper.pdf';
 const PAPER_PAGES = 21;
-const OWL_URL = '/papers/flock-owl-paper.pdf';
-const OWL_PAGES = 15;
 export const FORECAST_TITLE = 'Starling: Real-Time Venue Crowd Forecasting with Gradient-Boosted Trees and Live Readings';
-export const OWL_TITLE = 'Owl: A Real-Time Thermal Vision Model for Counting People in Restaurants and Other Venues';
+// Owl's paper is named in owlPaper.js, which its own page shares.
+export { OWL_TITLE };
 
 // The forecast paper as Google Scholar indexes it (scholarCitation.js), in the
 // words of its first page (one citation per page, so the main study's): the title, the one author, the affiliation and
@@ -315,7 +315,7 @@ export default function ResearchPage() {
             <h2>Read the whole thing.</h2>
             <p className="lp-lead">
               Start with the {SUMMARY_PAGES}-page summary. Each study has its own paper:
-              the forecast and Owl. Both are complete as of November 2026.
+              the forecast and <a href={OWL_PAGE}>Owl</a>. Both are complete as of November 2026.
             </p>
             <div className="rs-paper-actions">
               <a className="lp-btn lp-btn-cream" href={SUMMARY_URL} target="_blank" rel="noopener noreferrer">

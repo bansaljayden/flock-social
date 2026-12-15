@@ -14,8 +14,9 @@ Flock is built to charge.
 www.flockcorp.com is a client-rendered React application. Five of the pages
 listed below serve a full static HTML rendering of their content to AI and
 answer-engine user agents, generated from the same copy human visitors see:
-the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux
-and /research are served to everyone as an HTML snapshot of the rendered page.
+the home page, /about, /support, /privacy and /terms. /how-it-works, /ai, /flux,
+/research and /papers/owl are served to everyone as an HTML snapshot of the
+rendered page.
 /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
@@ -263,6 +264,9 @@ nearby groups. Neither exists.
 - [Research](https://www.flockcorp.com/research): How the crowd forecast and the
   people counter were built and tested, what the November provider-data
   benchmark measures, with both papers and thanks to every dataset and source used.
+- [Owl paper](https://www.flockcorp.com/papers/owl): The abstract of the research
+  paper on Owl, the thermal vision model that counts people for Flux, and the
+  paper itself.
 - [Support](https://www.flockcorp.com/support): Contact details and answers to
   common questions about sign-in, notifications, location, account deletion, how
   budget matching stays anonymous, and what happens when a user taps SOS.

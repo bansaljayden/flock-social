@@ -166,6 +166,9 @@
 
 /* Closing band */
 .rs-end .lp-lead { margin-bottom: 26px; }
+/* The one link in running text on the navy: to Owl's own page. Underlined, so
+   it reads as a link without leaning on a colour. */
+.rs-end .lp-lead a { color: var(--cream); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Footer: the shared legal footer, set on the deep navy. */
 .rs-footer {

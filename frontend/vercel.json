@@ -121,6 +121,13 @@
       ]
     },
     {
+      "source": "/papers/owl",
+      "headers": [
+        { "key": "Link", "value": "<https://www.flockcorp.com/papers/owl>; rel=\"canonical\"" },
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
       "source": "/how-it-works",
       "headers": [
         { "key": "Link", "value": "<https://www.flockcorp.com/how-it-works>; rel=\"canonical\"" },

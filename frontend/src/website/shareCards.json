@@ -3,6 +3,10 @@
     "image": "https://www.flockcorp.com/cards/research.png?v=a2741863",
     "alt": "Flock research. Forecasting and counting crowds. The first pages of the two papers."
   },
+  "/papers/owl": {
+    "image": "https://www.flockcorp.com/cards/owl-paper.png?v=e0732ecf",
+    "alt": "Owl, a thermal vision model for counting people. The first page of the research paper."
+  },
   "/ai": {
     "image": "https://www.flockcorp.com/cards/ai.png?v=81f174de",
     "alt": "How the AI in Flock works. A diagram of its four models: Starling, Owl, Birdie and Roost."
