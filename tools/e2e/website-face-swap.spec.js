@@ -37,7 +37,7 @@ test.use({ browserName: 'chromium' });
 
 const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
 const FACE_FILE = /\/static\/media\/Fraunces-var\.[0-9a-f]+\.woff2(\?.*)?$/;
-const ROUTES = ['/', '/tap', '/about', '/ai', '/flux', '/how-it-works', '/research'];
+const ROUTES = ['/', '/tap', '/about', '/ai', '/flux', '/how-it-works', '/research', '/papers/owl'];
 // Phones every 5px, the rest every 20px, and the widths real devices are,
 // to the pixel: iPhones from the SE to the Pro Max, Pixels and Galaxies, iPads
 // upright and sideways, and the common laptops.

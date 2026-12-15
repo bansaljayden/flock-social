@@ -1,0 +1,63 @@
+/* /papers/owl: one paper's own page, on the research page's stylesheets (.lp
+   and .rs). It adds only the head and the abstract's measure. */
+
+/* Less air than a chapter break takes (.lp-sec-navy, .lp-sec): the abstract is
+   what the page is for, so it starts as high as the title allows. */
+.rs-hero.pp-head { padding-top: clamp(36px, 5vw, 60px); padding-bottom: clamp(36px, 5vw, 56px); }
+.lp-sec.pp-abstract { padding-top: clamp(36px, 5vw, 56px); }
+
+/* THE TITLE. A paper's title is a long line, so it is set at the size of a
+   section heading in the 36-point cut, not at the display size a five-word
+   headline takes.
+
+   Its lines are held where they are, and its size is a fraction of the column.
+   Left to wrap, fourteen words break in different places in Fraunces and in
+   the fallback the headline waits in: at 435px wide the title was four lines
+   in one and three in the other, and at 740 to 760px two and three, so
+   everything under it jumped about 30px when the face arrived.
+
+   OwlPaperPage.js sets the title as two blocks, so the break between them is
+   in the markup. With the size tied to the column, each block is the same
+   share of it at every width, and the figures below say how far a face may
+   run from Fraunces before a line changes (widths in em, Fraunces then the
+   fallback, the same at 21, 30 and 40px; measured 2026-12-15):
+
+     wide, a line a block     "Owl: ... Counting" 24.89, 25.04 of a 27em column
+     narrow, two lines each   first block, 13.5em: "Owl: A Real-Time Thermal"
+                              12.45, 12.46 fits, and with "Vision" 15.59, 15.68
+                              does not
+                              second block, 11em: "People in Restaurants"
+                              10.24, 9.83 fits, and with "and" 12.21, 11.75
+                              does not
+
+   The cap is where the size stops growing and the lines only get shorter than
+   the column. cqw is the column itself; 100vw would count a desktop scrollbar.
+   A browser without container units keeps the first size and wraps as it
+   can. No element starts in the middle of a line: tools/e2e/
+   website-face-swap.spec.js compares where every box starts, and a line's
+   end is a few pixels apart in the two faces. */
+.pp-head .lp-wrap { container-type: inline-size; }
+.lp .pp-head h1 {
+  font-family: var(--font-display-36);
+  font-variation-settings: 'opsz' 36;
+  font-size: 22px;
+  font-size: min(30px, 100cqw / 13.5);
+  line-height: 1.14;
+  letter-spacing: -0.005em;
+  max-width: none;
+  text-wrap: wrap;
+  margin: 0 0 16px;
+}
+.pp-title-a, .pp-title-b { display: block; }
+.pp-title-a { max-width: 13.5em; }
+.pp-title-b { max-width: 11em; }
+@container (min-width: 640px) {
+  .lp .pp-head h1 { font-size: min(40px, 100cqw / 27); }
+  .pp-title-a, .pp-title-b { max-width: none; }
+}
+.pp-by { font-size: 17px; color: var(--cream-2); margin: 0 0 clamp(22px, 3vw, 30px); }
+
+.pp-abstract h2 { font-size: clamp(22px, 1.1rem + 0.8vw, 28px); margin: 0 0 14px; }
+/* em, not ch: a ch is as wide as the "0" of whichever face is painting, so the
+   measure, and with it the line breaks, would change when the text face arrives. */
+.pp-abstract p { max-width: 39em; line-height: 1.65; }
