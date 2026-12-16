@@ -203,12 +203,13 @@ afterEach(() => {
 });
 
 describe('who gets what', () => {
-  test('"/" sends every AI crawler to /landing with a 307 and the query, and anyone else the prerendered home page', async () => {
+  test('"/" answers every AI crawler with the static home document, no redirect, and anyone else the prerendered home page', async () => {
     for (const name of AGENTS.aiCrawlers.split('|')) {
       const { context, res } = await run(SITE + '/?utm_source=x&b=2', { headers: { 'User-Agent': botUa(name) } });
-      expect([name, res.status, res.headers.get('Location')]).toEqual([name, 307, '/landing?utm_source=x&b=2']);
-      // vercel.json's "/" rule went onto the redirect as well.
-      expect(res.headers.get('Link')).toBe(ROOT_LINK);
+      expect([name, res.status, res.headers.get('Location')]).toEqual([name, 200, null]);
+      expect([name, await res.text()]).toEqual([name, marketing.renderPage('home')]);
+      expect(res.headers.get('Link')).toBe('<' + SITE + '/>; rel="canonical"');
+      expect(res.headers.get('Vary')).toBe('User-Agent');
       expect(res.headers.get('Cache-Control')).toBe(BROWSER_CACHE);
       expectSecurityHeaders(res);
       expect(context.next).not.toHaveBeenCalled();
@@ -444,7 +445,7 @@ describe('who gets what', () => {
     let { res } = await run('https://flockcorp.pages.dev/about', { headers: { 'User-Agent': UA.gptbot } });
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
     ({ res } = await run('https://flockcorp.pages.dev/?x=1', { headers: { 'User-Agent': UA.gptbot } }));
-    expect([res.status, res.headers.get('X-Robots-Tag')]).toEqual([307, 'noindex']);
+    expect([res.status, res.headers.get('X-Robots-Tag')]).toEqual([200, 'noindex']);
     ({ res } = await run('https://flockcorp.pages.dev/i/' + GOOD_TOKEN, { headers: { 'User-Agent': UA.twitterbot } }));
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex, noarchive');
     ({ res } = await run(SITE + '/?x=1', { headers: { 'User-Agent': UA.gptbot } }));

@@ -6,9 +6,8 @@
 // build/: free, unmetered, with _headers applied. _redirects and _headers
 // match on the path alone, which is why these rules live in code.
 //
-// Rule order follows vercel.json: the crawler redirect on "/" first (Vercel
-// ran redirects before the filesystem), then the rewrites in their listed
-// order. vercel.json's last rewrite, "/(.*)" to /index.html, is gone on
+// Rule order follows vercel.json: the crawler rule on "/" first, then the
+// rewrites in their listed order. vercel.json's last rewrite, "/(.*)" to /index.html, is gone on
 // purpose: a path that is neither a file nor a _redirects rule gets
 // build/404.html, the app shell, with a 404 (scripts/build-cloudflare.js).
 // Pages does not apply _redirects to "requests served by Pages Functions",
@@ -37,7 +36,7 @@ const MARKETING = {
   '/terms': 'terms',
 };
 
-// vercel.json:74-80, the "/" rule, which Vercel also put on the redirect.
+// vercel.json:74-80, the "/" rule.
 const ROOT_HEADERS = {
   Link: '<https://www.flockcorp.com/>; rel="canonical", </screenshots/home-reel-v4.avif>; rel=preload; as=image; type="image/avif"; fetchpriority=high',
   'Cache-Control': 'public, max-age=0, must-revalidate',
@@ -102,9 +101,12 @@ export async function onRequest(context) {
   const path = url.pathname;
   const ua = request.headers.get('User-Agent') || '';
 
-  // vercel.json:265-276. "permanent": false is a 307 on Vercel.
+  // The home page for an AI crawler, at "/" itself. vercel.json:265-276 sent
+  // it to /landing with a 307, only because Vercel could not rewrite a path
+  // that is a file. Here that was an empty answer a crawler had to follow
+  // (2026-12-16), so "/" answers the way the other marketing paths do.
   if (path === '/' && AI_CRAWLER_UA.test(ua)) {
-    return finish(new Response(null, { status: 307, headers: { Location: '/landing' + url.search, ...ROOT_HEADERS } }), url);
+    return finish(await marketingPage(request, 'home', url.searchParams), url);
   }
 
   // "/" for everyone else: the home page as real HTML. The Pages build writes

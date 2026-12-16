@@ -64,6 +64,10 @@
 //   ahead of the filesystem, so the bot is sent to /landing - which is not a
 //   file - and the rewrite there catches it. Shipped 2026-09-04.
 //
+//   Cloudflare Pages, which serves the site now, has no such limit:
+//   functions/_middleware.js answers "/" with this document directly. The
+//   redirect below describes vercel.json only.
+//
 //   It is 302, not 301, because "/" is the canonical home page for humans and
 //   a permanent redirect is a statement about the URL rather than about this
 //   one request. /landing carries a canonical Link header pointing back at "/"
