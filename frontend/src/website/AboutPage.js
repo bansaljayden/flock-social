@@ -7,6 +7,7 @@ import AppStoreBadge from './AppStoreBadge';
 import { LISTING_ID } from './AppStoreListing';
 import { shareThisPage } from './shareCard';
 import { COMPETITIONS, HONORS } from './competitions';
+import { FLOCK_DESCRIPTION } from './flockDescription';
 
 const CONTACT_EMAIL = 'social@flockcorp.com';
 const YOUTUBE_URL = 'https://www.youtube.com/@flock-social2026';
@@ -48,7 +49,7 @@ const YOUTUBE_URL = 'https://www.youtube.com/@flock-social2026';
 // PEOPLE and STORY); Asad's photo is up, the maintainer's is still to come.
 // The names are in the title and description because the page is what a
 // search for either name, or for the company, should land on.
-const DESCRIPTION = 'Flock, an app for making plans with friends, is made by Jayden Bansal (Solo Technical Founder & CEO) and Asad Ali (Growth & Competitions Lead).';
+const DESCRIPTION = 'Flock brings friends together and venues to life. It is made by Jayden Bansal (Solo Technical Founder & CEO) and Asad Ali (Growth & Competitions Lead).';
 
 // The people (2026-11-13, his asks: Asad's photo on the page, a longer story
 // and the bios filled out). Every sentence is a fact the site already states
@@ -180,9 +181,10 @@ export default function AboutPage() {
         <section className="lp-sec lp-sec-navy lp-on-navy ab-hero" aria-labelledby="ab-h1">
           <div className="lp-wrap">
             <h1 id="ab-h1">About Flock</h1>
-            <p className="lp-lead ab-lead">
-              Flock is an app for making plans with friends. Jayden Bansal and
-              Asad Ali make it, as Flock Social LLC, a Pennsylvania company.
+            <p className="lp-lead ab-lead">{FLOCK_DESCRIPTION}</p>
+            <p className="ab-lead">
+              Jayden Bansal and Asad Ali make it, as Flock Social LLC, a
+              Pennsylvania company.
             </p>
           </div>
         </section>

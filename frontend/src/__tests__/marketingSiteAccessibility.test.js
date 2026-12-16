@@ -37,6 +37,7 @@ const fs = require('fs');
 const path = require('path');
 const React = require('react');
 const { render, screen, fireEvent, act, waitFor } = require('@testing-library/react');
+const { FLOCK_DESCRIPTION } = require('../website/flockDescription');
 
 // LiveDemo pulls maplibre-gl (a 1 MB WebGL bundle) and BirdieBird runs a rAF
 // loop over four photographs. Neither is what is under test, and jsdom reports
@@ -997,8 +998,19 @@ describe('copy rules (DESIGN-STANDARD)', () => {
       [/venues (pay|are paying) (for|to)\b/i, 'venues paying, which none does'],
     ];
 
+    // The standard description says venues "post deals to fill their slow
+    // nights". Posting a deal ships; the push offer these words used to sell
+    // does not. So that one paragraph is taken out, word for word, and the
+    // phrase stays banned everywhere else.
+    const standard = new RegExp(FLOCK_DESCRIPTION
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\u2019/g, "['\u2019]")
+      .replace(/ /g, '(?:\\s|> )+'), 'g');
+    const withoutStandard = (s) => s.replace(standard, '');
+
     const hits = [];
-    for (const [name, text] of surfaces) {
+    for (const [name, raw] of surfaces) {
+      const text = withoutStandard(raw);
       for (const [re, why] of BANNED) {
         const m = text.match(re);
         if (m) hits.push(`${name}: "${m[0]}" (${why})`);

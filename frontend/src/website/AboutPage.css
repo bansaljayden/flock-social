@@ -10,7 +10,7 @@
 
 .ab-hero { padding-top: clamp(48px, 7vw, 88px); }
 .ab-hero h1 { max-width: 12em; }
-.ab-lead { margin-top: 18px; max-width: 46ch; }
+.ab-lead { margin-top: 18px; max-width: 64ch; }
 
 .ab h2 { margin-bottom: 18px; }
 .ab-story p, .ab-now p { max-width: 60ch; font-size: clamp(16px, 1.5vw, 18px); line-height: 1.65; color: var(--ink-2); }

@@ -117,12 +117,12 @@ const PAGE_META = {
   home: {
     path: '/',
     title: 'Flock | Nurturing friendship, one flock at a time',
-    description: 'Flock is how a group decides where to go out. Your friends vote on the place, and everyone’s budget stays private.',
+    description: 'Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life.',
   },
   about: {
     path: '/about',
     title: 'About Flock: Jayden Bansal and Asad Ali | Flock',
-    description: 'Flock, an app for making plans with friends, is made by Jayden Bansal (Solo Technical Founder & CEO) and Asad Ali (Growth & Competitions Lead).',
+    description: 'Flock brings friends together and venues to life. It is made by Jayden Bansal (Solo Technical Founder & CEO) and Asad Ali (Growth & Competitions Lead).',
   },
   support: {
     path: '/support',
@@ -203,7 +203,8 @@ const PAGE_BLOCKS = {
   ],
   about: [
     ["h1", "About Flock"],
-    ["p", "Flock is an app for making plans with friends. Jayden Bansal and Asad Ali make it, as Flock Social LLC, a Pennsylvania company."],
+    ["p", "Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life. Friends use it to turn group-chat plans into real nights out: they vote on where to go, share what they can spend without anyone else seeing it, and see how busy a place will be before they arrive. Restaurants and bars use it to see when groups are coming and post deals to fill their slow nights. Flock already has about 100 users and 10 venues on board, and it’s live on the App Store and at flockcorp.com."],
+    ["p", "Jayden Bansal and Asad Ali make it, as Flock Social LLC, a Pennsylvania company."],
     ["h2", "How it started"],
     ["p", "Flock exists because the group chat kept killing perfectly good Friday nights."],
     ["p", "Someone suggests a place. A few people react, nobody commits, and by the time the group agrees, the spot is packed or the night is gone. Jayden Bansal started building Flock in December 2025 to give a group one place to make the plan instead."],
@@ -847,7 +848,7 @@ const SITE_GRAPH = [
     legalName: 'Flock Social LLC',
     url: 'https://www.flockcorp.com/',
     email: 'social@flockcorp.com',
-    description: 'Flock Social LLC makes Flock, a free app for making plans with friends.',
+    description: 'Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life. Friends use it to turn group-chat plans into real nights out: they vote on where to go, share what they can spend without anyone else seeing it, and see how busy a place will be before they arrive. Restaurants and bars use it to see when groups are coming and post deals to fill their slow nights. Flock already has about 100 users and 10 venues on board, and it’s live on the App Store and at flockcorp.com.',
     logo: {
       '@type': 'ImageObject',
       '@id': 'https://www.flockcorp.com/#logo',
@@ -891,7 +892,7 @@ const SITE_GRAPH = [
     url: 'https://www.flockcorp.com/',
     name: 'Flock',
     alternateName: 'Flock Social',
-    description: 'A free app for making plans with friends. The group votes on where to go, and budgets stay private.',
+    description: 'Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life.',
     inLanguage: 'en-US',
     publisher: { '@id': 'https://www.flockcorp.com/#organization' },
   },
@@ -907,7 +908,7 @@ const SITE_GRAPH = [
     applicationCategory: 'LifestyleApplication',
     operatingSystem: 'iOS 15 or later, or any web browser',
     browserRequirements: 'Requires JavaScript.',
-    description: 'Flock is a free group planning app. Start a flock, invite your people, vote on where to go, match budgets privately, and split the bill after.',
+    description: 'Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life. Friends use it to turn group-chat plans into real nights out: they vote on where to go, share what they can spend without anyone else seeing it, and see how busy a place will be before they arrive. Restaurants and bars use it to see when groups are coming and post deals to fill their slow nights. Flock already has about 100 users and 10 venues on board, and it’s live on the App Store and at flockcorp.com.',
     publisher: { '@id': 'https://www.flockcorp.com/#organization' },
     offers: [
       {
@@ -1167,9 +1168,9 @@ async function handler(req, res) {
     try {
       send(res, '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         + '<title>Flock | Nurturing friendship, one flock at a time</title>'
-        + '<meta name="description" content="Flock is a free app for making plans with friends. The group votes on where to go, and budgets stay private.">'
+        + '<meta name="description" content="Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life.">'
         + '</head><body><main><h1>Flock</h1>'
-        + '<p>Flock is a free group planning app. Start a flock, invite your people, vote on where to go, match budgets privately, and split the bill after.</p>'
+        + '<p>Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life. Friends use it to turn group-chat plans into real nights out: they vote on where to go, share what they can spend without anyone else seeing it, and see how busy a place will be before they arrive. Restaurants and bars use it to see when groups are coming and post deals to fill their slow nights. Flock already has about 100 users and 10 venues on board, and it’s live on the App Store and at flockcorp.com.</p>'
         + '<p><a href="https://www.flockcorp.com/">flockcorp.com</a></p>'
         + '</main></body></html>\n');
     } catch (sendErr) {
