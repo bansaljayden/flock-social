@@ -112,9 +112,9 @@ const STORY = [
 //   November 2026    AwardX International named Flock one of its 10 finalists,
 //                    November 25, public from AwardX's own list on November 28
 //                    (HONORS in competitions.js)
-//   December 2026    the Jacobson Institute (University of Iowa) named Flock one
-//                    of 11 finalists in its Fall 2026 Innovator Competition,
-//                    December 4 (HONORS in competitions.js)
+//   December 2026    3rd place and $500 in seed money in the Jacobson
+//                    Institute's (University of Iowa) Fall 2026 Innovator
+//                    Competition, December 16 (HONORS in competitions.js)
 // The four competition dots carry the competition's logo, the same file the
 // Competitions ledger shows; AwardX's carries both of its row's logos, AwardX's and
 // LaunchX's. The App Store dot is the one set apart (.is-milestone), and its
@@ -132,7 +132,7 @@ const TIMELINE = [
   { stage: 'Launched', when: 'November 2026', date: '2026-11', what: 'Flock is on the App Store.', milestone: true, link: { words: 'on the App Store', href: `/#${LISTING_ID}` } },
   { stage: 'Recognized', when: 'November 2026', date: '2026-11', what: '2nd place in the Technology category and the Rising Entrepreneur Award at LionCage, Penn State Great Valley.', logo: { src: '/logos/competitions/launchbox.png', width: 640, height: 166 } },
   { stage: 'Named a finalist', when: 'November 2026', date: '2026-11', what: 'Flock was named one of 10 finalists in AwardX International, an entrepreneurship competition run by LaunchX.', logos: [{ src: '/logos/competitions/awardx.png', width: 640, height: 114 }, { src: '/logos/competitions/launchx.png', width: 192, height: 192 }] },
-  { stage: 'Finalist again', when: 'December 2026', date: '2026-12', what: 'The Jacobson Institute at the University of Iowa named Flock one of 11 finalists in its Fall 2026 Innovator Competition.', logo: { src: '/logos/competitions/university-of-iowa.png', width: 640, height: 186 } },
+  { stage: 'Won seed money', when: 'December 2026', date: '2026-12', what: 'Flock took 3rd place and $500 in seed money in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.', logo: { src: '/logos/competitions/university-of-iowa.png', width: 640, height: 186 } },
 ];
 
 // The competitions ledger's lead: the ones Flock is entering next and the
