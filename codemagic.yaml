@@ -115,19 +115,23 @@ workflows:
         PUBLIC_URL: "/"
         CI: "false"        # don't treat CRA build warnings as errors
       node: 22             # Capacitor 8.4 CLI requires Node >= 22
-      # 26.6, not latest (which this was until 2026-10-07). The shell has not
-      # adopted the UIScene lifecycle, and an app built with Xcode 27 does not
-      # launch on iOS 27 without it. Move up after that migration. Its steps
-      # are in Capacitor's 8.5 update guide (capacitorjs.com/docs/updating/8-5):
-      # a SceneDelegate.swift, the scene manifest in Info.plist and the
-      # configurationForConnecting hook in AppDelegate.swift. Once the manifest
-      # is there, iOS stops calling the AppDelegate's open-url, universal-link
-      # and foreground/background methods, so sign-in redirects, invite links
-      # and the app-resume handlers each need a check on a device.
-      # DEADLINE: App Store Connect's ITMS-90725 notice on build 57 (15 December
-      # 2026) says uploads must be built with the iOS 27 SDK (Xcode 27 or later)
-      # starting April 2027. Both pins in this file move together.
-      xcode: 26.6
+      # 27.2, a pinned version, never `latest` or `edge`. App Store Connect's
+      # ITMS-90725 notice on build 57 (15 December 2026) says uploads must be
+      # built with the iOS 27 SDK (Xcode 27 or later) starting April 2027.
+      # An app built with that SDK does not launch on iOS 27 without the
+      # UIScene lifecycle, so this pin moved off 26.6 in the same change that
+      # gave the shell one: SceneDelegate.swift, the scene manifest in
+      # Info.plist and the configurationForConnecting hook in AppDelegate.swift,
+      # on Capacitor 8.5 or later (capacitorjs.com/docs/updating/8-5).
+      # frontend/src/__tests__/iosSceneLifecycle.test.js holds those together
+      # with this pin. With the manifest in place iOS no longer calls the
+      # AppDelegate's open-url, universal-link and foreground/background
+      # methods; links arrive at SceneDelegate.
+      # Pinned because Codemagic moves `latest` on its own schedule, and a new
+      # Xcode has changed what a build needs before (the provisioning profile
+      # folder under Xcode 16, further down). Both pins in this file move
+      # together.
+      xcode: 27.2
     scripts:
       - name: Install web dependencies
         script: npm install --no-audit --no-fund
@@ -517,8 +521,8 @@ workflows:
           # to
           #   ~/Library/Developer/Xcode/UserData/Provisioning Profiles  (Xcode 16+)
           #
-          # This file pinned `xcode: latest` then (it pins 26.6 now, see the
-          # top of ios-capacitor), so the image rolled onto 16 without
+          # This file pinned `xcode: latest` then (it pins a version now, see
+          # the top of ios-capacitor), so the image rolled onto 16 without
           # anything here changing. fetch-signing-files kept working and
           # installed into the NEW directory; this check kept reading the OLD
           # one, found it empty, and failed with "no provisioning profile was
@@ -789,7 +793,7 @@ workflows:
         # not "Sam Review". C's is whatever the throwaway signs up as.
         REVIEW_NAME_C: "Casey Review"
       node: 22
-      xcode: 26.6   # pinned, not latest: the reason is on ios-capacitor above
+      xcode: 27.2   # pinned, not latest: the reason is on ios-capacitor above
     scripts:
       - name: Check the review account variables
         script: |
