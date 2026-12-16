@@ -49,9 +49,9 @@
 // (awardx.com/competitions/26-international) listed the finalists on
 // 2026-11-28, the day it set for the news to go public (HONORS); the row's
 // status stays the entry, since a status never names a result. Jacobson was
-// submitted 2026-11-11 (the form's confirmation
-// page); LionCage was pitched at its finale on 2026-11-06; MIT Solve's
-// dashboard shows the entry submitted 2026-11-05; SXSW EDU 2026-10-24;
+// submitted 2026-11-11 (the form's confirmation page) and pitched on Zoom
+// 2026-12-16, the day its result came (HONORS); LionCage was pitched at its
+// finale on 2026-11-06; MIT Solve's dashboard shows the entry submitted 2026-11-05; SXSW EDU 2026-10-24;
 // Stevens 2026-10-18 (the upload page's confirmation); the Congressional App
 // Challenge 2026-10-13; Pirates Pitch 2026-10-03 (its confirmation email);
 // the Conrad Challenge's email of 2026-10-02 accepted the team into its
@@ -109,6 +109,14 @@ export const COMPETITIONS = [
     team: JAYDEN,
   },
   {
+    name: 'Jacobson Innovator Competition',
+    organizer: 'University of Iowa',
+    logo: logo('university-of-iowa.png', 640, 186),
+    status: 'Pitched at the finale, December 16, 2026',
+    date: '2026-12-16',
+    team: JAYDEN,
+  },
+  {
     name: 'AwardX International',
     organizer: 'LaunchX',
     // Two logos (his call, 2026-11-13): the competition's and the one who
@@ -116,16 +124,6 @@ export const COMPETITIONS = [
     logos: [logo('awardx.png', 640, 114), logo('launchx.png', 192, 192)],
     status: 'Submitted November 13, 2026',
     date: '2026-11-13',
-    team: JAYDEN,
-  },
-  {
-    name: 'Jacobson Innovator Competition',
-    organizer: 'University of Iowa',
-    logo: logo('university-of-iowa.png', 640, 186),
-    // The day, not the month: submitted after LionCage's November 6, and a
-    // month alone would sort below it.
-    status: 'Submitted November 11, 2026',
-    date: '2026-11-11',
     team: JAYDEN,
   },
   {
@@ -195,11 +193,12 @@ export const COMPETITIONS = [
 // api/marketing-page.js), which uses these words. The event is in the
 // company's competition records. Its month is left out until the results page
 // or the certificate confirms it.
-// Jacobson: the Jacobson Institute's email of 2026-12-04 ("Top 11 Announced!", from
-// jacobson-institute@uiowa.edu) lists Flock Social LLC among the 11 teams going on to
-// pitch in its Fall 2026 Innovator Competition.
+// Jacobson: the Jacobson Institute's results email of 2026-12-16 ("Fall 2026
+// Innovator Competition Winners!", from jacobson-institute@uiowa.edu) lists
+// "3rd place: $500, Flock Social LLC"; the competition's rules call its prizes
+// seed capital. It replaced the finalist entry of 2026-12-04.
 export const HONORS = [
-  { when: 'December 4, 2026', date: '2026-12-04', what: 'One of 11 finalists in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.' },
+  { when: 'December 16, 2026', date: '2026-12-16', what: '3rd place and $500 in seed money in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.' },
   { when: 'November 25, 2026', date: '2026-11-25', what: 'One of 10 finalists in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.' },
   { when: 'November 6, 2026', date: '2026-11-06', what: '2nd place in the Technology category and the Rising Entrepreneur Award at the LionCage Pitch Competition, Penn State Great Valley.' },
   { when: '2026', what: '1st place in Innovation Plan at Pennsylvania DECA States.' },

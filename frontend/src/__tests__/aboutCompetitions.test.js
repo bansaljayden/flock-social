@@ -189,9 +189,17 @@ describe('competitions.js keeps to its rules', () => {
     for (const c of upcoming) expect([c.name, c.status]).toEqual([c.name, expect.stringMatching(/^Entering, /)]);
   });
 
-  test('AwardX is listed now that it is submitted (2026-11-13), the newest of what is in, with the AwardX and LaunchX logos', () => {
+  test('the newest of what is in: Jacobson, pitched 2026-12-16, then AwardX with the AwardX and LaunchX logos', () => {
     const done = COMPETITIONS.filter((c) => !c.status.startsWith('Entering'));
     expect(done[0]).toEqual({
+      name: 'Jacobson Innovator Competition',
+      organizer: 'University of Iowa',
+      logo: { src: '/logos/competitions/university-of-iowa.png', width: 640, height: 186 },
+      status: 'Pitched at the finale, December 16, 2026',
+      date: '2026-12-16',
+      team: 'By Jayden Bansal',
+    });
+    expect(done[1]).toEqual({
       name: 'AwardX International',
       organizer: 'LaunchX',
       logos: [
@@ -200,14 +208,6 @@ describe('competitions.js keeps to its rules', () => {
       ],
       status: 'Submitted November 13, 2026',
       date: '2026-11-13',
-      team: 'By Jayden Bansal',
-    });
-    expect(done[1]).toEqual({
-      name: 'Jacobson Innovator Competition',
-      organizer: 'University of Iowa',
-      logo: { src: '/logos/competitions/university-of-iowa.png', width: 640, height: 186 },
-      status: 'Submitted November 11, 2026',
-      date: '2026-11-11',
       team: 'By Jayden Bansal',
     });
   });
@@ -337,13 +337,13 @@ describe('Honors appear only when there is one', () => {
     expect(bandOf(section)).toBe('lp-sec-sand');
     const items = Array.from(section.querySelectorAll('.ab-honors li'));
     expect(items.map((li) => flat(li.textContent))).toEqual([
-      'December 4, 2026 One of 11 finalists in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.',
+      'December 16, 2026 3rd place and $500 in seed money in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.',
       'November 25, 2026 One of 10 finalists in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.',
       'November 6, 2026 2nd place in the Technology category and the Rising Entrepreneur Award at the LionCage Pitch Competition, Penn State Great Valley.',
       '2026 1st place in Innovation Plan at Pennsylvania DECA States.',
     ]);
     // A dated honor carries its date; a year alone gets no machine-readable date.
-    expect(items[0].querySelector('time').getAttribute('datetime')).toBe('2026-12-04');
+    expect(items[0].querySelector('time').getAttribute('datetime')).toBe('2026-12-16');
     expect(items[1].querySelector('time').getAttribute('datetime')).toBe('2026-11-25');
     expect(items[2].querySelector('time').getAttribute('datetime')).toBe('2026-11-06');
     expect(items[3].querySelector('time')).toBeNull();
