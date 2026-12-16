@@ -200,6 +200,7 @@ import { BAND_GAP } from './components/nest/nestBand';
 import NestDock, { NEST_DOCK_EXTRA, contentBelow } from './components/nest/NestDock';
 import { birdieChips, fullChatChips, BUSY_NOW, SPOT_TONIGHT, HEAD_OUT, BILL } from './lib/birdieChips';
 import { pickHero, whenLine, shortWhen, alsoLine, comingGroups, stillOpen, showComingLabels, cardTime } from './lib/nestTime';
+import { inDayOrder } from './lib/planDay';
 import { heroAction, heroFaces, heroNames, heroStatus, placeLine, planChip } from './lib/nestHero';
 // The create screen, the one the Nest points a brand new account at, left
 // App.js on 2026-09-01 as the ninth screen of the sweep. Static for the
@@ -8958,12 +8959,24 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // on this day" with the birds: the person's plans looked deleted. Named so
   // the retry runs the same read the screen ran.
   const [calendarError, setCalendarError] = useState('');
+  // Counts every add and remove as it starts and as it lands. A list asked for
+  // before one of those does not know about it, so it is asked for again
+  // rather than put over what the person just did.
+  const calendarWritesRef = useRef(0);
   const loadCalendar = useCallback(() => {
     if (!isLoggedIn()) { setCalendarLoading(false); return; }
     setCalendarLoading(true);
     setCalendarError('');
-    getCalendarEvents()
-      .then(rows => setCalendarEvents(Array.isArray(rows) ? rows : []))
+    const read = () => {
+      const writes = calendarWritesRef.current;
+      return getCalendarEvents().then((rows) => {
+        if (calendarWritesRef.current !== writes) return read();
+        // An event still being saved has no row on the server yet.
+        setCalendarEvents(prev => [...(Array.isArray(rows) ? rows : []), ...prev.filter(e => typeof e.id !== 'number')]);
+        return undefined;
+      });
+    };
+    read()
       .catch((err) => setCalendarError(userMessage(err, 'Your plans are not loading right now.')))
       .finally(() => setCalendarLoading(false));
   }, []);
@@ -8975,8 +8988,20 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // wanted. The comment above says "every Plans visit"; a departure is not a
   // visit.
   const onCalendarTab = currentTab === 'calendar';
+  // The app stays open for days on a phone, and Plans opened on whatever day
+  // the app was started. If today was the day picked, it is still today.
+  const calendarTodayRef = useRef(new Date());
   useEffect(() => {
     if (!onCalendarTab) return;
+    const now = new Date();
+    const opened = calendarTodayRef.current;
+    if (opened.toDateString() !== now.toDateString()) {
+      calendarTodayRef.current = now;
+      if (selectedDate.toDateString() === opened.toDateString()) {
+        setSelectedDate(now);
+        setCalendarMonth(now);
+      }
+    }
     loadCalendar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onCalendarTab]);
@@ -12068,6 +12093,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         venue: f.venue && f.venue !== 'TBD' ? f.venue : 'Venue TBD',
         date: formatDateStr(when),
         time: localeTime(when, [], { hour: 'numeric', minute: '2-digit' }),
+        minutes: when.getHours() * 60 + when.getMinutes(),
         color: colors.navy,
         members: f.memberCount || (f.members || []).length || 1,
       };
@@ -12075,7 +12101,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     .filter(Boolean) : NO_FLOCK_EVENTS), [calendarSourceFlocks, colors.navy]);
 
   const getEventsForDate = useCallback(
-    (dateStr) => [...calendarEvents, ...flockCalendarEvents].filter(e => e.date === dateStr),
+    (dateStr) => inDayOrder([...calendarEvents, ...flockCalendarEvents].filter(e => e.date === dateStr)),
     [calendarEvents, flockCalendarEvents],
   );
 
@@ -12091,7 +12117,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // lies at the next launch exactly the way the add path lied at the last one
   // (silentWriteFailures incident 2, pointed the other way).
   const deleteSavedCalendarEvent = useCallback((row) => {
-    deleteCalendarEvent(row.id).catch((err) => {
+    calendarWritesRef.current += 1;
+    deleteCalendarEvent(row.id).then(() => {
+      calendarWritesRef.current += 1;
+      // A list that was read just before the delete landed can have put it back.
+      setCalendarEvents(prev => prev.filter(e => e.id !== row.id));
+    }).catch((err) => {
+      calendarWritesRef.current += 1;
+      // "Event not found" is already gone, most often removed on another
+      // device, and that is what the tap asked for.
+      if (err?.status === 404) return;
       setCalendarEvents(prev => (prev.some(e => e.id === row.id) ? prev : [...prev, row]));
       if (err?.sessionExpired) return;
       const lead = "That didn't get removed from your calendar.";
@@ -12111,9 +12146,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const addEventToCalendar = useCallback((title, venue, date, time, color) => {
     const dateStr = typeof date === 'string' ? date : formatDateStr(date);
     const tempId = `tmp-${Date.now()}`;
+    calendarWritesRef.current += 1;
     setCalendarEvents(prev => [...prev, { id: tempId, title, venue, date: dateStr, time, color: color || colors.navy, members: 1 }]);
     createCalendarEvent({ title, date: dateStr, venue, time, color: color || colors.navy })
       .then(saved => {
+        calendarWritesRef.current += 1;
         // Removed while this create was still in flight. The row is already off
         // the list, so adopting the server id would put it back on screen; the
         // row the server just made is what has to go instead, or the event the
@@ -12122,9 +12159,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           if (typeof saved?.id === 'number') deleteSavedCalendarEvent(saved);
           return;
         }
-        setCalendarEvents(prev => prev.map(e => e.id === tempId ? saved : e));
+        setCalendarEvents(prev => prev.filter(e => e.id !== saved?.id).map(e => e.id === tempId ? saved : e));
       })
       .catch((err) => {
+        calendarWritesRef.current += 1;
         removedTempCalendarIdsRef.current.delete(tempId);
         setCalendarEvents(prev => prev.filter(e => e.id !== tempId));
         if (err?.sessionExpired) return;

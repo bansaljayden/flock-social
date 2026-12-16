@@ -60,7 +60,9 @@ import { BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { BAND_HEAD } from '../components/nest/nestBand';
 import { localeDate, localeTime } from '../lib/localeFormat';
+import { dayAndTime, hasStarted } from '../lib/planDay';
 import { weatherForCard } from '../lib/weatherCard';
+import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 
 export default function CalendarScreen({
   // Declared at App.js module scope and shared with screens other than this
@@ -118,6 +120,36 @@ export default function CalendarScreen({
     const todayStr = formatDateStr(today);
     const isToday = (dateStr) => dateStr === todayStr;
 
+    // The scroll box under the month: its place is remembered by App.js
+    // (feedScroll), and the add form's fields are kept above the keyboard.
+    const boxRef = React.useRef(null);
+    const kbSpacerRef = React.useRef(null);
+    const dayHeadRef = React.useRef(null);
+    const rememberPlace = feedScroll.calendar.ref;
+    const setBox = React.useCallback((el) => { boxRef.current = el; if (rememberPlace) rememberPlace(el); }, [rememberPlace]);
+    useScrollBoxKeyboard(boxRef, kbSpacerRef);
+
+    // ADD SHOWS ITS FORM. The form used to be drawn under everything else on
+    // the day, which on a phone is below the bottom of the screen: the tap
+    // changed nothing the person could see. It opens under the day's name now,
+    // and the box is brought to it, past the weather.
+    React.useLayoutEffect(() => {
+      const box = boxRef.current;
+      const head = dayHeadRef.current;
+      if (!showAddEvent || !box || !head) return;
+      box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    }, [showAddEvent]);
+
+    // With the form open the month folds to the week of the day being added
+    // to, which is the room the form needs. Turning to another month opens it
+    // again, so any day can still be picked.
+    const selectedWeek = showAddEvent
+      && selectedDate.getFullYear() === calendarMonth.getFullYear()
+      && selectedDate.getMonth() === calendarMonth.getMonth()
+      ? Math.floor((firstDay + selectedDate.getDate() - 1) / 7)
+      : null;
+    const isFolded = (cell) => selectedWeek !== null && Math.floor(cell / 7) !== selectedWeek;
+
     // Event categories
     const eventCategories = [
       { id: 'social', label: 'Social', color: colors.navy, icon: Icons.users },
@@ -132,7 +164,7 @@ export default function CalendarScreen({
       for (let i = 0; i < 7; i++) {
         const d = new Date(today);
         d.setDate(today.getDate() + i);
-        const events = getEventsForDate(formatDateStr(d));
+        const events = getEventsForDate(formatDateStr(d)).filter(e => i > 0 || !hasStarted(e, today));
         events.forEach(e => upcoming.push({ ...e, dayLabel: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : localeDate(d, 'en-US', { weekday: 'short' }) }));
       }
       return upcoming.slice(0, 4);
@@ -196,8 +228,9 @@ export default function CalendarScreen({
             begins. At 40 the overlays overlapped and the row below won a tap
             on the bottom edge of a day. */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px', padding: '0 8px 8px', backgroundColor: 'var(--bg-card-solid)', flexShrink: 0 }}>
-          {[...Array(firstDay)].map((_, i) => <div key={`e-${i}`} style={{ height: '42px' }} />)}
+          {[...Array(firstDay)].map((_, i) => isFolded(i) ? null : <div key={`e-${i}`} style={{ height: '42px' }} />)}
           {[...Array(daysInMonth)].map((_, i) => {
+            if (isFolded(firstDay + i)) return null;
             const day = i + 1;
             const dateStr = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
             const events = getEventsForDate(dateStr);
@@ -219,7 +252,7 @@ export default function CalendarScreen({
         </div>
 
         {/* Events section */}
-        <div ref={feedScroll.calendar.ref} onScroll={feedScroll.calendar.onScroll} style={{ flex: 1, padding: '12px', overflowY: 'auto' }}>
+        <div ref={setBox} data-kb-scroll="" onScroll={feedScroll.calendar.onScroll} style={{ flex: 1, padding: '12px', overflowY: 'auto' }}>
           {/* Weather module */}
           {weatherReady ? (() => {
             const w = weatherData;
@@ -277,14 +310,40 @@ export default function CalendarScreen({
               holding only the date, and the heading below names the day. */}
 
           {/* Selected date events header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div ref={dayHeadRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
             <h2 style={{ ...BAND_HEAD, margin: 0 }}>
               {isToday(selectedDateStr) ? `Today · ${localeDate(selectedDate, 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}` : localeDate(selectedDate, 'en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
             </h2>
-            <button className="hit44 glass-btn glass-navy" onClick={() => setShowAddEvent(true)} style={{ padding: '6px 12px', borderRadius: 'var(--r-pill)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <button className="hit44 glass-btn glass-navy" onClick={() => { setCalendarMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)); setShowAddEvent(true); }} style={{ padding: '6px 12px', borderRadius: 'var(--r-pill)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}>
               {Icons.plus('white', 12)} Add
             </button>
           </div>
+
+          {/* Add event form */}
+          {showAddEvent && (
+            <div style={{ ...styles.card, border: `2px solid ${colors.navy}` }}>
+              <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.plus(colors.navy, 14)} New event</h4>
+              <SearchInputLocal aria-label="Event title" key="event-title" id="event-title" type="text" maxLength={120} initialValue={newEventTitle} onCommit={setNewEventTitle} placeholder="Event title" style={{ ...styles.input, marginBottom: '8px' }} autoComplete="off" />
+              <SearchInputLocal aria-label="Venue (optional)" key="event-venue" id="event-venue" type="text" maxLength={200} initialValue={newEventVenue} onCommit={setNewEventVenue} placeholder="Venue (optional)" style={{ ...styles.input, marginBottom: '10px' }} autoComplete="off" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', flexShrink: 0 }}>Time</span>
+                <input aria-label="Time" type="time" value={newEventTime} onChange={(e) => setNewEventTime(e.target.value)} style={{ flex: 1, padding: '9px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', fontSize: 'var(--t-body)', outline: 'none', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }} />
+              </div>
+              {/* Event categories */}
+              <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '6px' }}>Category</p>
+              <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', flexWrap: 'wrap' }}>
+                {eventCategories.map(cat => (
+                  <button className="hit44" key={cat.id} onClick={() => setNewEventCategory(cat.id)} style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', border: newEventCategory === cat.id ? `2px solid ${cat.color}` : '1px solid var(--border-default)', backgroundColor: newEventCategory === cat.id ? `${cat.color}18` : 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-meta)', color: cat.color, fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    {cat.icon(cat.color, 12)} {cat.label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowAddEvent(false); setNewEventTitle(''); setNewEventVenue(''); setNewEventTime(''); }} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Cancel</button>
+                <button className="hit44 glass-btn glass-navy" disabled={!newEventTitle.trim()} aria-disabled={!newEventTitle.trim()} onClick={(e) => { if (newEventTitle.trim()) { confirmClick(e); const timeLabel = newEventTime ? localeTime(new Date('1970-01-01T' + newEventTime + ':00'), 'en-US', { hour: 'numeric', minute: '2-digit' }) : 'TBD'; addEventToCalendar(newEventTitle, newEventVenue || 'TBD', selectedDate, timeLabel, (eventCategories.find(cat => cat.id === newEventCategory) || { color: colors.navy }).color); setNewEventTitle(''); setNewEventVenue(''); setNewEventTime(''); setShowAddEvent(false); }}} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', position: 'relative', overflow: 'hidden' }}>{Icons.check('white', 14)} Add</button>
+              </div>
+            </div>
+          )}
 
           {/* Events list */}
           {eventsOnSelected.length > 0 ? eventsOnSelected.map(event => (
@@ -321,7 +380,7 @@ export default function CalendarScreen({
                 action={<button className="hit44 glass-btn glass-navy" onClick={() => { loadFlocks(); loadCalendar(); }} style={{ padding: '10px 16px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>}
               />
             </div>
-          ) : (
+          ) : showAddEvent ? null : (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '16px 20px 24px' }}>
               {/* 120, not the default 160: steps is nearly 3:1, so at this
                   width object-fit already renders the birds ~110px tall and a
@@ -330,32 +389,6 @@ export default function CalendarScreen({
               <EmptyMark name="steps" height={120} />
               <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '12px 0 0', letterSpacing: '-0.005em' }}>Nothing on this day</h3>
               <button className="hit44" onClick={() => { setCurrentTab('home'); setCurrentScreen('create'); }} style={{ marginTop: '10px', minHeight: '44px', padding: '10px 14px', background: 'none', border: 'none', color: 'var(--accent-purple-text)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Start a flock</button>
-            </div>
-          )}
-
-          {/* Add event form */}
-          {showAddEvent && (
-            <div style={{ ...styles.card, marginTop: '12px', border: `2px solid ${colors.navy}` }}>
-              <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.plus(colors.navy, 14)} New event</h4>
-              <SearchInputLocal aria-label="Event title" key="event-title" id="event-title" type="text" maxLength={120} initialValue={newEventTitle} onCommit={setNewEventTitle} placeholder="Event title" style={{ ...styles.input, marginBottom: '8px' }} autoComplete="off" />
-              <SearchInputLocal aria-label="Venue (optional)" key="event-venue" id="event-venue" type="text" maxLength={200} initialValue={newEventVenue} onCommit={setNewEventVenue} placeholder="Venue (optional)" style={{ ...styles.input, marginBottom: '10px' }} autoComplete="off" />
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', flexShrink: 0 }}>Time</span>
-                <input aria-label="Time" type="time" value={newEventTime} onChange={(e) => setNewEventTime(e.target.value)} style={{ flex: 1, padding: '9px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-default)', fontSize: 'var(--t-body)', outline: 'none', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }} />
-              </div>
-              {/* Event categories */}
-              <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '6px' }}>Category</p>
-              <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', flexWrap: 'wrap' }}>
-                {eventCategories.map(cat => (
-                  <button className="hit44" key={cat.id} onClick={() => setNewEventCategory(cat.id)} style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', border: newEventCategory === cat.id ? `2px solid ${cat.color}` : '1px solid var(--border-default)', backgroundColor: newEventCategory === cat.id ? `${cat.color}18` : 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-meta)', color: cat.color, fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    {cat.icon(cat.color, 12)} {cat.label}
-                  </button>
-                ))}
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="hit44 glass-btn glass-secondary" onClick={() => { setShowAddEvent(false); setNewEventTitle(''); setNewEventVenue(''); setNewEventTime(''); }} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer' }}>Cancel</button>
-                <button className="hit44 glass-btn glass-navy" disabled={!newEventTitle.trim()} aria-disabled={!newEventTitle.trim()} onClick={(e) => { if (newEventTitle.trim()) { confirmClick(e); const timeLabel = newEventTime ? localeTime(new Date('1970-01-01T' + newEventTime + ':00'), 'en-US', { hour: 'numeric', minute: '2-digit' }) : 'TBD'; addEventToCalendar(newEventTitle, newEventVenue || 'TBD', selectedDate, timeLabel, (eventCategories.find(cat => cat.id === newEventCategory) || { color: colors.navy }).color); setNewEventTitle(''); setNewEventVenue(''); setNewEventTime(''); setShowAddEvent(false); }}} style={{ flex: 1, padding: '10px', borderRadius: 'var(--r-sm)', border: 'none', background: colors.navyMidBg, color: 'white', fontWeight: '600', fontSize: 'var(--t-label)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', position: 'relative', overflow: 'hidden' }}>{Icons.check('white', 14)} Add</button>
-              </div>
             </div>
           )}
 
@@ -368,12 +401,15 @@ export default function CalendarScreen({
                   <div style={{ width: '4px', height: '32px', borderRadius: '2px', backgroundColor: event.color }} />
                   <div style={{ flex: 1 }}>
                     <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: 0 }}>{event.title}</p>
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>{event.dayLabel} at {event.time}</p>
+                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>{dayAndTime(event.dayLabel, event)}</p>
                   </div>
                 </div>
               ))}
             </div>
           )}
+          {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
+              never given a style here. */}
+          <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
 
         {SafetyButton()}
