@@ -26,14 +26,17 @@ const Icons = require('../components/ui/Icons').default;
 const { sw, EGG_D } = require('../components/ui/Icons');
 
 const SRC = path.join(__dirname, '..');
-const read = (...p) => fs.readFileSync(path.join(SRC, ...p), 'utf8');
+// \r\n folded to \n: a Windows checkout holds the sources with \r\n, and the
+// patterns below are written against \n.
+const readText = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const read = (...p) => readText(path.join(SRC, ...p));
 /** Every .js file under src except the tests, as [relative path, text]. */
 function sources(dir = SRC, out = []) {
   for (const name of fs.readdirSync(dir)) {
     const full = path.join(dir, name);
     if (name === '__tests__' || name === 'node_modules') continue;
     if (fs.statSync(full).isDirectory()) sources(full, out);
-    else if (name.endsWith('.js')) out.push([path.relative(SRC, full).split(path.sep).join('/'), fs.readFileSync(full, 'utf8')]);
+    else if (name.endsWith('.js')) out.push([path.relative(SRC, full).split(path.sep).join('/'), readText(full)]);
   }
   return out;
 }
