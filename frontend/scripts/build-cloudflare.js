@@ -73,13 +73,20 @@ function checkHeaders(text) {
   return rules.length;
 }
 
+// A text input of the build, with \r\n folded to \n. A Windows checkout holds
+// these files with \r\n. Read as they lie, the same commit built a _headers
+// with both kinds of line ending in it (\n in the block made here, \r\n in
+// the source after it, whenever no route preload was joined on), and a
+// paint-first.js under another name, because its name is a hash of its bytes.
+const textOf = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
 function headersFile() {
   const { headers } = JSON.parse(fs.readFileSync(path.join(CONFIG, 'security-headers.json'), 'utf8'));
   const block = ['/*'];
   for (const [name, value] of headers) {
     if (!PAGES_DEFAULT_ONLY.has(name.toLowerCase())) block.push('  ' + name + ': ' + value);
   }
-  const text = block.join('\n') + '\n\n' + fs.readFileSync(path.join(CONFIG, '_headers'), 'utf8');
+  const text = block.join('\n') + '\n\n' + textOf(path.join(CONFIG, '_headers'));
   checkHeaders(text);
   return text;
 }
@@ -305,7 +312,7 @@ function servableSnapshot(html, { scripts = [], font = null, css = () => null, l
 // cloudflare/paint-first.js under a name that changes with its bytes, since
 // /static/ is cached for a year as immutable.
 function paintFirst() {
-  const source = fs.readFileSync(path.join(CONFIG, 'paint-first.js'), 'utf8');
+  const source = textOf(path.join(CONFIG, 'paint-first.js'));
   const hash = require('crypto').createHash('sha256').update(source).digest('hex').slice(0, 8);
   return { source, file: path.join('static', 'js', 'paint-first.' + hash + '.js'), url: '/static/js/paint-first.' + hash + '.js' };
 }

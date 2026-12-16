@@ -29,7 +29,12 @@ const crypto = require('crypto');
 const build = require('../../scripts/build-cloudflare.js');
 
 const ROOT = path.join(__dirname, '..', '..');
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+// Text is read with \r\n folded to \n, the way the build reads
+// cloudflare/_headers: a Windows checkout holds these files with \r\n, and
+// the patterns below are written against \n. `bytesOf` is for the two files
+// the build copies byte for byte.
+const bytesOf = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const read = (p) => bytesOf(p).replace(/\r\n/g, '\n');
 const vercel = JSON.parse(read('vercel.json'));
 const security = JSON.parse(read('cloudflare/security-headers.json')).headers;
 const agents = JSON.parse(read('cloudflare/user-agents.json'));
@@ -316,8 +321,8 @@ describe('finishing an output directory', () => {
     const team = fakeTeamId();
     withEnv({ APPLE_TEAM_ID: team, CF_PAGES: '1' }, () => build.finishOutput(out));
     expect(fs.readFileSync(path.join(out, '_headers'), 'utf8')).toBe(build.headersFile());
-    expect(fs.readFileSync(path.join(out, '_redirects'), 'utf8')).toBe(read('cloudflare/_redirects'));
-    expect(fs.readFileSync(path.join(out, '_routes.json'), 'utf8')).toBe(read('cloudflare/_routes.json'));
+    expect(fs.readFileSync(path.join(out, '_redirects'), 'utf8')).toBe(bytesOf('cloudflare/_redirects'));
+    expect(fs.readFileSync(path.join(out, '_routes.json'), 'utf8')).toBe(bytesOf('cloudflare/_routes.json'));
     const aasa = fs.readFileSync(path.join(out, '.well-known', 'apple-app-site-association'), 'utf8');
     expect(aasa).toBe(withEnv({ APPLE_TEAM_ID: team }, () => build.appSiteAssociation()));
   });

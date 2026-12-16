@@ -85,13 +85,13 @@ describe('the hairline over the strip', () => {
     const after = reads;
     for (let i = 0; i < 5; i += 1) rerender(<NestDock {...dockProps} />);
     expect(reads).toBe(after);
-    const dock = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8');
+    const dock = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8').replace(/\r\n/g, '\n');
     expect(dock).toMatch(/const ro = new ResizeObserver\(update\);/);
     expect(dock).toMatch(/\}, \[watchKey\]\); \/\/ eslint-disable-line react-hooks\/exhaustive-deps\n\n  const ask = /);
   });
 
   test('the strip and the scroll handler read the same rule', () => {
-    const dock = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8');
+    const dock = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8').replace(/\r\n/g, '\n');
     expect(dock).toMatch(/line\.style\.opacity = contentBelow\(root\) \? '1' : '0';/);
     expect(APP).toMatch(/const below = contentBelow\(e\.currentTarget\);/);
   });
@@ -144,7 +144,7 @@ describe('the Ask Birdie pill', () => {
     expect(side()).toBe('left');
     rerender(<NestDock {...props(box, { sosSide: 'left' })} />);
     expect(side()).toBe('right');
-    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8');
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'components', 'nest', 'NestDock.js'), 'utf8').replace(/\r\n/g, '\n');
     expect(src).toContain("[left ? 'left' : 'right']: 'var(--nest-gutter)',");
   });
 
