@@ -1,9 +1,12 @@
 # Flock
 
-> Flock is a free group planning app for friends. A group starts a "flock", invites
-> people, votes on where to go, matches budgets privately, and splits the bill after.
-> It is built for the part of a night out that usually dies in the group chat,
-> which is deciding where to go.
+> Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an
+> app for bringing friends together and venues to life. Friends use it to turn
+> group-chat plans into real nights out: they vote on where to go, share what
+> they can spend without anyone else seeing it, and see how busy a place will be
+> before they arrive. Restaurants and bars use it to see when groups are coming
+> and post deals to fill their slow nights. Flock already has about 100 users and
+> 10 venues on board, and it's live on the App Store and at flockcorp.com.
 
 Flock is on the App Store for iPhone, free, at
 https://apps.apple.com/app/id6781442127 (released November 4, 2026), and it
@@ -20,7 +23,7 @@ rendered page.
 /guidelines and /delete-account need JavaScript to read.
 This file is the summary and the index.
 
-Updated: November 27, 2026.
+Updated: December 16, 2026.
 
 ## What Flock does
 
