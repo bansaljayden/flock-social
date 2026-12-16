@@ -127,6 +127,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChoiceChip, FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES, FormGroup, FormRow } from '../components/ui/FormBits';
 import { createFlock as apiCreateFlock, createFlockInviteLink, sendMessage as apiSendMessage } from '../services/api';
 import { hapticSuccess } from '../services/haptics';
+import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
 import { GoogleMapsMark, isPlacesPhotoUrl } from '../components/ui/GoogleCredit';
@@ -263,6 +264,12 @@ export default function CreateScreen({
     const [sending, setSending] = useState(false);
     const inviteLinkRef = useRef(null);
     const madeHeadingRef = useRef(null);
+    // The form's fields stay above the keyboard. Friends are searched for low
+    // on this screen, and on an iPhone the box and everybody it found sat
+    // under the keys with no scroll left to bring them up.
+    const formRef = useRef(null);
+    const kbSpacerRef = useRef(null);
+    useScrollBoxKeyboard(formRef, kbSpacerRef);
     useEffect(() => {
       if (!made) return;
       // Focus lands on the heading so a screen reader announces the swap
@@ -637,7 +644,7 @@ export default function CreateScreen({
           <h1 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>Start a flock</h1>
         </div>
 
-        <div style={{ flex: 1, padding: '16px 16px 8px', overflowY: 'auto', backgroundColor: 'var(--bg-primary)' }}>
+        <div ref={formRef} data-kb-scroll="" style={{ flex: 1, padding: '16px 16px 8px', overflowY: 'auto', backgroundColor: 'var(--bg-primary)' }}>
 
           {/* An unconfirmed address is said before the form, not after it.
               POST /api/flocks refuses an unconfirmed account, and the only
@@ -837,8 +844,9 @@ export default function CreateScreen({
                 </div>
               )}
 
-              {/* Search input */}
-              <div style={{ position: 'relative' }}>
+              {/* Search input. data-kb-keep="top": with the keys up it goes to
+                  the top of the form, so the people it finds get the room. */}
+              <div data-kb-keep="top" style={{ position: 'relative' }}>
                 {/* Local state, committed on a debounce. See the flock-name
                     field above: the same reason, the same component. */}
                 <SearchInputLocal aria-label="Search people by name"
@@ -936,6 +944,9 @@ export default function CreateScreen({
               </>
             )}
           </FormGroup>
+          {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
+              never given a style here. */}
+          <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
 
         {/* THE READ-BACK, then the commit. Every fact on these lines is state

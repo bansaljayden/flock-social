@@ -71,6 +71,7 @@ import { isNativeShell } from '../lib/nativeShell';
 // The real version and build at the foot of the screen (lib/appVersion.js).
 import { initialVersionLine, readVersionLine } from '../lib/appVersion';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
+import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 // REACT_APP_PURCHASES=off (sells nothing): no Pro row, no Pro badge, and the
 // subscription note on deletion is a plain App Store warning for an account
 // that has Pro. lib/purchasesBuild.js has the rules. With purchases on, the
@@ -451,6 +452,20 @@ export default function ProfileSettings({
     const edgeBack = useEdgeSwipeBack(backToYou);
     // The Interests field, so Add with nothing typed can send the tap there.
     const interestInputRef = React.useRef(null);
+    // A settings page's fields stay above the keyboard (Interests, the
+    // pay-back handles, Edit profile).
+    const pageRef = React.useRef(null);
+    const kbSpacerRef = React.useRef(null);
+    useScrollBoxKeyboard(pageRef, kbSpacerRef);
+    // The same for the two boxes that ask for a password. Each is its own
+    // scroll box, so the field, and the button it is for, come up above the
+    // keys instead of staying centred behind them.
+    const exportBoxRef = React.useRef(null);
+    const exportRoomRef = React.useRef(null);
+    useScrollBoxKeyboard(exportBoxRef, exportRoomRef);
+    const deleteBoxRef = React.useRef(null);
+    const deleteRoomRef = React.useRef(null);
+    useScrollBoxKeyboard(deleteBoxRef, deleteRoomRef);
     // "Sign out everywhere" while the server is asked, so the row says so from
     // the tap instead of sitting still. The ref is the double-tap guard, read
     // first because two taps can land before a repaint. Above the branch with
@@ -464,7 +479,7 @@ export default function ProfileSettings({
             <button aria-label="Back" className="hit44" onClick={backToYou} style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{Icons.arrowLeft(colors.navy, 20)}</button>
             <h1 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: 0 }}>{PROFILE_SUBSCREEN_TITLES[profileScreen] || ''}</h1>
           </div>
-          <div style={{ flex: 1, padding: '16px', overflowY: 'auto' }}>
+          <div ref={pageRef} data-kb-scroll="" style={{ flex: 1, padding: '16px', overflowY: 'auto' }}>
             {profileScreen === 'edit' && (() => {
               // Edit Profile lives in ./components/EditProfileForm.js now. It
               // was declared right here, inside this render, and mounted as an
@@ -925,6 +940,9 @@ export default function ProfileSettings({
                 </div>
               </div>
             )}
+            {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
+                never given a style here. */}
+            <div ref={kbSpacerRef} aria-hidden="true" />
           </div>
           {/* There used to be a footer "Save" here on the safety, interests and
               payment screens. It sent nothing: it only navigated back. Safety
@@ -1261,9 +1279,12 @@ export default function ProfileSettings({
               flock and every trusted contact in one place, so a stolen 24h
               token must not be enough to lift it. */}
           {showExportData && (
-            <div onClick={() => !exportingData && setShowExportData(false)} style={{ position: 'absolute', inset: 0, zIndex: 210, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+            <div ref={exportBoxRef} data-kb-scroll="" onClick={() => !exportingData && setShowExportData(false)} style={{ position: 'absolute', inset: 0, zIndex: 210, backgroundColor: 'rgba(0,0,0,0.5)', overflowY: 'auto', padding: '24px' }}>
             <DialogBehavior onClose={() => setShowExportData(false)} label="Get a copy of my data" />
-              <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+              {/* Centred by a wrapper, not by the box: in a flex box the room
+                  for the keyboard would be squeezed back to nothing. */}
+              <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div data-kb-keep="" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 8px' }}>Get a copy of my data</h3>
                 <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>A JSON file with your profile, flocks, messages, votes, budgets, reviews, check-ins, friends and trusted contacts. Photos in messages and your profile photo are not included; they stay visible in the app. Our Privacy Policy lists the few things left out and why.</p>
                 {/* The export came back after its tap was spent (App.js
@@ -1325,13 +1346,16 @@ export default function ProfileSettings({
                   <button className="hit44 glass-btn glass-primary" disabled={exportingData || exportNeedsReauth} onClick={handleExportData} style={{ flex: 1, minHeight: '44px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: colors.navy, color: '#ffffff', fontWeight: '700', cursor: exportingData ? 'default' : 'pointer' }}>{exportingData ? 'Preparing…' : exportReady ? 'Save my data' : 'Get my data'}</button>
                 </div>
               </div>
+              </div>
+              <div ref={exportRoomRef} aria-hidden="true" />
             </div>
           )}
           {/* Delete-account confirmation — requires typing DELETE; hard-delete is irreversible */}
           {showDeleteAccount && (
-            <div onClick={() => !deletingAccount && setShowDeleteAccount(false)} style={{ position: 'absolute', inset: 0, zIndex: 210, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+            <div ref={deleteBoxRef} data-kb-scroll="" onClick={() => !deletingAccount && setShowDeleteAccount(false)} style={{ position: 'absolute', inset: 0, zIndex: 210, backgroundColor: 'rgba(0,0,0,0.5)', overflowY: 'auto', padding: '24px' }}>
             <DialogBehavior onClose={() => setShowDeleteAccount(false)} label="Delete account" />
-              <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
+              <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '360px', boxSizing: 'border-box', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-lg)', padding: '22px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', fontFamily: "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif" }}>
                 <h3 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 8px' }}>Delete your account?</h3>
                 <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>This permanently deletes your account, messages, friends and payment settings. <strong>Any flock you created is deleted for everyone in it</strong>, along with its chat and votes, and they are told it was cancelled. The exception is a plan whose bill somebody else paid and somebody besides you still owes on, which passes to the person who paid, or to another member if they have left the plan or been banned. Your direct messages disappear from the other person's app too. A few things are kept, and our Privacy Policy lists them. <strong>This cannot be undone.</strong></p>
                 {/* Only once there is a subscription to speak of; Apple expects
@@ -1444,6 +1468,9 @@ export default function ProfileSettings({
                     characters typed once in the life of an account are not
                     worth a dead tap on the one screen where a second attempt
                     feels like the app refusing. */}
+                {/* Kept above the keys together: the field, and the button the
+                    word is typed for. */}
+                <div data-kb-keep="">
                 <input aria-label="Type DELETE to confirm" value={deleteConfirmText} onChange={(e) => setDeleteConfirmText(e.target.value)} placeholder="DELETE" autoCapitalize="characters" enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} style={{ width: '100%', boxSizing: 'border-box', padding: '12px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-hover)', color: 'var(--text-primary)', fontSize: 'var(--t-body)', outline: 'none', marginBottom: '16px', fontFamily: 'inherit' }} />
                 <div style={{ display: 'flex', gap: '10px' }}>
                   <button className="hit44" onClick={() => setShowDeleteAccount(false)} disabled={deletingAccount} style={{ flex: 1, padding: '13px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer' }}>Cancel</button>
@@ -1497,7 +1524,10 @@ export default function ProfileSettings({
                     style={{ flex: 1.6, padding: '13px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: '#EF4444', color: 'white', fontSize: 'var(--t-body)', fontWeight: '600', cursor: (deletingAccount || deleteNeedsReauth || deleteConfirmText.trim().toUpperCase() !== 'DELETE') ? 'not-allowed' : 'pointer', opacity: (deletingAccount || deleteNeedsReauth || deleteConfirmText.trim().toUpperCase() !== 'DELETE') ? 0.5 : 1 }}
                   >{deletingAccount ? 'Deleting…' : 'Delete account'}</button>
                 </div>
+                </div>
               </div>
+              </div>
+              <div ref={deleteRoomRef} aria-hidden="true" />
             </div>
           )}
 
