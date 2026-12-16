@@ -3,7 +3,7 @@
 # routes that carry an id.
 #
 # Only the unconditional vercel.json redirects fit here. _redirects matches the path only: it
-# cannot look at the User-Agent or the query string, so the crawler redirect
+# cannot look at the User-Agent or the query string, so the crawler rule
 # on "/" and every conditional rewrite live in functions/_middleware.js.
 #
 # vercel.json "permanent": true is a 308, so this is a 308, not a 301.
