@@ -337,7 +337,7 @@ describe('Honors appear only when there is one', () => {
     const items = Array.from(section.querySelectorAll('.ab-honors li'));
     expect(items.map((li) => flat(li.textContent))).toEqual([
       'December 16, 2026 3rd place and $500 in seed money in the Fall 2026 Innovator Competition, run by the Jacobson Institute at the University of Iowa.',
-      'November 25, 2026 One of 10 finalists in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.',
+      'November 25, 2026 One of 10 finalists, out of 482 applications from more than 60 countries, in the 2026 AwardX International Entrepreneurship Competition, run by LaunchX.',
       'November 6, 2026 2nd place in the Technology category and the Rising Entrepreneur Award at the LionCage Pitch Competition, Penn State Great Valley.',
       '2026 1st place in Innovation Plan at Pennsylvania DECA States.',
     ]);
