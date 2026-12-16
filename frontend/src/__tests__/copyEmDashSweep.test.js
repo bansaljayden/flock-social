@@ -316,7 +316,7 @@ const ANCHORS = [
   // ones the sweep was widened to reach, and a walk that stopped reaching them
   // reports them clean.
   ['api/invite-preview.js', 'Flock is a free app for sorting out where a group is going.'],
-  ['api/marketing-page.js', 'Flock is how a group decides where to go out.'],
+  ['api/marketing-page.js', 'Flock brings friends together and venues to life.'],
   ['public/firebase-messaging-sw.js', 'Flock'],
 ];
 

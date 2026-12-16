@@ -204,12 +204,11 @@ const UPSTREAM_TIMEOUT_MS = 2500;
 const DISPLAY_TZ = 'America/New_York';
 
 // Verbatim from public/index.html, so a fallback preview is indistinguishable
-// from what the site serves today. The apostrophe is escaped for the reason
-// DOT is, below.
+// from what the site serves today (flockDescription.test.js holds it there).
 const DEFAULT_TITLE = 'Flock | Nurturing friendship, one flock at a time';
 const DEFAULT_DESCRIPTION =
-  'Flock is how a group decides where to go out. Your friends vote on the place, and everyone'
-  + String.fromCharCode(0x2019) + 's budget stays private.';
+  'Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for '
+  + 'bringing friends together and venues to life.';
 
 // Escaped rather than literal so this file stays pure ASCII and cannot pick up
 // mojibake from a tool that guesses the encoding wrong. Same convention as

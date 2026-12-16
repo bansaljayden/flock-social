@@ -325,7 +325,7 @@ export default function LandingPage() {
   useEffect(() => {
     document.title = 'Flock | Nurturing friendship, one flock at a time';
     const d = document.querySelector('meta[name="description"]');
-    if (d) d.setAttribute('content', 'Flock is how a group decides where to go out. Your friends vote on the place, and everyone’s budget stays private.');
+    if (d) d.setAttribute('content', 'Flock, founded by Jayden Bansal, a high school junior in Pennsylvania, is an app for bringing friends together and venues to life.');
   }, []);
 
   /* While the panel is open the rest of the document is inert, so a screen
