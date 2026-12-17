@@ -452,6 +452,26 @@ describe('the tap (tapPlanHandOff)', () => {
     expect(h.list[0].ids).toEqual(IDS);
   });
 
+  test('back to the form and tapped again inside that second: nothing is sent twice, and the form is still done with once the plan lands', () => {
+    const h = handOffs();
+    h.tap(0);
+    planFormReopened(h.list);
+    expect(h.tap(0.8)).toEqual(NOTHING);
+    const stored = [storedRow('c-test-1', 41), storedRow('c-test-2', 42)];
+    h.list[0].started = 2;
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: stored }], FORM)).toEqual({ sends: [], clearForm: true });
+  });
+
+  test('a plan stored inside that second, its form kept: the tap clears the form', () => {
+    const h = handOffs();
+    h.tap(0);
+    planFormReopened(h.list);
+    const stored = [storedRow('c-test-1', 41), storedRow('c-test-2', 42)];
+    h.list[0].started = 2;
+    expect(advancePlanHandOffs(h.list, [{ userId: 8, messages: stored }], FORM)).toEqual({ sends: [], clearForm: false });
+    expect(h.tap(0.8, { messages: stored })).toEqual({ ...NOTHING, clearForm: true });
+  });
+
   test('tapped again after it was refused, it retries that bubble and makes no second copy', () => {
     const h = handOffs();
     h.tap(0);

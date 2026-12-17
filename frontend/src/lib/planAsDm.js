@@ -227,8 +227,18 @@ export function tapPlanHandOff(list, { userId, sends, form = null, messages = []
   const sig = planSignature(userId, sends);
   let held = list.find((h) => h.sig === sig) || null;
   // Two taps inside a second are one tap: the first one's bubble has not been
-  // drawn yet, and "no bubble" below would send it a second time.
-  if (held && now - held.tappedAt < 1000) return out;
+  // drawn yet, and "no bubble" below would send it a second time. It is still
+  // a tap, though: somebody who went back to the form and tapped again inside
+  // that second has handed the form off again, and dropping that left the plan
+  // sitting in the form after it was delivered. One that is all stored has
+  // nothing left to send twice, so it goes on to clear the form.
+  if (held && !held.done && now - held.tappedAt < 1000) {
+    if (list[list.length - 1] === held) {
+      held.form = form;
+      held.returned = false;
+    }
+    return out;
+  }
   // A stored plan was kept only for the form it left. The form is now this
   // plan, so the others that are done are done with.
   for (let i = list.length - 1; i >= 0; i -= 1) {
