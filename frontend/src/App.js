@@ -8162,6 +8162,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     await shareFriendCode({ code: myFriendCode, url: myFriendCodeUrl, showToast, copiedNote: 'Invite copied. Paste it into a text.' });
   }, [myFriendCode, myFriendCodeUrl, showToast]);
 
+  // THE SAME INVITE WHERE A PEOPLE SEARCH FINDS NOBODY: New Message and
+  // Discover's people search. Add Friends reads the code as it opens, and these
+  // two open without it, so it is read as they open: a share sheet opens only
+  // from inside the tap, and a code read after the tap is too late for one.
+  // A read that failed is tried again by the tap, which says so.
+  const inviteWaiting = !myFriendCode && !myFriendCodeFailed;
+  const inviteFromSearch = useCallback(() => {
+    if (myFriendCode) { handleInviteFriend(); return; }
+    showToast('Your code did not load. Trying again.', 'error');
+    loadMyFriendCode();
+  }, [myFriendCode, handleInviteFriend, showToast, loadMyFriendCode]);
+
   // The Share button on the QR card: the same link, for a friend who is not
   // standing next to you.
   const handleShareMyCode = useCallback(async () => {
@@ -18152,6 +18164,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }, 400);
   }, []);
 
+  // The code the sheet's and the panel's invite sends (inviteFromSearch).
+  useEffect(() => {
+    if ((showNewDmModal || showConnectPanel) && !myFriendCodeRef.current) loadMyFriendCode();
+  }, [showNewDmModal, showConnectPanel, loadMyFriendCode]);
+
   // Load suggested users when DM modal opens
   useEffect(() => {
     if (showNewDmModal && suggestedUsers.length === 0) loadSuggestedUsers();
@@ -23643,6 +23660,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     dmSearchError,
     dmSearchText,
     handleDmSearch,
+    inviteFromSearch,
+    inviteWaiting,
     setDmModalResults,
     setDmSearchText,
     setShowNewDmModal,
@@ -23783,6 +23802,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     connectSearch,
     connectSearchError,
     connectSearching,
+    inviteFromSearch,
+    inviteWaiting,
     discoverMapLeftClear,
     discoverNavOpen,
     eventsSearchQuery,

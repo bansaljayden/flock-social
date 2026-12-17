@@ -1028,6 +1028,51 @@ test.describe('direct messages, with two people watching them', () => {
     expect(errors.slice(before)).toEqual([]);
   });
 
+  // Most of a new account's friends are not on Flock yet. Both searches said
+  // "No users found" and stopped there; the code is read as they open, because
+  // Fay has never been to Add Friends, where it used to be read.
+  test('a name nobody has ends in an invite that can be sent', async () => {
+    const page = fay.page;
+    await page.evaluate(() => {
+      window.__shared = [];
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => { window.__shared.push(d); } });
+    });
+    const send = async () => {
+      const invite = page.getByRole('button', { name: 'Invite a friend' });
+      await expect(invite).toBeEnabled({ timeout: 20_000 });
+      await invite.click();
+    };
+    const nobody = 'Zzqx Nobody';
+
+    // The test before this one ends with the sheet open.
+    const sheet = page.getByRole('dialog', { name: 'New message' });
+    if (!(await sheet.count())) {
+      await page.getByRole('button', { name: /^Messages(,|$)/ }).click();
+      await page.getByRole('button', { name: 'New message' }).click();
+    }
+    await page.getByRole('textbox', { name: /search people by name/i }).fill(nobody);
+    await expect(page.getByText(`No users found for "${nobody}"`)).toBeVisible({ timeout: 20_000 });
+    await send();
+    await page.screenshot({ path: test.info().outputPath('invite-new-message.png') });
+    await page.getByRole('button', { name: 'Close' }).first().click();
+
+    await page.getByRole('button', { name: 'Discover' }).click();
+    // Folded behind the toolbar's own button on a phone.
+    const friends = page.getByRole('button', { name: 'Friends', exact: true });
+    if (!(await friends.isVisible())) await page.getByRole('button', { name: 'Events and friends' }).click();
+    await friends.click();
+    await page.getByRole('textbox', { name: /search people by name/i }).fill(nobody);
+    await expect(page.getByText(`No users found for "${nobody}"`)).toBeVisible({ timeout: 20_000 });
+    await send();
+    await page.screenshot({ path: test.info().outputPath('invite-discover.png') });
+
+    const shared = await page.evaluate(() => window.__shared.map((d) => `${d.text || ''} ${d.url || ''}`));
+    expect(shared).toHaveLength(2);
+    for (const s of shared) expect(s).toMatch(/\/add\/FLOCK-[A-Z0-9]{8}/);
+    await page.getByRole('button', { name: 'Close' }).first().click();
+    await page.getByRole('button', { name: /^Messages(,|$)/ }).click();
+  });
+
   test('the first message to somebody new goes with a friend request, and says it is waiting', async () => {
     const before = errors.length;
     await requireLive(dee);
