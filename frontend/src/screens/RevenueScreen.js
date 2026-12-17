@@ -59,6 +59,7 @@
 import React from 'react';
 import { BirdieStill, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
+import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import {
   calculateAnnualRevenue,
   calculateBreakEven,
@@ -3211,6 +3212,11 @@ export default function RevenueScreen({
   switchMode,
   takeRate,
 }) {
+    // Every field on every tab stays above the keyboard.
+    const pageRef = React.useRef(null);
+    const kbSpacerRef = React.useRef(null);
+    useScrollBoxKeyboard(pageRef, kbSpacerRef);
+
     // adminTab state is now at App level to persist across re-renders
 
     // Admin tabs definition.
@@ -3372,7 +3378,7 @@ export default function RevenueScreen({
         </div>
 
         {/* Content */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
+        <div ref={pageRef} data-kb-scroll="" style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
 
           {/* OVERVIEW TAB: the money hub, defined above this component. */}
           {activeTab === 'overview' && (
@@ -4906,6 +4912,9 @@ export default function RevenueScreen({
               </div>
             );
           })()}
+          {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
+              never given a style here. */}
+          <div ref={kbSpacerRef} aria-hidden="true" />
         </div>
       </div>
     );

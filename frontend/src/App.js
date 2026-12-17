@@ -8,6 +8,7 @@ import { useTheme } from './context/ThemeContext';
 // export of the package used, so GoogleLogin and one-tap shipped with it.
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import useKeyboardInset from './hooks/useKeyboardInset';
+import useScrollBoxKeyboard from './hooks/useScrollBoxKeyboard';
 import useSheetDrag from './hooks/useSheetDrag';
 // The revenue simulator math (lib/finance.js) moved to screens/RevenueScreen.js
 // with the admin console on 2026-08-27 and is imported there now. It was the
@@ -4786,6 +4787,11 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
     };
   });
   const [saving, save] = useSaveInFlight(onSave);
+  // The form is its own scroll box, so the field being typed in comes up
+  // above the keyboard.
+  const boxRef = React.useRef(null);
+  const roomRef = React.useRef(null);
+  useScrollBoxKeyboard(boxRef, roomRef);
   // Custom chosen with nothing typed is not a time or a day, so it does not
   // save. The server would take the empty string as "leave it alone" on an
   // edit and store nothing on a new deal, neither of which is what was asked.
@@ -4797,13 +4803,16 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
   const label = { fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+    <div ref={boxRef} data-kb-scroll="" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 50, padding: '16px', overflowY: 'auto', boxSizing: 'border-box' }}>
       {/* The Upgrade sheet and the Hours modal on this same screen both do
           this; these two were the only modals on the venue dashboard that did
           not, so Escape did nothing and Tab walked straight out of the dialog
           into the dashboard behind it. */}
       <DialogBehavior onClose={onCancel} label={editing ? 'Edit promotion' : 'New promotion'} />
-      <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px' }}>
+      {/* Centred by a wrapper, not by the box: in a flex box the room for the
+          keyboard would be squeezed back to nothing. */}
+      <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div data-kb-keep="" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', boxSizing: 'border-box' }}>
         <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>{editing ? 'Edit Promotion' : 'New Promotion'}</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div><label style={label}>Title</label>
@@ -4861,6 +4870,8 @@ export const PromoModal = React.memo(function PromoModal({ editing, onSave, onCa
           <button className="hit44 glass-btn glass-navy" onClick={() => save({ ...form, time: timeValue, days: daysValue })} disabled={!canSave} aria-busy={saving || undefined} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: canSave ? colors.navyBg : 'var(--toggle-off)', color: 'white', fontWeight: '600', cursor: canSave ? 'pointer' : 'not-allowed' }}>{saving ? 'Saving…' : editing ? 'Save Changes' : 'Create'}</button>
         </div>
       </div>
+      </div>
+      <div ref={roomRef} aria-hidden="true" />
     </div>
   );
 });
@@ -4880,6 +4891,11 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
     : { title: '', date: '', time: '', capacity: '' });
   const [dateTouched, setDateTouched] = React.useState(false);
   const [saving, save] = useSaveInFlight(onSave);
+  // The form is its own scroll box, so the field being typed in comes up
+  // above the keyboard.
+  const boxRef = React.useRef(null);
+  const roomRef = React.useRef(null);
+  useScrollBoxKeyboard(boxRef, roomRef);
   const bounds = React.useMemo(() => eventPickerBounds(), []);
 
   // Some desktop browsers let a date be typed past the picker's bounds. A date
@@ -4905,9 +4921,12 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
   const note = { fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '6px 0 0', lineHeight: 1.45 };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+    <div ref={boxRef} data-kb-scroll="" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 50, padding: '16px', overflowY: 'auto', boxSizing: 'border-box' }}>
       <DialogBehavior onClose={onCancel} label={editing ? 'Edit event' : 'New event'} />
-      <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', maxHeight: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
+      {/* Centred by a wrapper, not by the box: in a flex box the room for the
+          keyboard would be squeezed back to nothing. */}
+      <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div data-kb-keep="" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '320px', boxSizing: 'border-box' }}>
         <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>{editing ? 'Edit Event' : 'New Event'}</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div><label style={label} htmlFor="event-title">Event Title</label>
@@ -4930,6 +4949,8 @@ export const EventModal = React.memo(function EventModal({ editing, onSave, onCa
           <button className="hit44 glass-btn glass-navy" onClick={() => save({ ...form, date: sentDate })} disabled={!canSave} aria-busy={saving || undefined} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: canSave ? colors.navyBg : 'var(--toggle-off)', color: 'white', fontWeight: '600', cursor: canSave ? 'pointer' : 'not-allowed' }}>{saving ? 'Saving…' : editing ? 'Save Changes' : 'Create'}</button>
         </div>
       </div>
+      </div>
+      <div ref={roomRef} aria-hidden="true" />
     </div>
   );
 });

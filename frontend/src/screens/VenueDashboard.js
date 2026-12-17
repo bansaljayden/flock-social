@@ -55,6 +55,7 @@ import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
 // and no plans sheet: Roost is sold on the website only. Native is
 // lib/nativeShell.js's answer, the one VenueBillingControl's buttons ask.
 import { isNativeShell } from '../lib/nativeShell';
+import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
 import { DRINK_DEAL_LINE_PROMO } from '../lib/drinkDeals';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, joinPromoChoice } from '../lib/promoChoice';
@@ -620,6 +621,18 @@ export default function VenueDashboard({
   verificationRequestError,
   verificationRequestNote,
 }) {
+
+    // Every field here stays above the keyboard: Settings and the Roost box in
+    // the page's own scroll box, the hours editor in its own. Refs, not state,
+    // so this component still holds none.
+    const pageRef = React.useRef(null);
+    const kbSpacerRef = React.useRef(null);
+    useScrollBoxKeyboard(pageRef, kbSpacerRef);
+    const hoursBoxRef = React.useRef(null);
+    const hoursRoomRef = React.useRef(null);
+    useScrollBoxKeyboard(hoursBoxRef, hoursRoomRef);
+    const setHoursField = (index, field, value) => setOperatingHours(operatingHours.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+    const hoursInput = { flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: 'var(--r-sm)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-label)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' };
 
     // Incoming flocks — real data from backend
     const incomingFlocks = realIncomingFlocks;
@@ -1341,7 +1354,7 @@ export default function VenueDashboard({
             margin on the cards: that tab lays out as height:100% inside this
             box, and padding is outside the content box, so the map shrinks
             by the inset instead of hanging past it. */}
-        <div style={{ flex: 1, overflowY: venueTab === 'map' ? 'hidden' : 'auto', padding: '12px 12px calc(12px + var(--safe-bottom))' }}>
+        <div ref={pageRef} data-kb-scroll="" style={{ flex: 1, overflowY: venueTab === 'map' ? 'hidden' : 'auto', padding: '12px 12px calc(12px + var(--safe-bottom))' }}>
 
           {/* ANALYTICS TAB */}
           {/* HOW FULL ARE YOU RIGHT NOW — free at every tier, deliberately
@@ -3201,6 +3214,14 @@ export default function VenueDashboard({
             </div>
           )}
 
+          {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
+              never given a style here. */}
+          <div ref={kbSpacerRef} aria-hidden="true" />
+        </div>
+
+        {/* The dialogs sit beside the page's scroll box, not in it, so typing
+            in one never scrolls the page behind it. */}
+        <>
           {/* Upgrade Modal. Never inside the app, whatever opened it: every
               button that opens it is gone there too (`native` above). */}
           {showUpgradeModal && (process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') && !native && (
@@ -3427,18 +3448,28 @@ export default function VenueDashboard({
 
           {/* Hours Modal */}
           {showHoursModal && (
-            <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' }}>
+            <div ref={hoursBoxRef} data-kb-scroll="" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 50, padding: '16px', overflowY: 'auto', boxSizing: 'border-box' }}>
             <DialogBehavior onClose={cancelHoursEditor} label="Venue hours" />
-              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '340px', maxHeight: '80%', overflowY: 'auto' }}>
+              {/* Centred by a wrapper, not by the box: in a flex box the room
+                  for the keyboard would be squeezed back to nothing. */}
+              <div style={{ minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div data-kb-keep="" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '20px', width: '100%', maxWidth: '340px', boxSizing: 'border-box' }}>
                 <h2 style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: colors.navy, margin: '0 0 16px', textAlign: 'center' }}>Edit operating hours</h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {operatingHours.map((slot, index) => (
-                    <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px', backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-sm)' }}>
-                      <input aria-label={`Days for hours row ${index + 1}`} value={slot.days} onChange={(e) => { const updated = [...operatingHours]; updated[index] = {...updated[index], days: e.target.value}; setOperatingHours(updated); }} style={{ width: '70px', padding: '6px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-meta)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)' }} />
-                      <input aria-label={`Opening time for hours row ${index + 1}`} value={slot.open} onChange={(e) => { const updated = [...operatingHours]; updated[index] = {...updated[index], open: e.target.value}; setOperatingHours(updated); }} style={{ flex: 1, padding: '6px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-meta)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)' }} />
-                      <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>to</span>
-                      <input aria-label={`Closing time for hours row ${index + 1}`} value={slot.close} onChange={(e) => { const updated = [...operatingHours]; updated[index] = {...updated[index], close: e.target.value}; setOperatingHours(updated); }} style={{ flex: 1, padding: '6px', borderRadius: 'var(--r-xs)', border: `1px solid ${colors.creamDark}`, fontSize: 'var(--t-meta)', backgroundColor: 'var(--bg-card-solid)', color: 'var(--text-primary)' }} />
-                      <button aria-label={`Delete hours row ${index + 1}`} className="hit44" onClick={() => setOperatingHours(operatingHours.filter((_, i) => i !== index))} style={{ padding: '4px', border: 'none', background: 'none', cursor: 'pointer' }}>{Icons.trash(colors.red, 14)}</button>
+                    /* Two lines, the days over the times. On one line the
+                       browser's own width for a text box pushed the closing
+                       time and the delete button off the side of a phone. */
+                    <div key={index} style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingBottom: '12px', borderBottom: '1px solid var(--border-subtle)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input aria-label={`Days for hours row ${index + 1}`} placeholder="Mon to Fri" value={slot.days} onChange={(e) => setHoursField(index, 'days', e.target.value)} style={hoursInput} />
+                        <button aria-label={`Delete hours row ${index + 1}`} className="hit44" onClick={() => setOperatingHours(operatingHours.filter((_, i) => i !== index))} style={{ flexShrink: 0, padding: '4px', border: 'none', background: 'none', cursor: 'pointer' }}>{Icons.trash(colors.red, 16)}</button>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input aria-label={`Opening time for hours row ${index + 1}`} placeholder="4:00 PM" value={slot.open} onChange={(e) => setHoursField(index, 'open', e.target.value)} style={hoursInput} />
+                        <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>to</span>
+                        <input aria-label={`Closing time for hours row ${index + 1}`} placeholder="11:00 PM" value={slot.close} onChange={(e) => setHoursField(index, 'close', e.target.value)} style={hoursInput} />
+                      </div>
                     </div>
                   ))}
                   <button className="hit44" onClick={() => setOperatingHours([...operatingHours, { days: '', open: '', close: '' }])} style={{ padding: '8px', borderRadius: 'var(--r-xs)', border: `1px dashed ${colors.creamDark}`, backgroundColor: 'transparent', color: colors.navy, fontSize: 'var(--t-meta)', fontWeight: '500', cursor: 'pointer' }}>+ Add Hours</button>
@@ -3450,8 +3481,11 @@ export default function VenueDashboard({
                       so rejected hours vanished looking saved. */}
                   <BusyButton className="hit44" busyLabel="Saving" onPress={async () => {
                     try {
-                      await updateVenueProfile({ operatingHours });
+                      // A row added and never filled in is not hours.
+                      const filled = operatingHours.filter((row) => [row.days, row.open, row.close].some((v) => String(v || '').trim()));
+                      await updateVenueProfile({ operatingHours: filled });
                       clearAdvisorCards();
+                      setOperatingHours(filled);
                       setShowHoursModal(false);
                     } catch (e) {
                       showToast(userMessage(e, "Those hours didn't save. Try again."), 'error');
@@ -3459,9 +3493,11 @@ export default function VenueDashboard({
                   }} style={{ flex: 1, padding: '12px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: colors.navyBg, color: 'white', fontWeight: '600', cursor: 'pointer' }}>Save Hours</BusyButton>
                 </div>
               </div>
+              </div>
+              <div ref={hoursRoomRef} aria-hidden="true" />
             </div>
           )}
-        </div>
+        </>
       </div>
     );
 }

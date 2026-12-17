@@ -14,5 +14,5 @@ test('the dashboard imports the clear and calls it after each settings save that
   expect(DASH).toContain("import VenueInsightCards, { clearAdvisorCards } from '../components/VenueInsightCards';");
   expect((DASH.match(/clearAdvisorCards\(\);/g) || []).length).toBe(3);
   expect(DASH).toMatch(/updateVenueProfile\(venueIntakeDraft\);\s*setVenueProfile\(\(prev\) => mergeSavedProfile\(prev, saved\)\);\s*clearAdvisorCards\(\);/);
-  expect(DASH).toMatch(/await updateVenueProfile\(\{ operatingHours \}\);\s*clearAdvisorCards\(\);/);
+  expect(DASH).toMatch(/await updateVenueProfile\(\{ operatingHours: filled \}\);\s*clearAdvisorCards\(\);/);
 });
