@@ -475,6 +475,59 @@ export function handleDeepLinkUrl(url) {
   emit(intentFromUrl(url));
 }
 
+/* THE TWO EMAIL LINKS THAT ARE PAGES, NOT SCREENS: /verify-email and
+   /reset-password, each with its one-time token in the fragment.
+
+   Somebody who signs up in the app and taps Confirm in Mail was sent to the
+   website, which holds no session: it asked them to sign in, then for a date
+   of birth, while the app they had just joined sat behind it. These links can
+   open the app instead, and index.js already draws both pages inside the shell.
+
+   Not an intent. An intent waits for somebody to sign in, and a person
+   resetting a forgotten password cannot. The page is loaded at once, and each
+   page keeps its own rule that nothing is spent until a button is pressed.
+
+   NOT CLAIMED YET in api/apple-app-site-association.js. A build without this
+   function would open to nothing on the link, and the person would have no way
+   to confirm at all. Claim both paths the day the first build that carries it
+   is on sale, the way /add/* was done. */
+const EMAIL_LINK_PATHS = new Set(['/verify-email', '/reset-password']);
+const EMAIL_LINK_HOSTS = new Set(['flockcorp.com', 'www.flockcorp.com']);
+// The shape the server mints: a 32-hex selector, a dot, the verifier.
+const EMAIL_LINK_TOKEN = /^([0-9a-f]{32})\.[A-Za-z0-9_-]{20,128}$/;
+const EMAIL_LINK_OPENED_KEY = 'flockEmailLinkOpened';
+
+/** The in-app address for an email link, or null for any other URL. */
+export function emailLinkFromUrl(rawUrl) {
+  let url;
+  try { url = new URL(String(rawUrl || '')); } catch (err) { return null; }
+  if (url.protocol !== 'https:' || !EMAIL_LINK_HOSTS.has(url.hostname)) return null;
+  const path = url.pathname.replace(/\/$/, '');
+  if (!EMAIL_LINK_PATHS.has(path)) return null;
+  const token = new URLSearchParams(url.hash.replace(/^#/, '')).get('token') || url.searchParams.get('token') || '';
+  const match = EMAIL_LINK_TOKEN.exec(token);
+  return match ? { href: `${path}#token=${encodeURIComponent(token)}`, selector: match[1] } : null;
+}
+
+/* Open an email link inside the app. True when the URL was one, so the caller
+   stops there. `launch` is the URL the app was started with, which iOS goes on
+   answering after the page has finished and the app has loaded again: the
+   selector (the half that is not secret) is remembered so it opens once. */
+export function openEmailLink(rawUrl, { launch = false, go = (href) => window.location.assign(href) } = {}) {
+  const link = emailLinkFromUrl(rawUrl);
+  if (!link) return false;
+  let opened = null;
+  try { opened = sessionStorage.getItem(EMAIL_LINK_OPENED_KEY); } catch (err) { /* storage refused */ }
+  if (launch && opened === link.selector) return true;
+  try { sessionStorage.setItem(EMAIL_LINK_OPENED_KEY, link.selector); } catch (err) {
+    // With nowhere to remember it, a launch link would open again on every
+    // load and never let the app through.
+    if (launch) return true;
+  }
+  go(link.href);
+  return true;
+}
+
 /**
  * Subscribe to "open this thing" intents. Returns an unsubscribe function.
  * Any intent that arrived before the first subscriber is delivered immediately.
@@ -607,6 +660,7 @@ export function startPushNavigation() {
           if (!url) return;
           sawUrlEvent = true;
           if (url === launchUrlConsumed) { launchUrlConsumed = null; return; }
+          if (openEmailLink(url)) return;
           handleDeepLinkUrl(url);
         });
         if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -619,6 +673,7 @@ export function startPushNavigation() {
               // arrived means the live path is working.
               if (!url || sawUrlEvent) return;
               launchUrlConsumed = url;
+              if (openEmailLink(url, { launch: true })) return;
               handleDeepLinkUrl(url);
             })
             .catch(() => {});
