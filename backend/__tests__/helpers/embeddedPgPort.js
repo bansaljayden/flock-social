@@ -257,6 +257,10 @@ const SUITE_SLOTS = {
                                  // that was already stored (migration 141):
                                  // one row and one delivery, through both
                                  // routes and both socket handlers.
+  friendFirstMessageRealDb: 62,  // new in 2026-12-16; the one message a
+                                 // friend request carries (migration 142),
+                                 // through the friends, messages and
+                                 // moderation routers.
 };
 
 // Two suites sharing a slot would silently reintroduce exactly the collision the

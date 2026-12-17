@@ -94,6 +94,7 @@ function dmProps(over = {}) {
     deletedDmUserIds: [],
     dmAtTop: false,
     dmBlocked: false,
+    dmFirstMessageAsks: false,
     dmChatSearch: '',
     dmChatSearchRef: { current: null },
     dmGalleryInputRef: { current: null },
@@ -323,6 +324,26 @@ describe('the DM stream through the chat module', () => {
     expect(screen.getByText('Say hi to start the conversation.')).toBeTruthy();
   });
 
+  test('with somebody who is not a friend, it says what the first message does', () => {
+    render(React.createElement(DmDetail, dmProps({ dmFirstMessageAsks: true })));
+    expect(screen.getByText('Your first message goes with a friend request.')).toBeTruthy();
+    expect(screen.queryByText('Say hi to start the conversation.')).toBeNull();
+  });
+
+  test('a message waiting on a friend request says so, and the box waits with it', () => {
+    const waiting = { id: 'temp-1', sender: 'You', senderId: 1, text: 'hi Sam', sentAt: '2026-12-16T18:00:00Z', waiting: true };
+    const { unmount } = render(React.createElement(DmDetail, dmProps({ selectedDm: THREAD([waiting]), dmNotConnected: { 7: true } })));
+    expect(screen.getByText('Sent with your friend request')).toBeTruthy();
+    expect(screen.getByText(`You can write more once ${DM.name} accepts your friend request.`)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: /^Message / }).disabled).toBe(true);
+    // The standing notice is about a message that went nowhere. This one did not.
+    expect(screen.queryByText(/You are not connected to/)).toBeNull();
+    unmount();
+    render(React.createElement(DmDetail, dmProps({ selectedDm: THREAD([{ ...waiting, id: 41, waiting: false, status: 'sent' }]) })));
+    expect(screen.getByText('Sent')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: /^Message / }).disabled).toBe(false);
+  });
+
   test('a blocked pair is told its history is gone, not that it is new', () => {
     render(React.createElement(DmDetail, dmProps({ dmBlocked: { 7: true } })));
     expect(screen.getByText('These messages are not available.')).toBeTruthy();
@@ -453,7 +474,13 @@ describe('the DM header takes offline from api.js', () => {
     socketModule.getSocket.mockImplementation(() => ({ connected: false }));
     apiModule.isOffline.mockImplementation(() => true);
     render(React.createElement(DmDetail, dmProps()));
-    expect(screen.getByText('offline')).toBeTruthy();
+    expect(screen.getByText('You are offline')).toBeTruthy();
+  });
+
+  test('connected, it says nothing: "online" under their name read as them', () => {
+    socketModule.getSocket.mockImplementation(() => ({ connected: true }));
+    render(React.createElement(DmDetail, dmProps()));
+    expect(screen.queryByText(/online|offline|reconnecting/i)).toBeNull();
   });
 
   test('a navigator.onLine stuck at false that the gate has disproved reads reconnecting', () => {
@@ -462,7 +489,7 @@ describe('the DM header takes offline from api.js', () => {
     try {
       render(React.createElement(DmDetail, dmProps()));
       expect(screen.getByText('reconnecting...')).toBeTruthy();
-      expect(screen.queryByText('offline')).toBeNull();
+      expect(screen.queryByText(/offline/i)).toBeNull();
     } finally {
       spy.mockRestore();
     }

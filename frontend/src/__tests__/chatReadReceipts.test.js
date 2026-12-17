@@ -641,6 +641,7 @@ function dmProps(over = {}) {
     reloadDmMessages: jest.fn(),
     dmNavOpen: false,
     dmNotConnected: false,
+    dmFirstMessageAsks: false,
     dmPendingImage: null,
     dmPinnedVenue: null,
     // Take the pin down. PinStrip draws its Unpin item only when handed a

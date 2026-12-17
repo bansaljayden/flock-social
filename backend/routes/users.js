@@ -3240,6 +3240,16 @@ router.get('/export', async (req, res) => {
       [userId], EXPORT_ROW_CAP
     );
 
+    // The message a friend request of theirs is carrying (migration 142): words
+    // they wrote that are in no other section until the request is accepted.
+    const requestMessages = await exportRows(
+      `SELECT addressee_id AS to_user_id, first_message AS message_text, first_message_at AS created_at
+         FROM friendships
+        WHERE requester_id = $1 AND first_message IS NOT NULL
+        ORDER BY first_message_at ASC, id ASC LIMIT $2`,
+      [userId], EXPORT_ROW_CAP
+    );
+
     const settingsRow = await pool.query(
       'SELECT settings, updated_at FROM user_settings WHERE user_id = $1',
       [userId]
@@ -3375,6 +3385,7 @@ router.get('/export', async (req, res) => {
         ...exportImage(s.image_url),
       })),
       friends: section('friends', friends),
+      friend_request_messages: section('friend_request_messages', requestMessages),
       reports_filed: section('reports_filed', reports),
       trusted_contacts: section('trusted_contacts', contacts),
       truncated_sections: truncatedSections,

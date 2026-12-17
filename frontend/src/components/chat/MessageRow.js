@@ -169,7 +169,7 @@ export function aspectOf(message) {
 export function canQuote(message) {
   // A row being unsent is on its way out, and a reply to it would be refused
   // the moment the unsend lands ("no longer there to reply to").
-  if (!message || message.pending || message.failed || message.unsending) return false;
+  if (!message || message.pending || message.failed || message.waiting || message.unsending) return false;
   const id = message.id;
   return typeof id === 'number' && Number.isInteger(id) && id > 0 && id <= 2147483647;
 }

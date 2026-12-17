@@ -1944,7 +1944,42 @@ router.get('/dm', async (req, res) => {
       unread: unreadMap[r.other_id] || 0,
     }));
 
-    res.json({ conversations });
+    // WHAT THE CALLER WROTE TO SOMEBODY WHO HAS NOT ANSWERED YET (migration
+    // 142). It is on the friend request, not in direct_messages, so the list
+    // above cannot hold it, and without this the sender's own message was gone
+    // from their screen on the next launch. A declined request is listed with
+    // the pending ones, as on GET /api/friends/outgoing, and for its reason.
+    // A read that fails leaves the field out, and the app then keeps what it
+    // has: the conversations are not lost over it.
+    let waiting;
+    try {
+      const held = await pool.query(
+        `SELECT f.addressee_id AS user_id, u.name,
+                CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS image,
+                f.first_message, f.first_message_client_id, f.first_message_at
+           FROM friendships f
+           JOIN users u ON u.id = f.addressee_id
+          WHERE f.requester_id = $1 AND f.status IN ('pending', 'declined')
+            AND f.first_message IS NOT NULL
+            AND COALESCE(u.is_banned, FALSE) = FALSE
+            AND NOT (f.addressee_id = ANY($2::int[]))
+          ORDER BY f.first_message_at DESC
+          LIMIT $3`,
+        [req.user.id, invisible, DM_CONVERSATION_LIMIT]
+      );
+      waiting = held.rows.map((w) => ({
+        userId: w.user_id,
+        name: w.name,
+        image: w.image,
+        message: w.first_message,
+        clientId: w.first_message_client_id,
+        sentAt: w.first_message_at,
+      }));
+    } catch (heldErr) {
+      console.error('DM list: the waiting first messages were not read:', heldErr.message);
+    }
+
+    res.json({ conversations, ...(waiting ? { waiting } : {}) });
   } catch (err) {
     console.error('Get DM conversations error:', err);
     res.status(500).json({ error: 'Failed to get conversations' });

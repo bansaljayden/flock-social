@@ -125,7 +125,9 @@ describe('a retry carries the id of the bubble it retries', () => {
     // Both transports send that same id, so the route's answer and the
     // socket's echo name the same send.
     expect(flock.match(/client_id: clientId/g)).toHaveLength(2);
-    expect(dm.match(/client_id: clientId/g)).toHaveLength(2);
+    // And a send refused for want of a friendship keeps it on the request.
+    expect(dm.match(/client_id: clientId/g)).toHaveLength(3);
+    expect(dm).toContain('sendWithRequest(userId, tempId, { ...payload, client_id: clientId });');
   });
 });
 

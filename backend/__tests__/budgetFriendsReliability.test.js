@@ -293,6 +293,10 @@ async function dispatch(text, params = [], ctx = null) {
     return { rows: [{ id: row.id }], rowCount: 1 };
   }
 
+  // Every accept moves a request's first message into the chat (migration
+  // 142). No request in this file carries one.
+  if (has('WITH held AS')) return { rows: [], rowCount: 0 };
+
   if (has('DELETE FROM friendships')) {
     const match = pairMatch(params[0], params[1]);
     if (has('MIN(f2.id)')) {

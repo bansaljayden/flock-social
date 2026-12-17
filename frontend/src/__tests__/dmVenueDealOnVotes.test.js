@@ -97,6 +97,7 @@ function dmProps(over = {}) {
     reloadDmMessages: fn(),
     dmNavOpen: false,
     dmNotConnected: false,
+    dmFirstMessageAsks: false,
     dmPendingImage: null,
     dmPinnedVenue: null,
     unpinDmVenueNow: () => {},

@@ -3504,12 +3504,16 @@ export async function updateUserSettings(partial) {
 export const FRIEND_REQUEST_REFUSED = "That friend request didn't send. Try again later.";
 
 // Friends
-export async function sendFriendRequest(userId) {
+//
+// `first` is the first message to somebody who is not a friend yet, as
+// { message, client_id }: it waits on the request and joins the conversation
+// when they accept (lib/firstMessage.js reads the answer).
+export async function sendFriendRequest(userId, first = null) {
   let data;
   try {
     data = await request('/api/friends/request', {
       method: 'POST',
-      body: JSON.stringify({ user_id: userId }),
+      body: JSON.stringify({ user_id: userId, ...(first ? { message: first.message, client_id: first.client_id } : {}) }),
     });
   } catch (err) {
     // Not userFacing any more, so a caller's own sentence (userMessage's

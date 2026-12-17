@@ -49,10 +49,10 @@ describe('Nest: a failed first read still offers Start a flock', () => {
 });
 
 describe('Message from a search row: an unconfirmed address gets the sheet', () => {
-  test("the DM's automatic friend request hands a verification refusal to the sheet", () => {
-    const fn = between(APP, 'const startNewDmWithUser = useCallback((user) => {', '}, [directMessages, deletedDmUserIds, showToast, needsEmailVerification]);');
-    const check = fn.indexOf("if (needsEmailVerification(err, 'add friends')) return;");
-    const toast = fn.indexOf("Your message is here, but the friend request didn't send.");
+  test("a first message's friend request hands a verification refusal to the sheet", () => {
+    const fn = between(APP, 'const sendWithRequest = useCallback(async (userId, tempId, payload) => {', '}, [applyRelationship, settleFromServer, needsEmailVerification, showToast]);');
+    const check = fn.indexOf("if (needsEmailVerification(err, 'message new people')) return;");
+    const toast = fn.indexOf("showToast(userMessage(err, \"That message didn't send.");
     expect(check).toBeGreaterThan(-1);
     expect(toast).toBeGreaterThan(check);
   });

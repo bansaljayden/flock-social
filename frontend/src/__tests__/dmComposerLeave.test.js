@@ -139,11 +139,12 @@ describe('the DM header stopped claiming online unconditionally', () => {
     // screen was extracted with the old literal frozen in. Same states, same
     // words, same sampling.
     expect(SCREEN_SOURCE).toMatch(/const readConnection = \(\) => \{/);
-    expect(SCREEN_SOURCE).toMatch(/connectionState === 'online' \? 'online' : connectionState === 'offline' \? 'offline' : 'reconnecting\.\.\.'/);
-    // The unconditional literal is gone: no bare >online< span outside the
-    // ternary above.
+    expect(SCREEN_SOURCE).toMatch(/\{connectionState !== 'online' && <div/);
+    expect(SCREEN_SOURCE).toMatch(/connectionState === 'offline' \? 'You are offline' : 'reconnecting\.\.\.'/);
+    // And the word is gone altogether: under the other person's name it read
+    // as them being here, which this phone does not know.
     const bare = SCREEN_SOURCE.match(/>online</g) || [];
-    expect(bare.length).toBeLessThanOrEqual(1);
+    expect(bare.length).toBe(0);
   });
 });
 

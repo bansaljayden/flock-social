@@ -365,24 +365,19 @@ describe('a calendar event that did not delete', () => {
 // 3. A friend request
 // ═══════════════════════════════════════════════════════════════════════════
 
-describe('the friend request sent on the way into a new chat', () => {
-  // The New Message sheet that used to close this region left App.js on
-  // 2026-08-26 (components/NewDmModal.js), so the region now ends at the next
-  // declaration after startNewDmWithUser. The handler itself did not move: it
-  // is still FlockAppInner's, and the sheet receives it as a prop.
-  const dm = () => region(APP, 'const startNewDmWithUser = useCallback', 'const selectedDm =');
+describe('the friend request that goes with a first message', () => {
+  // It went on the tap that opened the chat until 2026-12-16, and its refusal
+  // was dropped. Now it carries the message (sendWithRequest.test.js runs it).
+  const open = () => region(APP, 'const startNewDmWithUser = useCallback', 'const selectedDm =');
+  const send = () => region(APP, 'const sendWithRequest = useCallback', 'const transmitDm = useCallback');
 
-  test('a refusal is reported rather than dropped', () => {
-    const fn = dm();
-    expect(fn).toMatch(/sendFriendRequest\(user\.id\)\.catch\(\(err\) => \{/);
-    expect(fn).not.toMatch(/sendFriendRequest\(user\.id\)\.catch\(\(\) => \{\}\)/);
+  test('opening a chat sends nobody a request', () => {
+    expect(open()).not.toMatch(/sendFriendRequest\(/);
   });
 
-  test('the copy separates the half that worked from the half that did not', () => {
-    // Both "already friends" and "already sent" are 200s from
-    // routes/friends.js, so anything caught here is a real refusal and worth
-    // a sentence.
-    expect(dm()).toMatch(/Your message is here, but the friend request didn't send\./);
+  test('a refusal is reported, and the bubble says it did not send', () => {
+    expect(send()).toMatch(/\} catch \(err\) \{\s*mark\(failed\);/);
+    expect(send()).toMatch(/showToast\(userMessage\(err, "That message didn't send\. Tap it to retry\."\), 'error'\);/);
   });
 });
 

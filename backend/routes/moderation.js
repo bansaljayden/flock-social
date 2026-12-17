@@ -393,6 +393,26 @@ router.post('/reports',
       // index would need the duplicates already in the table cleaned first; the
       // lock closes the window with no migration.
       const reportedId = reported_user_id || contentAuthorId || null;
+
+      // THE MESSAGE ON THEIR FRIEND REQUEST GOES WITH THE REPORT (migration
+      // 142). It is not a row of its own, so the report that answers it is
+      // filed on the person, and a moderator would have seen a profile and
+      // nothing else. Copied now because the block that usually follows a
+      // report deletes the request. A lookup that fails never costs the report.
+      let detailsToFile = details || null;
+      if (!content_id && reportedId) {
+        try {
+          const sent = await pool.query(
+            'SELECT first_message FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND first_message IS NOT NULL',
+            [reportedId, req.user.id]
+          );
+          if (sent.rows.length > 0 && sent.rows[0].first_message) {
+            detailsToFile = `${details ? `${details}\n\n` : ''}Message on their friend request: ${sent.rows[0].first_message}`;
+          }
+        } catch (lookupErr) {
+          console.error('Report: the friend request message was not read:', lookupErr.message);
+        }
+      }
       const client = await pool.connect();
       let result;
       try {
@@ -431,7 +451,7 @@ router.post('/reports',
           // history, and neither Warn nor Ban to press (UGC-loop audit,
           // 2026-09-05). The author-mismatch check above already holds the two
           // consistent when both are present; a guest row resolves to null.
-          [req.user.id, reportedId, content_type, content_id || null, reason, details || null]
+          [req.user.id, reportedId, content_type, content_id || null, reason, detailsToFile]
         );
         await client.query('COMMIT');
       } catch (txErr) {

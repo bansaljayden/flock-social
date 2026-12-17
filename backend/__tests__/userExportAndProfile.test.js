@@ -375,7 +375,7 @@ test('the top-level key set is pinned exactly', async () => {
     'availability', 'bill_splits', 'budget_submissions', 'calendar_events',
     'crowd_reports', 'direct_messages_sent', 'dm_emoji_reactions',
     'dm_venue_votes', 'emoji_reactions', 'export_format', 'flock_messages',
-    'flocks', 'friends', 'profile', 'reports_filed', 'settings', 'sos_alerts',
+    'flocks', 'friend_request_messages', 'friends', 'profile', 'reports_filed', 'settings', 'sos_alerts',
     'stories', 'truncated_sections', 'trusted_contacts', 'venue_checkins',
     'venue_reviews', 'venue_votes',
   ]);
