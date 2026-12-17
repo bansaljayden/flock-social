@@ -98,7 +98,7 @@ test('a refused socket write is no longer thrown away', () => {
   // The DM "not connected" case still takes the standing-explanation path
   // rather than a toast, and still only when a DM send is in flight to
   // attribute it to.
-  expect(a).toMatch(/NOT_CONNECTED_HINT\.test\(message\) && dmEchoRef\.current\.size > 0/);
+  expect(a).toMatch(/NOT_CONNECTED_HINT\.test\(message\) && data\.client_id/);
 });
 
 test('DM search says when nothing matches, and an empty query keeps scrollback', () => {
