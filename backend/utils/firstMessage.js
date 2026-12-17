@@ -32,7 +32,8 @@ const FIRST_MESSAGE_TOO_LONG = `A first message can be up to ${FIRST_MESSAGE_MAX
  */
 async function holdFirstMessage(requesterId, addresseeId, text, clientId) {
   const put = await pool.query(
-    `UPDATE friendships SET first_message = $3, first_message_client_id = $4, first_message_at = NOW()
+    `UPDATE friendships SET first_message = $3, first_message_client_id = $4, first_message_at = NOW(),
+            first_message_hidden = (status = 'declined')
       WHERE requester_id = $1 AND addressee_id = $2
         AND status IN ('pending', 'declined') AND first_message IS NULL
       RETURNING status`,
@@ -40,34 +41,51 @@ async function holdFirstMessage(requesterId, addresseeId, text, clientId) {
   );
   if (put.rows.length > 0) return { state: 'held', fresh: true, shown: put.rows[0].status === 'pending' };
   const has = await pool.query(
-    `SELECT first_message_client_id FROM friendships
+    `SELECT first_message, first_message_client_id FROM friendships
       WHERE requester_id = $1 AND addressee_id = $2
         AND status IN ('pending', 'declined') AND first_message IS NOT NULL`,
     [requesterId, addresseeId]
   );
   if (has.rows.length === 0) return { state: 'none' };
-  // The same send again (its answer was lost, so the app asked twice).
-  const same = !!clientId && has.rows[0].first_message_client_id === clientId;
+  // The same send: written with the request a moment ago, or asked again
+  // because its answer was lost.
+  const same = clientId
+    ? has.rows[0].first_message_client_id === clientId
+    : has.rows[0].first_message === text;
   return { state: same ? 'held' : 'already', fresh: false };
 }
 
-// Move whatever the accepted request was carrying into the conversation. One
-// statement, so the message is never in both places or in neither, and FOR
+// Move whatever the pair's requests were carrying into the conversation, once
+// the two are friends. BOTH rows of a crossed pair: each can carry a message,
+// the accept lands on one of them, and the cleanup that follows deletes the
+// other. One statement, so the message is never in both places or in neither, and FOR
 // UPDATE makes a second accept that raced this one find nothing left to move.
 // It keeps the time it was written: "tonight?" from yesterday must not read as
 // today. The client id goes with it, so the sender's bubble settles on the row
 // and a repeat of the same send is recognised (migration 141).
+//
+// Nothing is moved while one of them is banned or has blocked the other. The
+// message stays on the row, as the friendship itself does under a ban.
+const PAIR_CAN_TALK = `NOT EXISTS (SELECT 1 FROM users gone WHERE gone.id IN ($1, $2) AND COALESCE(gone.is_banned, FALSE))
+       AND NOT EXISTS (SELECT 1 FROM user_blocks b
+                        WHERE (b.blocker_id = $1 AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = $1))`;
 const DELIVER_SQL = `
   WITH held AS (
     SELECT id, requester_id, addressee_id, first_message, first_message_client_id, first_message_at
       FROM friendships
      WHERE ((requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))
-       AND status = 'accepted' AND first_message IS NOT NULL
+       AND status IN ('accepted', 'pending', 'declined') AND first_message IS NOT NULL
+       AND EXISTS (SELECT 1 FROM friendships yes
+                    WHERE yes.status = 'accepted'
+                      AND ((yes.requester_id = $1 AND yes.addressee_id = $2) OR (yes.requester_id = $2 AND yes.addressee_id = $1)))
+       AND ${PAIR_CAN_TALK}
        FOR UPDATE
   ), cleared AS (
     UPDATE friendships f
        SET first_message = NULL, first_message_client_id = NULL, first_message_at = NULL
-      FROM held WHERE f.id = held.id
+      FROM held WHERE f.id = held.id AND f.status = 'accepted'
+  ), leftover AS (
+    DELETE FROM friendships f USING held WHERE f.id = held.id AND f.status <> 'accepted'
   )
   INSERT INTO direct_messages (sender_id, receiver_id, message_text, message_type, client_id, created_at)
   SELECT requester_id, addressee_id, first_message, 'text', first_message_client_id, COALESCE(first_message_at, NOW())
@@ -79,6 +97,10 @@ const DELIVER_SQL = `
  * After an accept. Never throws: the friendship is already made, and an accept
  * must not be answered with a failure because the message behind it was not
  * moved. It is tried twice, and stays on the row when both fail.
+ *
+ * AN ACCEPT CAN STILL END WITHOUT THIS (the process stopped between the two, or
+ * an older one took the accept), so it is safe to call at any time, and GET
+ * /api/dm calls it for a message it finds left behind on a friendship.
  */
 async function deliverFirstMessage(io, a, b) {
   let moved;
@@ -90,23 +112,35 @@ async function deliverFirstMessage(io, a, b) {
       console.error(`First message was not delivered (attempt ${attempt} of 2):`, err.message);
     }
   }
-  const row = moved && moved.rows && moved.rows[0];
-  if (!row) return;
+  const rows = (moved && moved.rows) || [];
+  if (rows.length === 0) return;
   invalidateDmRelationshipCache(a, b);
   if (!io) return;
+  for (const row of rows.sort((x, y) => new Date(x.created_at) - new Date(y.created_at))) await announce(io, row);
+}
+
+async function announce(io, row) {
   try {
+    // Asked again here: a block or a ban that landed after the move.
     const { rows: [sender] } = await pool.query(
       `SELECT name, CASE WHEN LENGTH(profile_image_url) > 12000 THEN NULL ELSE profile_image_url END AS image
-         FROM users WHERE id = $1`,
-      [row.sender_id]
+         FROM users WHERE id = $1 AND ${PAIR_CAN_TALK}`,
+      [row.sender_id, row.receiver_id]
     );
+    if (!sender) return;
     // The two copies send_dm makes: the client id goes to its sender only.
     const { client_id: clientId, ...msg } = row;
-    msg.sender_name = sender ? sender.name : '';
-    msg.sender_image = sender ? sender.image : null;
+    msg.sender_name = sender.name;
+    msg.sender_image = sender.image;
     msg.reactions = [];
     io.to(`user:${row.receiver_id}`).emit('new_dm', msg);
     io.to(`user:${row.sender_id}`).emit('new_dm', { ...msg, status: 'sent', ...(clientId ? { client_id: clientId } : {}) });
+    // Delivered, when it reached a device, as both ordinary sends say it.
+    // Required here because the socket module loads half the app.
+    const { deliveredToLiveSocket, markDmDelivered } = require('../sockets/handlers');
+    if (deliveredToLiveSocket(io, row.receiver_id)) {
+      await markDmDelivered(io, row.receiver_id, row.sender_id, row.id, { blockChecked: true });
+    }
   } catch (err) {
     // Stored, so the next read of either list has it.
     console.error('First message live delivery failed:', err.message);

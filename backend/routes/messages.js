@@ -1,6 +1,7 @@
 const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
 const pool = require('../config/database');
+const { deliverFirstMessage } = require('../utils/firstMessage');
 const { prepared } = require('../db/prepared');
 const { authenticate } = require('../middleware/auth');
 const { stripHtml } = require('../utils/sanitize');
@@ -1952,22 +1953,34 @@ router.get('/dm', async (req, res) => {
     // A read that fails leaves the field out, and the app then keeps what it
     // has: the conversations are not lost over it.
     let waiting;
+    let waitingMore = false;
     try {
       const held = await pool.query(
-        `SELECT f.addressee_id AS user_id, u.name,
+        `SELECT u.id AS user_id, u.name,
                 CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS image,
-                f.first_message, f.first_message_client_id, f.first_message_at
+                f.first_message, f.first_message_client_id, f.first_message_at, yes.ok AS friends
            FROM friendships f
-           JOIN users u ON u.id = f.addressee_id
-          WHERE f.requester_id = $1 AND f.status IN ('pending', 'declined')
+           JOIN users u ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
+          CROSS JOIN LATERAL (SELECT EXISTS (
+                  SELECT 1 FROM friendships y WHERE y.status = 'accepted'
+                     AND ((y.requester_id = $1 AND y.addressee_id = u.id) OR (y.requester_id = u.id AND y.addressee_id = $1))) AS ok) yes
+          WHERE (f.requester_id = $1 OR f.addressee_id = $1)
             AND f.first_message IS NOT NULL
+            AND (yes.ok OR (f.requester_id = $1 AND f.status IN ('pending', 'declined')))
             AND COALESCE(u.is_banned, FALSE) = FALSE
-            AND NOT (f.addressee_id = ANY($2::int[]))
-          ORDER BY f.first_message_at DESC
+            AND NOT (u.id = ANY($2::int[]))
+          ORDER BY yes.ok DESC, f.first_message_at DESC
           LIMIT $3`,
-        [req.user.id, invisible, DM_CONVERSATION_LIMIT]
+        [req.user.id, invisible, DM_CONVERSATION_LIMIT + 1]
       );
-      waiting = held.rows.map((w) => ({
+      // One still on a friendship belongs in the conversation: the accept was
+      // cut short before it moved. Finished here, whoever of the two looks
+      // first, and both hear it live. It answers for its own failures.
+      const left = held.rows.filter((w) => w.friends);
+      for (const w of left) deliverFirstMessage(req.app.get('io'), req.user.id, w.user_id);
+      // Not every one is named below: the app must not read a missing one as gone.
+      waitingMore = held.rows.length > DM_CONVERSATION_LIMIT || left.length > 0;
+      waiting = held.rows.filter((w) => !w.friends).slice(0, DM_CONVERSATION_LIMIT).map((w) => ({
         userId: w.user_id,
         name: w.name,
         image: w.image,
@@ -1979,7 +1992,7 @@ router.get('/dm', async (req, res) => {
       console.error('DM list: the waiting first messages were not read:', heldErr.message);
     }
 
-    res.json({ conversations, ...(waiting ? { waiting } : {}) });
+    res.json({ conversations, ...(waiting ? { waiting, ...(waitingMore ? { waitingMore } : {}) } : {}) });
   } catch (err) {
     console.error('Get DM conversations error:', err);
     res.status(500).json({ error: 'Failed to get conversations' });

@@ -446,8 +446,7 @@ test('a group budget asked for at create time is there in the flock', async ({ b
 });
 
 test('picking exactly one person turns Create flock into a message, and says so first', async ({ browser }) => {
-  // Two refusals are waited out here (eight seconds each), then a friend
-  // request is accepted and the plan retried.
+  // Two accounts and one request between them: sent, tapped again, accepted.
   test.setTimeout(240_000);
   const host = await newPerson(browser, 'flock-dm', 'Ada');
   const mate = await newPerson(browser, 'flock-dm2', 'Bea');

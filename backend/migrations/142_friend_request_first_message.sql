@@ -1,6 +1,8 @@
 -- @requires column friendships.first_message
 -- @requires column friendships.first_message_client_id
 -- @requires column friendships.first_message_at
+-- @requires column friendships.first_message_hidden
+-- @requires column friendships.asked_at
 --
 -- 142: the one message a friend request can carry.
 --
@@ -25,9 +27,20 @@
 -- WHO READS IT. GET /api/friends/pending for the person asked, GET /api/dm for
 -- the person who wrote it, and the accept, which moves it and clears it.
 --
+-- first_message_hidden: written after a decline, so the person asked has never
+-- seen it. The requester is not told of the decline and their message is held
+-- as usual; a report by the other person must not be what shows it to them.
+--
+-- asked_at: when the requester last asked, for their own Sent list, where it
+-- differs from created_at. created_at is the clock of the one-a-day cooldown
+-- on a declined request and has to stay put when one is cancelled and sent
+-- again; shown to the requester, the old date told them it had been declined.
+--
 -- ADDITIVE. Nullable columns with no default are a catalog change: no rewrite
 -- and no scan. A replay is a no-op.
 
 ALTER TABLE friendships ADD COLUMN IF NOT EXISTS first_message TEXT;
 ALTER TABLE friendships ADD COLUMN IF NOT EXISTS first_message_client_id VARCHAR(64);
 ALTER TABLE friendships ADD COLUMN IF NOT EXISTS first_message_at TIMESTAMP;
+ALTER TABLE friendships ADD COLUMN IF NOT EXISTS first_message_hidden BOOLEAN;
+ALTER TABLE friendships ADD COLUMN IF NOT EXISTS asked_at TIMESTAMP;

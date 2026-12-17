@@ -398,12 +398,14 @@ router.post('/reports',
       // 142). It is not a row of its own, so the report that answers it is
       // filed on the person, and a moderator would have seen a profile and
       // nothing else. Copied now because the block that usually follows a
-      // report deletes the request. A lookup that fails never costs the report.
+      // report deletes the request. Only what the reporter was shown: one written
+      // after they declined is not, and the report is in their own data export.
+      // A lookup that fails never costs the report.
       let detailsToFile = details || null;
       if (!content_id && reportedId) {
         try {
           const sent = await pool.query(
-            'SELECT first_message FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND first_message IS NOT NULL',
+            'SELECT first_message FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND first_message IS NOT NULL AND first_message_hidden IS NOT TRUE',
             [reportedId, req.user.id]
           );
           if (sent.rows.length > 0 && sent.rows[0].first_message) {
@@ -638,11 +640,21 @@ router.post('/blocks/:userId', [param('userId').isInt({ min: 1, max: INT4_MAX })
     // answers 500 instead of reporting a block it only half performed. It also
     // keeps the work on pool.query rather than a pool.connect() client, which
     // matters because the DROP/TRUNCATE pool guard only wraps pool.query.
+    //
+    // A DECLINED REQUEST ENDS HERE AS A PENDING ONE DOES, for the person who
+    // sent it: 'withdrawn' (migration 113) reads to them as no request, and
+    // keeps the cooldown. Left 'declined' it was back on their Sent list after
+    // an unblock, where a pending one was gone, which told them the answer.
     await pool.query(
       `WITH placed AS (
          INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1, $2)
          ON CONFLICT (blocker_id, blocked_id) DO NOTHING
          RETURNING 1
+       ), hushed AS (
+         UPDATE friendships SET status = 'withdrawn', first_message = NULL, first_message_client_id = NULL, first_message_at = NULL
+          WHERE ((requester_id = $1 AND addressee_id = $2)
+             OR (requester_id = $2 AND addressee_id = $1))
+            AND status = 'declined'
        )
        DELETE FROM friendships
         WHERE ((requester_id = $1 AND addressee_id = $2)

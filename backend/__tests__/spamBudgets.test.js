@@ -180,6 +180,8 @@ pool.query = async (text, params = []) => {
       ? { rows: [{ id: f.id, status: f.status, requester_id: f.requester_id }], rowCount: 1 }
       : { rows: [], rowCount: 0 };
   }
+  // Every row here was asked a moment ago.
+  if (has('SELECT 1 FROM friendships WHERE id = $1 AND COALESCE(asked_at, created_at)')) return { rows: [], rowCount: 0 };
   if (has('INSERT INTO friendships')) {
     friendships.push({ id: nextId++, requester_id: Number(params[0]), addressee_id: Number(params[1]), status: 'pending' });
     return { rows: [], rowCount: 1 };
