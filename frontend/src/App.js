@@ -18190,6 +18190,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       };
       setDirectMessages(prev => [newDm, ...prev]);
       setSelectedDmId(user.id);
+      // A message of yours may be waiting with them already: the thread was
+      // deleted here, or it was written on another device. The list names it.
+      if (friendStatusesRef.current[user.id] !== 'accepted' && loadDmConversationsRef.current) loadDmConversationsRef.current();
     }
     setShowNewDmModal(false);
     setDmSearchText('');
@@ -18666,6 +18669,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const row = directMessagesRef.current.find(d => d.userId === userId);
     const person = { id: userId, name: row?.name, profile_image_url: row?.image || null };
     const askedAt = relationshipWrittenRef.current.now;
+    const sentAt = Date.now();
     try {
       const answer = await sendFriendRequest(userId, { message: payload.text, client_id: payload.client_id });
       const outcome = firstMessageOutcome(answer);
@@ -18675,7 +18679,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (answer?.status === 'accepted') applyRelationship(person, 'accepted');
       else if (moved) settleFromServer(person);
       else if (answer?.status === 'pending') applyRelationship(person, 'pending');
-      if (outcome === 'waiting') {
+      if (outcome === 'waiting' && (firstMessageCancelledRef.current.get(String(userId)) || 0) >= sentAt) {
+        // Cancelled from Sent while this answer was out, so the message went
+        // with the request. The list says if the server saw it the other way.
+        setDirectMessages(prev => prev.map(d => (d.userId === userId ? { ...d, messages: d.messages.filter(m => m.id !== tempId) } : d)));
+        if (loadDmConversationsRef.current) loadDmConversationsRef.current();
+      } else if (outcome === 'waiting') {
         standing(false);
         mark(m => asWaiting(m, Date.now()));
       } else if (outcome === 'send') {
@@ -19027,16 +19036,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
          A toast with no correlation id is imprecise, but an imprecise
          explanation beats none. */
       // The socket twin of the REST branch in transmitDm. Same refusal, same
-      // answer: the message goes with a friend request. A refused send names
-      // itself (`client_id`). A server that does not name it can only mean the
-      // one in flight, and with two in flight it could be either: those are
-      // left to their own timers, because a guess here sends a friend request
-      // to somebody nobody asked to add.
-      if (NOT_CONNECTED_HINT.test(message) && dmEchoRef.current.size > 0) {
-        const inFlight = [...dmEchoRef.current.entries()];
-        const refused = data.client_id
-          ? inFlight.find(([, p]) => p.payload.clientId === data.client_id)
-          : (inFlight.length === 1 ? inFlight[0] : null);
+      // answer: the message goes with a friend request. Only for the send the
+      // refusal names (`client_id`). One that names none is said below and
+      // left to its own timer, because it can be late, and a guess here sends
+      // a friend request to somebody nobody asked to add.
+      if (NOT_CONNECTED_HINT.test(message) && data.client_id) {
+        const refused = [...dmEchoRef.current.entries()].find(([, p]) => p.payload.clientId === data.client_id);
         if (!refused) return;
         const [tempId, { userId, payload, timer }] = refused;
         clearTimeout(timer);

@@ -93,7 +93,7 @@ describe('App.js listens through the list', () => {
   });
 
   test("the DM not-connected case still takes its standing explanation first", () => {
-    expect(listener.indexOf('NOT_CONNECTED_HINT.test(message) && dmEchoRef.current.size > 0'))
+    expect(listener.indexOf('NOT_CONNECTED_HINT.test(message) && data.client_id'))
       .toBeLessThan(listener.indexOf('socketRefusalToShow(message)'));
   });
 });

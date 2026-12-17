@@ -206,10 +206,13 @@ test('writing to somebody who already asked is a yes, and theirs is delivered', 
   const [ann, bob] = [await user('Ann'), await user('Bob')];
   await ask(ann, bob, 'hi bob', 'c12');
   const back = await ask(bob, ann, 'hi ann', 'c13');
-  // 'accepted' means the caller's own message was not taken: the app sends it.
+  // Bob's own is stored with the answer, so it is there if his app closes now,
+  // and the send his app makes on 'accepted' is a repeat of it.
+  assert.strictEqual(await dmCount(ann, bob), 2);
+  assert.strictEqual(heard(ann.id, 'new_dm').filter((m) => m.message_text === 'hi ann').length, 1);
   assert.strictEqual(back.body.status, 'accepted');
   assert.strictEqual(back.body.first_message, undefined);
-  assert.strictEqual((await call(bob, 'POST', `/api/dm/${ann.id}`, { message_text: 'hi ann', client_id: 'c13' })).status, 201);
+  assert.strictEqual((await call(bob, 'POST', `/api/dm/${ann.id}`, { message_text: 'hi ann', client_id: 'c13' })).body.repeat, true);
   assert.deepStrictEqual((await thread(ann, bob)).map((m) => m.message_text), ['hi bob', 'hi ann']);
 });
 
@@ -287,14 +290,14 @@ test('an accept cut short before the message moved is finished by the next look'
   }
 });
 
-test('a list read before it is finished does not call the message gone', async () => {
+test('the list read that finishes one has it', async () => {
   const [ann, bob] = [await user('Ann'), await user('Bob')];
   await ask(ann, bob, 'still here', 'd2');
   await pool.query("UPDATE friendships SET status = 'accepted' WHERE requester_id = $1", [ann.id]);
-  const list = await listOf(ann);
-  assert.deepStrictEqual([list.waiting, list.waitingMore], [[], true]);
-  await until(async () => await dmCount(ann, bob) === 1);
-  assert.strictEqual((await listOf(ann)).waitingMore, undefined);
+  // Bob opens the app cold, with no socket yet: his first list has it, unread.
+  const list = await listOf(bob);
+  assert.deepStrictEqual(list.conversations.map((c) => [c.userId, c.lastMessage, c.unread]), [[ann.id, 'still here', 1]]);
+  assert.deepStrictEqual((await listOf(ann)).waiting, []);
 });
 
 test('a request is never there without its words', async () => {
@@ -420,4 +423,82 @@ test('one that reached their open app says Delivered', async () => {
   io.sockets.adapter.rooms.delete(`user:${bob.id}`);
   assert.deepStrictEqual(heard(ann.id, 'dm_delivered').map((p) => p.withUserId), [bob.id]);
   assert.ok((await pool.query('SELECT delivered_at FROM direct_messages WHERE sender_id = $1', [ann.id])).rows[0].delivered_at);
+});
+
+test('Sent and the message carry one time between them, whatever is under the request', async () => {
+  const gaps = async (ann) => {
+    const sent = new Map((await sentOf(ann)).map((x) => [x.id, x.created_at]));
+    return (await waitingOf(ann)).map((x) => x.sentAt === sent.get(x.userId));
+  };
+  const [ann, bob, cat] = [await user('Ann'), await user('Bob'), await user('Cat')];
+  for (const other of [bob, cat]) { await ask(ann, other); await age(ann, other, 30); }
+  await decline(bob, ann);
+  for (const other of [bob, cat]) await ask(ann, other, 'hi', `l${other.id}`);
+  assert.deepStrictEqual(await gaps(ann), [true, true]);
+  // The pending one was already on their list, and is told it has words now.
+  assert.deepStrictEqual(heard(cat.id, 'friend_request_received').map((x) => x.firstMessage), [undefined, 'hi']);
+  await decline(bob, ann);
+  for (const other of [bob, cat]) {
+    await call(ann, 'DELETE', `/api/friends/request/${other.id}`);
+    await ask(ann, other, 'again', `m${other.id}`);
+  }
+  assert.deepStrictEqual(await gaps(ann), [true, true]);
+});
+
+test('cancelled, a declined person comes back to Quick Add and costs a look, like anybody', async () => {
+  const [ann, mid, bob, cat] = [await user('Ann'), await user('Mid'), await user('Bob'), await user('Cat')];
+  for (const other of [ann, bob, cat]) await pool.query("INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, 'accepted')", [mid.id, other.id]);
+  for (const other of [bob, cat]) await ask(ann, other);
+  await decline(bob, ann);
+  for (const other of [bob, cat]) await call(ann, 'DELETE', `/api/friends/request/${other.id}`);
+  const quick = (await call(ann, 'GET', '/api/friends/suggestions')).body.suggestions.map((x) => x.id).sort();
+  assert.deepStrictEqual(quick, [bob.id, cat.id].sort());
+
+  for (let id = 2145000000; id < 2145000100; id += 1) await ask(ann, { id });
+  const look = async (other) => call(ann, 'GET', `/api/friends/by-code/${(await call(other, 'GET', '/api/friends/my-code')).body.code}`);
+  assert.deepStrictEqual(await look(bob), await look(cat));
+});
+
+test('words taken back do not land on the next request', async () => {
+  const [ann, bob] = [await user('Ann'), await user('Bob')];
+  await after(/INSERT INTO friendships/, async () => {
+    await call(ann, 'DELETE', `/api/friends/request/${bob.id}`);
+    await ask(ann, bob);
+  }, () => ask(ann, bob, 'taken back', 'n1'));
+  assert.deepStrictEqual((await requestsOf(bob)).map((x) => x.first_message), [null]);
+  // Nor come back off a row an older server withdrew without clearing it.
+  const cat = await user('Cat');
+  await ask(ann, cat, 'old words', 'n2');
+  await decline(cat, ann);
+  await pool.query("UPDATE friendships SET status = 'withdrawn' WHERE addressee_id = $1", [cat.id]);
+  assert.strictEqual((await ask(ann, cat, 'new words', 'n3')).body.first_message, 'held');
+  assert.deepStrictEqual((await waitingOf(ann)).map((w) => w.message), ['new words']);
+});
+
+test('a ban that lands while a request is going out is not followed by it', async () => {
+  const [ann, bob] = [await user('Ann'), await user('Bob')];
+  await after(/INSERT INTO friendships/, () => pool.query('UPDATE users SET is_banned = TRUE WHERE id = $1', [ann.id]), () => ask(ann, bob, 'hi', 'o1'));
+  assert.deepStrictEqual(heard(bob.id, 'friend_request_received'), []);
+});
+
+test('asked again a day later by code, the words it has are in the live request', async () => {
+  const [ann, bob] = [await user('Ann'), await user('Bob')];
+  await ask(ann, bob, 'the words', 'p1');
+  await decline(bob, ann);
+  await age(ann, bob, 30);
+  const { code } = (await call(bob, 'GET', '/api/friends/my-code')).body;
+  assert.strictEqual((await call(ann, 'POST', '/api/friends/add-by-code', { code })).status, 200);
+  assert.deepStrictEqual(heard(bob.id, 'friend_request_received').map((x) => x.firstMessage), ['the words', 'the words']);
+});
+
+test('a second report adds a message written since the first, once', async () => {
+  const [ann, bob] = [await user('Ann'), await user('Bob')];
+  await ask(ann, bob);
+  const file = () => call(bob, 'POST', '/api/reports', { content_type: 'profile', reported_user_id: ann.id, reason: 'harassment', details: 'odd' });
+  await file();
+  await ask(ann, bob, 'something worse', 'q1');
+  await file();
+  await file();
+  const { rows } = await pool.query('SELECT details FROM content_reports WHERE reporter_id = $1', [bob.id]);
+  assert.deepStrictEqual(rows.map((x) => x.details), ['odd\n\nMessage on their friend request: something worse']);
 });

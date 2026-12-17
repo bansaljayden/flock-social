@@ -1870,6 +1870,54 @@ router.get('/dm', async (req, res) => {
     // conversations now sees its 200 most recent. Nothing else moves.
     const invisible = await getInvisibleUserIds(req.user.id);
 
+    // WHAT THE CALLER WROTE TO SOMEBODY WHO HAS NOT ANSWERED YET (migration
+    // 142). It is on the friend request, not in direct_messages, so the list
+    // below cannot hold it, and without this the sender's own message was gone
+    // from their screen on the next launch. A declined request is listed with
+    // the pending ones, as on GET /api/friends/outgoing, and for its reason.
+    // A read that fails leaves the field out, and the app then keeps what it
+    // has: the conversations are not lost over it.
+    let waiting;
+    let waitingMore = false;
+    try {
+      const held = await pool.query(
+        `SELECT u.id AS user_id, u.name,
+                CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS image,
+                f.first_message, f.first_message_client_id, f.first_message_at, yes.ok AS friends
+           FROM friendships f
+           JOIN users u ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
+          CROSS JOIN LATERAL (SELECT EXISTS (
+                  SELECT 1 FROM friendships y WHERE y.status = 'accepted'
+                     AND ((y.requester_id = $1 AND y.addressee_id = u.id) OR (y.requester_id = u.id AND y.addressee_id = $1))) AS ok) yes
+          WHERE (f.requester_id = $1 OR f.addressee_id = $1)
+            AND f.first_message IS NOT NULL
+            AND (yes.ok OR (f.requester_id = $1 AND f.status IN ('pending', 'declined')))
+            AND COALESCE(u.is_banned, FALSE) = FALSE
+            AND NOT (u.id = ANY($2::int[]))
+          ORDER BY yes.ok DESC, f.first_message_at DESC
+          LIMIT $3`,
+        [req.user.id, invisible, DM_CONVERSATION_LIMIT + 1]
+      );
+      // One still on a friendship belongs in the conversation: the accept was
+      // cut short before it moved. Finished here, whoever of the two looks
+      // first, and before the conversations are read, so this answer has it.
+      // It answers for its own failures.
+      const left = held.rows.filter((w) => w.friends);
+      for (const w of left) await deliverFirstMessage(req.app.get('io'), req.user.id, w.user_id);
+      // Not every one is named below: the app must not read a missing one as gone.
+      waitingMore = held.rows.length > DM_CONVERSATION_LIMIT || left.length > 0;
+      waiting = held.rows.filter((w) => !w.friends).slice(0, DM_CONVERSATION_LIMIT).map((w) => ({
+        userId: w.user_id,
+        name: w.name,
+        image: w.image,
+        message: w.first_message,
+        clientId: w.first_message_client_id,
+        sentAt: w.first_message_at,
+      }));
+    } catch (heldErr) {
+      console.error('DM list: the waiting first messages were not read:', heldErr.message);
+    }
+
     const result = await pool.query(
       // Nested subqueries rather than CTEs on purpose: a CTE is an optimization
       // fence on PostgreSQL 11 and older, which would force the whole message
@@ -1945,52 +1993,8 @@ router.get('/dm', async (req, res) => {
       unread: unreadMap[r.other_id] || 0,
     }));
 
-    // WHAT THE CALLER WROTE TO SOMEBODY WHO HAS NOT ANSWERED YET (migration
-    // 142). It is on the friend request, not in direct_messages, so the list
-    // above cannot hold it, and without this the sender's own message was gone
-    // from their screen on the next launch. A declined request is listed with
-    // the pending ones, as on GET /api/friends/outgoing, and for its reason.
-    // A read that fails leaves the field out, and the app then keeps what it
-    // has: the conversations are not lost over it.
-    let waiting;
-    let waitingMore = false;
-    try {
-      const held = await pool.query(
-        `SELECT u.id AS user_id, u.name,
-                CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS image,
-                f.first_message, f.first_message_client_id, f.first_message_at, yes.ok AS friends
-           FROM friendships f
-           JOIN users u ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END
-          CROSS JOIN LATERAL (SELECT EXISTS (
-                  SELECT 1 FROM friendships y WHERE y.status = 'accepted'
-                     AND ((y.requester_id = $1 AND y.addressee_id = u.id) OR (y.requester_id = u.id AND y.addressee_id = $1))) AS ok) yes
-          WHERE (f.requester_id = $1 OR f.addressee_id = $1)
-            AND f.first_message IS NOT NULL
-            AND (yes.ok OR (f.requester_id = $1 AND f.status IN ('pending', 'declined')))
-            AND COALESCE(u.is_banned, FALSE) = FALSE
-            AND NOT (u.id = ANY($2::int[]))
-          ORDER BY yes.ok DESC, f.first_message_at DESC
-          LIMIT $3`,
-        [req.user.id, invisible, DM_CONVERSATION_LIMIT + 1]
-      );
-      // One still on a friendship belongs in the conversation: the accept was
-      // cut short before it moved. Finished here, whoever of the two looks
-      // first, and both hear it live. It answers for its own failures.
-      const left = held.rows.filter((w) => w.friends);
-      for (const w of left) deliverFirstMessage(req.app.get('io'), req.user.id, w.user_id);
-      // Not every one is named below: the app must not read a missing one as gone.
-      waitingMore = held.rows.length > DM_CONVERSATION_LIMIT || left.length > 0;
-      waiting = held.rows.filter((w) => !w.friends).slice(0, DM_CONVERSATION_LIMIT).map((w) => ({
-        userId: w.user_id,
-        name: w.name,
-        image: w.image,
-        message: w.first_message,
-        clientId: w.first_message_client_id,
-        sentAt: w.first_message_at,
-      }));
-    } catch (heldErr) {
-      console.error('DM list: the waiting first messages were not read:', heldErr.message);
-    }
+    // Accepted between the two reads: it is in the conversation, and only there.
+    if (waiting) waiting = waiting.filter((w) => !conversations.some((c) => c.userId === w.userId));
 
     res.json({ conversations, ...(waiting ? { waiting, ...(waitingMore ? { waitingMore } : {}) } : {}) });
   } catch (err) {

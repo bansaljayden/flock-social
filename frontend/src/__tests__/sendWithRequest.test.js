@@ -16,12 +16,13 @@ const source = (() => {
 
 const TEXT = { text: 'hi, it is Ada', message_type: 'text', client_id: 'c1' };
 
-function harness({ answer, reject, verify = false, newsMeanwhile = false } = {}) {
+function harness({ answer, reject, verify = false, newsMeanwhile = false, cancelledMeanwhile = false } = {}) {
   const state = {
     threads: [{ userId: 8, name: 'Bea', image: null, messages: [{ id: 'temp-1', clientId: 'c1', text: TEXT.text, pending: true }] }],
     notConnected: {}, toasts: [], requests: [], relations: [], settled: [], resent: [], listReads: 0,
   };
   const written = { now: 3, at: new Map() };
+  const cancelled = new Map();
   const set = (key) => (next) => { state[key] = typeof next === 'function' ? next(state[key]) : next; };
   const scope = {
     useCallback: (fn) => fn,
@@ -32,9 +33,11 @@ function harness({ answer, reject, verify = false, newsMeanwhile = false } = {})
     setDmNotConnected: set('notConnected'),
     directMessagesRef: { get current() { return state.threads; } },
     relationshipWrittenRef: { current: written },
+    firstMessageCancelledRef: { current: cancelled },
     sendFriendRequest: (id, first) => {
       state.requests.push([id, first]);
       if (newsMeanwhile) written.at.set(String(id), 4);
+      if (cancelledMeanwhile) cancelled.set(String(id), Date.now());
       return reject ? Promise.reject(reject) : Promise.resolve(answer);
     },
     applyRelationship: (user, status) => state.relations.push([user.id, status]),
@@ -126,8 +129,21 @@ test('accepted in the same instant: the copy that is already here is not sent ag
 });
 
 // The rules that live in App.js around it, read in its source.
-test('a refusal that does not name its send is taken for one only when one is in flight', () => {
-  expect(APP).toContain(': (inFlight.length === 1 ? inFlight[0] : null);');
+test('a refusal that does not name its send is never taken for one', () => {
+  expect(APP).toContain('if (NOT_CONNECTED_HINT.test(message) && data.client_id) {');
+  expect(APP).not.toContain('inFlight[0]');
+});
+
+test('a chat opened with somebody new reads the list, for a message already waiting with them', () => {
+  const open = APP.slice(APP.indexOf('const startNewDmWithUser = useCallback('));
+  expect(open.slice(0, open.indexOf('\n  }, ['))).toContain("if (friendStatusesRef.current[user.id] !== 'accepted' && loadDmConversationsRef.current) loadDmConversationsRef.current();");
+});
+
+test('cancelled from Sent while the answer was out: the bubble goes, and the list is asked', async () => {
+  const h = harness({ answer: { status: 'pending', first_message: 'held' }, cancelledMeanwhile: true });
+  await h.send(8, 'temp-1', TEXT);
+  expect(h.state.threads[0].messages).toEqual([]);
+  expect(h.state.listReads).toBe(1);
 });
 
 test('a list asked for before a cancel does not bring the message back', () => {

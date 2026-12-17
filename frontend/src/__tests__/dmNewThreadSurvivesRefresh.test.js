@@ -115,6 +115,8 @@ function dmList({ threads = [], deleted = [] } = {}) {
   });
   const start = (user) => run(`${callback('startNewDmWithUser')}\nreturn startNewDmWithUser;`, {
     useCallback: (fn) => fn,
+    // The list read it asks for is the refresh these tests drive by hand.
+    loadDmConversationsRef: { current: null },
     retractionsRef,
     directMessages: state.threads,
     deletedDmUserIds: state.deleted,
