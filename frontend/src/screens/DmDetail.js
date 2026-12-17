@@ -84,6 +84,7 @@ import { useStableFn } from '../components/chat/useStableFn';
 import { MessageList, StatusLine, TypingRow, VenueCardRow, ChatInputBar, ComposerPlusSheet, PinStrip, canQuote, DM_FRIEND_COLOUR } from '../components/chat';
 import { VENUE_PHOTO_PLACEHOLDER } from '../lib/venuePhoto';
 import { createDraftStore } from '../lib/draftStore';
+import { hasWaiting } from '../lib/firstMessage';
 import { MESSAGE_MAX_CHARS } from '../lib/messageLimits';
 // "Your vote" in the DM tally, by account id, by name only for an old server.
 import { votedFor, moveMyVote, takeBackMyVote, votersCounted } from '../lib/dmVoteMine';
@@ -209,6 +210,9 @@ export default function DmDetail({
   reloadDmMessages,
   dmNavOpen,
   dmNotConnected,
+  // True when the two are known not to be friends: the first message goes with
+  // a friend request, and the empty thread says so before it is typed.
+  dmFirstMessageAsks,
   dmPendingImage,
   dmPinnedVenue,
   unpinDmVenueNow,
@@ -493,6 +497,10 @@ export default function DmDetail({
   // Whether this person has said anything here yet. A thread they have only
   // read holds nothing they are waiting on.
   const dmSentOne = React.useMemo(() => dmSourceRows.some(m => m.sender === 'You'), [dmSourceRows]);
+  // The first message to somebody who is not a friend yet, held on the friend
+  // request until they accept (lib/firstMessage.js). One per request, so there
+  // is nothing more to write until then.
+  const dmWaiting = React.useMemo(() => hasWaiting(dmSourceRows), [dmSourceRows]);
   const myDmId = authUser?.id;
   /* Who the viewer is in a DM tally: the account id each option's voter_ids
      lists, and the name, which an answer from an older server lists alone
@@ -609,7 +617,7 @@ export default function DmDetail({
   /* Off the thread, not off the rows being drawn: a search filters the stream
      and must not move a receipt. */
   const dmReceiptRowId = lastDmThreadRow && lastDmThreadRow.sender === 'You'
-    && !lastDmThreadRow.pending && !lastDmThreadRow.failed
+    && !lastDmThreadRow.pending && !lastDmThreadRow.failed && !lastDmThreadRow.waiting
     ? lastDmThreadRow.id
     : null;
 
@@ -627,6 +635,7 @@ export default function DmDetail({
     // An unsend this reader tapped, still on the wire (App.js handleUnsendDm).
     if (m.unsending) return <StatusLine status="unsending" />;
     if (m.pending) return <StatusLine status="sending" />;
+    if (m.waiting) return <StatusLine status="waiting" />;
     if (m.id !== dmReceiptRowId) return null;
     /* Straight off the row, with no derivation and no default. The server sets
        `status` on the viewer's own rows only, so an incoming message has none
@@ -1010,8 +1019,11 @@ export default function DmDetail({
             )}
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', paddingLeft: '80px', marginTop: '2px' }}>
-          {/* THE HEADER SAYS ONE THING: whether the socket is up.
+        {/* SAID ONLY WHEN SOMETHING IS WRONG. It read "online" under the other
+            person's name whenever THIS phone was connected, and there is one
+            way to read that: they are here. It never knew. */}
+        {connectionState !== 'online' && <div style={{ display: 'flex', alignItems: 'center', gap: '5px', paddingLeft: '80px', marginTop: '2px' }}>
+          {/* THE HEADER SAYS ONE THING: that this phone is not connected.
               It used to say three, and the other two were already being said
               somewhere else at the same moment. Typing is drawn by TypingRow
               above the composer, which is where the eye is and where Snapchat
@@ -1021,8 +1033,8 @@ export default function DmDetail({
               so the header was a third copy of that one after the banner.
               Saying the same thing twice does not make it clearer, it makes a
               reader check whether they are two different things. */}
-          {<><span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500' }}>{connectionState === 'online' ? 'online' : connectionState === 'offline' ? 'offline' : 'reconnecting...'}</span></>}
-        </div>
+          <span style={{ fontSize: 'var(--t-meta)', color: 'rgba(255,255,255,0.55)', fontWeight: '500' }}>{connectionState === 'offline' ? 'You are offline' : 'reconnecting...'}</span>
+        </div>}
       </div>
 
       {/* Dismiss DM menu */}
@@ -1704,7 +1716,7 @@ export default function DmDetail({
             {/* A blocked pair is shown no messages at all, so this is where a
                 conversation with months of history landed. It must not read as
                 a fresh chat waiting for a hello. */}
-            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>{dmBlocked[String(selectedDmId)] ? 'These messages are not available.' : 'Say hi to start the conversation.'}</p>
+            <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>{dmBlocked[String(selectedDmId)] ? 'These messages are not available.' : dmFirstMessageAsks ? 'Your first message goes with a friend request.' : 'Say hi to start the conversation.'}</p>
             <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '16px auto 0' }} />
           </div>
         )}
@@ -1728,11 +1740,11 @@ export default function DmDetail({
         </div>
       )}
 
-      {!dmBlocked[String(selectedDmId)] && dmNotConnected[selectedDmId] && (
+      {!dmBlocked[String(selectedDmId)] && dmNotConnected[selectedDmId] && !dmWaiting && (
         <div style={{ padding: '12px 14px', borderTop: '1px solid var(--divider)', backgroundColor: 'var(--bg-tertiary)', flexShrink: 0 }}>
           <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 4px' }}>You are not connected to {selectedDm.name} yet</p>
           <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.5 }}>
-            Messages start going through once they accept your friend request. Until then nothing you send here is delivered.
+            Start with a written message and it goes with a friend request. Photos and places can follow once they accept.
           </p>
           <button
             className="hit44 glass-btn glass-secondary"
@@ -1835,6 +1847,8 @@ export default function DmDetail({
              be refused, and sit as a bubble whose Retry could only be
              refused again, with the words gone from the box. */
           maxLength={MESSAGE_MAX_CHARS}
+          disabled={dmWaiting}
+          disabledReason={dmWaiting ? `You can write more once ${selectedDm.name} accepts your friend request.` : ''}
           threadName={selectedDm.name}
           ownColor="var(--chat-accent)"
           /* NO FOCUS ON ENTRY, for the reason written on the flock chat's

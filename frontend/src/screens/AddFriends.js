@@ -169,6 +169,13 @@ const FACE_IMG = { width: '40px', height: '40px', borderRadius: 'var(--r-pill)',
 const ROW_TEXT = { flex: 1, minWidth: 0 };
 const ROW_NAME = { margin: 0, fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 const ROW_META = { margin: '2px 0 0', fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+// What somebody wrote with their request. Wrapped, so it can be read before the
+// answer, and cut after six lines, so one long message cannot push every other
+// request off the screen; an accept puts the whole of it in the chat.
+const ROW_MESSAGE = {
+  margin: '4px 0 0', fontSize: 'var(--t-label)', lineHeight: 1.4, color: 'var(--text-secondary)', overflowWrap: 'anywhere',
+  display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 6, overflow: 'hidden',
+};
 const ACTIONS = { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 };
 const QUIET = { fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-tertiary)', padding: '0 4px' };
 const GHOST = {
@@ -480,8 +487,8 @@ export default function AddFriends({
        most for a request from a stranger), the Flock name, one quiet line, and
        the actions. Flock name and photo only: a contacts match never shows
        anything the phone knows about the contact. */
-    const personRow = (user, { index = 0, meta = null, actions = null } = {}) => (
-      <div key={user.id} style={ROW}>
+    const personRow = (user, { index = 0, meta = null, message = null, actions = null } = {}) => (
+      <div key={user.id} style={message ? { ...ROW, padding: '10px 12px' } : ROW}>
         {index > 0 && <span aria-hidden="true" style={HAIRLINE} />}
         <button type="button" className="hit44" aria-label={`About ${user.name}`} onClick={() => openUserProfile({ id: user.id, name: user.name, image: user.profile_image_url })} style={FACE}>
           {user.profile_image_url ? <img src={user.profile_image_url} alt="" draggable="false" style={FACE_IMG} /> : initialOf(user.name)}
@@ -489,6 +496,7 @@ export default function AddFriends({
         <div style={ROW_TEXT}>
           <p style={ROW_NAME}>{user.name}</p>
           {meta && <p style={ROW_META}>{meta}</p>}
+          {message && <p style={ROW_MESSAGE}>{message}</p>}
         </div>
         {actions && <div style={ACTIONS}>{actions}</div>}
       </div>
@@ -813,6 +821,7 @@ export default function AddFriends({
                       actions: <button type="button" className="hit44" aria-label={`Undo declining ${req.name || 'this request'}`} onClick={() => handleUndoDecline(req.id)} style={LINK_BUTTON}>Undo</button>,
                     } : {
                       index: i,
+                      message: req.first_message || null,
                       actions: (
                         <>
                           {/* No success tick on the tap: the row leaves at

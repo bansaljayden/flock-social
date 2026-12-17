@@ -976,8 +976,13 @@ test.describe('direct messages, with two people watching them', () => {
     });
     [dee, eli, fay] = people;
 
-    // Dee starts the thread, which is also what sends the friend request.
+    // Dee writes first, which is also what sends the friend request: the
+    // message goes with it. On a rerun they are friends and it is a message
+    // like any other.
     await openDmWith(dee.page, eli.name);
+    await composer(dee.page).fill('hi, it is Dee');
+    await dee.page.getByRole('button', { name: 'Send message' }).click();
+    await dee.page.waitForTimeout(1_500);
     // Eli takes it, from the friends screen. Conditional, because on a rerun
     // with the same cast the two of them are already connected and there is
     // nothing sitting there to accept.
@@ -1023,18 +1028,24 @@ test.describe('direct messages, with two people watching them', () => {
     expect(errors.slice(before)).toEqual([]);
   });
 
-  test('a DM to somebody who has not accepted you yet says so instead of failing quietly', async () => {
+  test('the first message to somebody new goes with a friend request, and says it is waiting', async () => {
     const before = errors.length;
     await requireLive(dee);
-    // Dee has never met Fay, so this is the cold-start case.
+    // Dee has never met Fay, so this is the cold-start case. On a rerun with
+    // the same cast the message is already waiting and the box is already shut.
+    const waiting = dee.page.getByText('Sent with your friend request');
     await openDmWith(dee.page, fay.name);
-    await composer(dee.page).fill('are you there');
-    await dee.page.getByRole('button', { name: 'Send message' }).click();
+    await dee.page.waitForTimeout(1_500);
+    if (!(await waiting.count())) {
+      await composer(dee.page).fill('are you there');
+      await dee.page.getByRole('button', { name: 'Send message' }).click();
+    }
 
-    // Nothing is delivered until the request is accepted, so the screen has to
-    // say that in words rather than leave a sent-looking bubble sitting there.
-    await expect(dee.page.getByText(`You are not connected to ${fay.name} yet`)).toBeVisible({ timeout: 25_000 });
-    await expect(dee.page.getByText('Until then nothing you send here is delivered', { exact: false })).toBeVisible();
+    // It is not in a conversation until they accept, so the screen has to say
+    // that in words rather than leave a sent-looking bubble sitting there.
+    await expect(waiting).toBeVisible({ timeout: 25_000 });
+    await expect(dee.page.getByText(`You can write more once ${fay.name} accepts your friend request.`)).toBeVisible();
+    await expect(composer(dee.page)).toBeDisabled();
     expect(errors.slice(before)).toEqual([]);
   });
 

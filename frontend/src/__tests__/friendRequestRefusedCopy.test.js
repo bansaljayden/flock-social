@@ -72,8 +72,8 @@ test('the three callers read the error the way this relies on', () => {
   const app = read('App.js');
   // Add, from search: its own fallback.
   expect(app).toMatch(/showToast\(userMessage\(err, "That friend request didn't send\."\), 'error'\);/);
-  // A new chat with a stranger: its lead and its own fallback.
-  expect(app).toMatch(/showToast\(`\$\{lead\} \$\{userMessage\(err, 'You can add them from their profile\.'\)\}`, 'error'\);/);
+  // A first message to a stranger, which carries the request: its own fallback.
+  expect(app).toMatch(/await sendFriendRequest\(userId, \{ message: payload\.text, client_id: payload\.client_id \}\);[\s\S]{0,2600}showToast\(userMessage\(err, "That message didn't send\. Tap it to retry\."\), 'error'\);/);
   // The not-connected strip in a DM reads err.message, which is the sentence.
   expect(read('screens', 'DmDetail.js')).toMatch(/await sendFriendRequest\(selectedDmId\);[\s\S]{0,200}showToast\(err\?\.message \|\| "That request didn't send\. Try again\.", 'error'\);/);
 });

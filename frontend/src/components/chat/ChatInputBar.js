@@ -302,7 +302,12 @@ export default function ChatInputBar({
 
   const roundButton = {
     border: 'none',
-    background: 'none',
+    /* backgroundColor and never the `background` shorthand. Send and the plus
+       are one DOM button to React, which takes send's fill away by clearing
+       backgroundColor; that also cleared the shorthand's `none`, and the
+       browser's own grey button came through as a square behind the plus after
+       every message sent. */
+    backgroundColor: 'transparent',
     padding: 0,
     cursor: disabled ? 'default' : 'pointer',
     display: 'flex',

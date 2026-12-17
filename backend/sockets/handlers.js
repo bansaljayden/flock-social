@@ -3126,7 +3126,9 @@ function registerHandlers(io, socket) {
       }
       // An accepted friendship, or a conversation that already exists.
       if (!(await hasDmRelationship(user.id, receiverId))) {
-        socket.emit('error', { message: NOT_CONNECTED_MESSAGE });
+        // With the send's own id, so the app knows WHICH message to put on a
+        // friend request instead (POST /api/friends/request).
+        socket.emit('error', { message: NOT_CONNECTED_MESSAGE, ...(clientId ? { client_id: clientId } : {}) });
         return;
       }
       // UGC text filter (Apple 1.2).

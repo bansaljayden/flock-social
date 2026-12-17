@@ -25,7 +25,9 @@ import './chat.css';
  * 'unsending', and like 'sending' it is the client's own: an unsend the reader
  * tapped, still on the wire (App.js markUnsending). It says what is happening
  * to the row, never what the server has done, and it goes when the server
- * answers either way. There is no seventh.
+ * answers either way. The seventh is 'waiting': the first message to somebody
+ * who is not a friend yet, which the server holds on the friend request until
+ * they accept (lib/firstMessage.js). There is no eighth.
  *
  * GROUPS. "Opened by 3" expands to the names on tap. The count and the names
  * are the same array, so the expanded form can never disagree with the
@@ -53,7 +55,7 @@ import './chat.css';
  * behind it to sit inside.
  *
  * PROPS
- *   status     'sending' | 'sent' | 'delivered' | 'opened' | 'failed' | 'unsending'
+ *   status     'sending' | 'sent' | 'delivered' | 'opened' | 'failed' | 'unsending' | 'waiting'
  *   openedBy   array of first names, groups only. Ignored unless opened.
  *   onExpand   called when the reader taps "Opened by N". Optional, for
  *              analytics or for a parent that wants to own the disclosure.
@@ -68,6 +70,7 @@ const WORDS = {
   delivered: 'Delivered',
   opened: 'Opened',
   unsending: 'Unsending…',
+  waiting: 'Sent with your friend request',
 };
 
 /** "Ava", "Ava and Bo", "Ava, Bo and Cal". */
