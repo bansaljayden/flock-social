@@ -111,9 +111,12 @@ export function intentFromData(data) {
     return { screen: 'addFriends', tab: 'requests', type };
   }
   if (type === 'friend_accepted') {
-    // 'profile' is the tab id behind the "You" label in App.js. There is
-    // nothing left to answer, and the friend count it changed is printed there.
-    return { screen: 'friends', tab: 'profile', type };
+    // The chat with the new friend, which is what the yes was for, and where a
+    // message that went with the request is waiting. App.js opens it once the
+    // friends list names them, and stays on You ('profile' is that tab's id)
+    // when it does not. A payload with no usable id is a tap on You alone.
+    const friendId = asId(data.fromUserId);
+    return { screen: 'friends', tab: 'profile', ...(friendId ? { friendId } : {}), type };
   }
   if (type === 'attendance_marked') {
     // "Your reliability score updated" is about the recipient, not about the
@@ -395,7 +398,11 @@ export function intentFromUrl(rawUrl) {
   // (firebaseService) and a tap resolves from its data type
   // (moderation_report), so the URL form belongs to the console again.
   const tab = q.get('tab');
-  if (tab === 'you' || tab === 'profile') return { screen: 'friends', tab: 'profile', type: 'link' };
+  if (tab === 'you' || tab === 'profile') {
+    // `friend` is the link form of an accepted request's push.
+    const friendId = asId(q.get('friend'));
+    return { screen: 'friends', tab: 'profile', ...(friendId ? { friendId } : {}), type: 'link' };
+  }
   // The link form of a friend request's push, for a web tap with no Flock tab
   // open (deepLinkPath in backend/services/firebaseService.js and the service
   // worker's type map both send it here).

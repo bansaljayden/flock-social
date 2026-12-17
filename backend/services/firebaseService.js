@@ -414,10 +414,14 @@ function deepLinkPath(data = {}) {
   if (type === 'dm_message' && /^\d+$/.test(senderId)) return `/?dm=${senderId}`;
   // A friend request lands where it is answered: Add Friends, on its Requests
   // tab (services/pushNavigation.js reads ?tab=requests). It used to stop at
-  // the You tab, two taps short of the request. Its answer lands on You, where
-  // the friend now is.
+  // the You tab, two taps short of the request. Its answer opens the chat with
+  // the new friend, by way of You, which is where it stops for a link that
+  // names nobody or somebody who is no longer a friend.
   if (type === 'friend_request') return '/?tab=requests';
-  if (type === 'friend_accepted') return '/?tab=you';
+  if (type === 'friend_accepted') {
+    const friendId = data.fromUserId != null ? String(data.fromUserId) : '';
+    return /^\d+$/.test(friendId) ? `/?tab=you&friend=${friendId}` : '/?tab=you';
+  }
   // The score this names is the recipient's own, and it is printed on their
   // profile. The flock is only the occasion.
   if (type === 'attendance_marked') return '/?tab=you';
