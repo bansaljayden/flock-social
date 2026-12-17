@@ -445,8 +445,6 @@ describe('a field in a full screen\'s scroll box is kept above the keys', () => 
 
   /* Fields in scroll boxes no keyboard handling reaches, as of 2026-11-23. */
   const KNOWN = {
-    'RevenueScreen.js': 6,
-    'VenueDashboard.js': 3,
     // Its footer pads by --kb-inset, so each step shrinks to what is above the
     // keys. The sweep cannot see that: the steps are closures over the footer.
     'VenueOnboarding.js': 6,
