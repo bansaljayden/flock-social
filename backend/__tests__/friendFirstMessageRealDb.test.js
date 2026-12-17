@@ -502,3 +502,17 @@ test('a second report adds a message written since the first, once', async () =>
   const { rows } = await pool.query('SELECT details FROM content_reports WHERE reporter_id = $1', [bob.id]);
   assert.deepStrictEqual(rows.map((x) => x.details), ['odd\n\nMessage on their friend request: something worse']);
 });
+
+test('writing back to somebody who asked rings their phone with the words, once', async () => {
+  const helper = require('../services/pushHelper');
+  const real = helper.pushIfOfflineDebounced;
+  const rang = [];
+  helper.pushIfOfflineDebounced = async (_io, to, title, text, data) => { rang.push([to, title, text, data.type, data.senderId]); };
+  try {
+    const [ann, bob] = [await user('Ann'), await user('Bob')];
+    await ask(ann, bob);
+    await ask(bob, ann, 'yes, 8pm?', 'r1');
+    await ask(bob, ann, 'yes, 8pm?', 'r1');
+    assert.deepStrictEqual(rang, [[ann.id, 'Bob', 'yes, 8pm?', 'dm_message', String(bob.id)]]);
+  } finally { helper.pushIfOfflineDebounced = real; }
+});

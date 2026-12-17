@@ -7802,8 +7802,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         showToast(`${request?.name || 'They'} already accepted. You're friends now.`);
         return;
       }
-      // Nothing left to cancel: the row stays gone.
-      if (err?.status === 404) return;
+      // Nothing left to cancel: the row stays gone, and so does the message it
+      // was carrying (cancelled on another device, or they were blocked).
+      if (err?.status === 404) {
+        firstMessageCancelledRef.current.set(String(userId), Date.now());
+        setDirectMessages(prev => dropWaiting(prev, userId, selectedDmIdRef.current));
+        return;
+      }
       // Their side moved meanwhile: nothing is put back over it, and the
       // server says where you stand.
       if (movedSince()) { settleFromServer(request || { id: userId }); return; }

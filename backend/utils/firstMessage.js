@@ -131,7 +131,7 @@ async function deliverFirstMessage(io, a, b) {
  * The app sends it again under the same client id, which is a repeat; without
  * one that could not be told, so nothing is stored. Never throws.
  */
-async function sendAsFriend(io, from, to, text, clientId) {
+async function sendAsFriend(io, sender, to, text, clientId) {
   if (!text || !clientId) return;
   try {
     const { rows: [row] } = await pool.query(
@@ -142,11 +142,17 @@ async function sendAsFriend(io, from, to, text, clientId) {
           AND ${PAIR_CAN_TALK}
        ON CONFLICT (sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
        RETURNING *`,
-      [from, to, text, clientId]
+      [sender.id, to, text, clientId]
     );
     if (!row) return;
-    invalidateDmRelationshipCache(from, to);
+    invalidateDmRelationshipCache(sender.id, to);
     if (io) await announce(io, row);
+    // And a closed phone rings, as for any message. The app's own send after
+    // this is a repeat, and a repeat rings nobody.
+    const { pushIfOfflineDebounced } = require('../services/pushHelper');
+    pushIfOfflineDebounced(io, to, sender.name, text.substring(0, 100),
+      { type: 'dm_message', senderId: String(sender.id), dmId: String(row.id) })
+      .catch((e) => console.error('First message push error:', e.message));
   } catch (err) {
     console.error('A message to somebody who had already asked was not stored, so the app sends it:', err.message);
   }
