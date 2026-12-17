@@ -625,7 +625,7 @@ router.post('/request',
         const put = await holdFirstMessage(req.user.id, user_id, firstMessage, clientId, rowId);
         if (put.state === 'none') {
           const now = await currentState(req.user.id, user_id);
-          if (now.status === 'accepted') await sendAsFriend(io, req.user.id, user_id, firstMessage, clientId);
+          if (now.status === 'accepted') await sendAsFriend(io, req.user, user_id, firstMessage, clientId);
           return res.json(now);
         }
         if (isNew || (put.fresh && put.shown)) await announceRequest(io, req.user, user_id);
@@ -649,7 +649,7 @@ router.post('/request',
             return res.status(403).json({ error: 'You can no longer connect with this user.' });
           }
           await collapseToOneFriendship(req.user.id, user_id, io);
-          await sendAsFriend(io, req.user.id, user_id, firstMessage, clientId);
+          await sendAsFriend(io, req.user, user_id, firstMessage, clientId);
           // Notify both sides
           if (io) {
             io.to(`user:${user_id}`).emit('friend_request_responded', { fromUserId: req.user.id, fromUserName: req.user.name, action: 'accepted' });
