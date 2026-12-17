@@ -83,11 +83,19 @@ const isNative = () => {
 // The plugin chunk, loaded once and only on a device. A failure to load is not
 // an exception anyone downstream can use: it is answered as an ordinary
 // "position unavailable", which every caller already has words for.
+//
+// RESOLVES TO THE MODULE (or null), NEVER TO THE PLUGIN. The plugin is a proxy
+// that answers every property, `then` included, so a promise resolved with it
+// calls `Geolocation.then()` and never settles (services/contacts.js tells the
+// same story). This used to end `.then((mod) => mod.Geolocation || null)`, so
+// on a device every request sat out PROBE_WINDOW, found the bridge "silent",
+// and was answered by WebKit instead: three seconds late, and behind WebKit's
+// own second permission sheet.
 let loading = null;
 function load() {
   if (!loading) {
     loading = import('@capacitor/geolocation')
-      .then((mod) => mod.Geolocation || null)
+      .then((mod) => (mod && mod.Geolocation ? mod : null))
       .catch(() => null);
   }
   return loading;
@@ -147,7 +155,8 @@ function probe() {
       if (current()) bridgeSilent = true;
       answer({ state: 'silent' });
     }, PROBE_WINDOW);
-    load().then((Geolocation) => {
+    load().then((mod) => {
+      const Geolocation = mod && mod.Geolocation;
       if (!Geolocation) {
         clearTimeout(timer);
         answer({ state: 'no-plugin' });
@@ -442,7 +451,8 @@ export function getCurrentPosition(onSuccess, onError, options) {
     timer = ms !== null
       ? setTimeout(() => settle(TIMEOUT, 'Timed out getting your location.', null, timerDetail), ms)
       : null;
-    load().then((Geolocation) => {
+    load().then((mod) => {
+      const Geolocation = mod && mod.Geolocation;
       if (!Geolocation) {
         settle(POSITION_UNAVAILABLE, 'Location is not available on this device.', null, 'no-plugin');
         return;
@@ -551,7 +561,8 @@ export function watchPosition(onSuccess, onError, options) {
       return;
     }
     if (answer.state === 'error') { failFromPlugin(onError, answer.pluginErr); return; }
-    load().then((Geolocation) => {
+    load().then((mod) => {
+      const Geolocation = mod && mod.Geolocation;
       if (handle.cancelled) return;
       if (!Geolocation) { watchViaWeb(); return; }
       Geolocation.watchPosition(options || {}, (position, err) => {
@@ -576,7 +587,8 @@ function stopNativeWatch(handle) {
   const id = handle.id;
   if (id === null || id === undefined) return;
   handle.id = null;
-  load().then((Geolocation) => {
+  load().then((mod) => {
+    const Geolocation = mod && mod.Geolocation;
     if (Geolocation) Geolocation.clearWatch({ id }).catch(() => {});
   });
 }

@@ -21,9 +21,9 @@
  * class puts that inset under a bottom-anchored backdrop, and the flex-end
  * sheet inside rides up with it.
  *
- * WHY WINDOW EVENTS AND NOT addListener. The composer hook binds through the
- * plugin object, which means loading it. This hook is mounted once in the shell
- * and runs on every screen, so it listens for the events the native bridge
+ * WHY WINDOW EVENTS AND NOT addListener. Binding through the plugin object
+ * means loading it. This hook is mounted once in the shell and runs on every
+ * screen, so it listens for the events the native bridge
  * already dispatches on window, which costs nothing and needs no import. In a
  * browser nothing dispatches them, the variable is never written, and every
  * `var(--kb-height, 0px)` falls back to zero: the web build is untouched.

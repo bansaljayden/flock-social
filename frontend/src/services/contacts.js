@@ -33,8 +33,30 @@
    web included, for a plugin only the two native branches below ever touch.
    Every other Capacitor plugin in src/ is already behind a dynamic import;
    this was the only one that was not. The two readers are both async, so
-   awaiting the module costs them nothing. */
-const loadContactsPlugin = () => import('@capacitor-community/contacts').then((m) => m.Contacts);
+   awaiting the module costs them nothing.
+
+   IT HANDS BACK THE MODULE, NEVER THE PLUGIN. A Capacitor plugin is a proxy
+   that answers every property with a bridge call, `then` included, so a
+   promise resolved with one treats it as another promise, calls
+   `Contacts.then()`, and waits for an answer that never comes. This line used
+   to end `.then((m) => m.Contacts)`, and on every iPhone the Contacts tab sat
+   on its loading rows for good. Take the plugin off the module where it is
+   used: `const { Contacts } = await loadContactsModule()`. */
+const loadContactsModule = () => import('@capacitor-community/contacts');
+
+// How long the plugin gets to say what permission it holds before the check is
+// called off. The question raises no sheet, so nobody is reading anything while
+// it is out: a live bridge answers in milliseconds, and a screen that waits for
+// one that never does is the loading state with no end described above.
+export const PERMISSION_WINDOW_MS = 5000;
+
+const withinWindow = (promise, ms) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('The contacts plugin did not answer')), ms);
+  promise.then(
+    (value) => { clearTimeout(timer); resolve(value); },
+    (err) => { clearTimeout(timer); reject(err); },
+  );
+});
 
 // The server's own ceiling (backend/routes/friends.js MAX_SYNC_PHONES). A
 // larger request is a 400, so the client chunks rather than discovering this.
@@ -94,8 +116,8 @@ export async function contactsPermissionState() {
   // there is no stored state to read.
   if (mode === 'web') return 'prompt';
   try {
-    const Contacts = await loadContactsPlugin();
-    const status = await Contacts.checkPermissions();
+    const { Contacts } = await loadContactsModule();
+    const status = await withinWindow(Contacts.checkPermissions(), PERMISSION_WINDOW_MS);
     return status?.contacts || 'prompt';
   } catch {
     return 'unavailable';
@@ -169,7 +191,7 @@ export async function readContactPhoneNumbers() {
   }
   if (state === 'prompt') {
     try {
-      const Contacts = await loadContactsPlugin();
+      const { Contacts } = await loadContactsModule();
       const status = await Contacts.requestPermissions();
       state = status?.contacts || 'denied';
     } catch {
@@ -186,7 +208,7 @@ export async function readContactPhoneNumbers() {
   // email, no image, no note, no postal address. Under iOS 18 limited access
   // this returns only the contacts the person chose to share, which is exactly
   // the right amount and needs no special handling.
-  const Contacts = await loadContactsPlugin();
+  const { Contacts } = await loadContactsModule();
   const result = await Contacts.getContacts({ projection: { phones: true } });
   const list = Array.isArray(result?.contacts) ? result.contacts : [];
   const numbers = list.flatMap(phonesFromContact);

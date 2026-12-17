@@ -1122,6 +1122,69 @@ test.describe('direct messages, with two people watching them', () => {
     expect(errors.slice(before)).toEqual([]);
   });
 
+  // The iPhone app's keyboard, as its native half reports it: an event on
+  // window with the height on it, and a web view that does not resize. The
+  // message box has to move itself, and until 2026-12-17 it never did there.
+  test('the message box rides on top of the keyboard, with the newest message above it', async () => {
+    const before = errors.length;
+    test.setTimeout(140_000);
+    await requireLive(dee, eli);
+    await openDmWith(dee.page, eli.name);
+    const { page } = dee;
+    const KEYS = 336;
+
+    // Enough of a thread to scroll, so the newest line starts where the keys land.
+    const tag = randomTag(4);
+    for (let i = 1; i <= 8; i += 1) {
+      await composer(page).fill(`line ${i} ${tag}`);
+      await page.getByRole('button', { name: 'Send message' }).click();
+      await expect(page.getByText(`line ${i} ${tag}`)).toBeVisible({ timeout: 25_000 });
+    }
+    const newest = page.getByText(`line 8 ${tag}`);
+    const keyboard = (name, height) => page.evaluate(([type, px]) => {
+      const e = new Event(type);
+      if (px) e.keyboardHeight = px;
+      window.dispatchEvent(e);
+    }, [name, height]);
+    const bottomOf = async (locator) => {
+      const box = await locator.boundingBox();
+      return Math.round(box.y + box.height);
+    };
+    const screenHeight = page.viewportSize().height;
+
+    await composer(page).focus();
+    const restingAt = await bottomOf(composer(page));
+    const backTop = (await page.getByRole('button', { name: 'Back' }).first().boundingBox()).y;
+    await keyboard('keyboardWillShow', KEYS);
+
+    // Part way up, nothing from the thread is drawn over the header.
+    await page.waitForTimeout(120);
+    expect(await page.getByRole('button', { name: 'Back' }).first().evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+    })).toBe(true);
+
+    await page.waitForTimeout(500);
+    expect(await bottomOf(composer(page))).toBeLessThanOrEqual(screenHeight - KEYS);
+    expect(await bottomOf(newest)).toBeLessThanOrEqual((await composer(page).boundingBox()).y);
+    expect((await page.getByRole('button', { name: 'Back' }).first().boundingBox()).y).toBe(backTop);
+
+    // And it can be typed in and sent from up there.
+    const typed = `sent over the keys ${tag}`;
+    await composer(page).fill(typed);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(composer(page)).toHaveValue('');
+    await expect(page.getByText(typed)).toBeVisible({ timeout: 25_000 });
+    // Tapping Send takes the focus and leaves the keys up.
+    expect(await bottomOf(composer(page))).toBeLessThanOrEqual(screenHeight - KEYS);
+    expect(await bottomOf(page.getByText(typed))).toBeLessThanOrEqual((await composer(page).boundingBox()).y);
+
+    await keyboard('keyboardWillHide');
+    await page.waitForTimeout(500);
+    expect(Math.abs((await bottomOf(composer(page))) - restingAt)).toBeLessThanOrEqual(1);
+    expect(errors.slice(before)).toEqual([]);
+  });
+
   test('a DM reaction reaches the other person and survives a reload', async () => {
     const before = errors.length;
     test.setTimeout(140_000);

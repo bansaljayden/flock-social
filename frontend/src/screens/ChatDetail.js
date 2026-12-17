@@ -892,16 +892,10 @@ export default function ChatDetail({
 
     /* THE KEYBOARD DOCK.
      *
-     * Settled decision 4 of the rebuild, in the owner's own words: the
-     * keyboard is already up when the chat opens, the cursor is in the field,
-     * the field rides on top of the keyboard, and nothing jumps.
-     *
-     * WHAT WAS HERE BEFORE. Nothing at all. `hooks/useKeyboardComposer.js` was
-     * written, documented at length and covered by `chatInputBar.test.js`, and
-     * outside that test it was called by no file in the app. So both chat
-     * screens shipped with the composer wherever the WebView happened to leave
-     * it and with no field focused on entry, which is the one item of the
-     * brief a person feels within a second of opening a chat.
+     * The field rides on top of the keyboard and nothing jumps. The app's
+     * WebView does not resize for the keys (capacitor.config.ts), so without
+     * this hook the composer stays under them. The keyboard comes up on a tap
+     * in the field, not on entry.
      *
      * WHERE THE COMMITTED INSET IS SPENT, AND WHY NOT ON THE STREAM. The hook
      * publishes one number at the end of every slide and the shell has to
@@ -925,31 +919,13 @@ export default function ChatDetail({
      * would only appear on a device with a keyboard, so it is declared on the
      * same object as the padding rather than somewhere a later edit can lose.
      *
-     * WHAT IT DOES TODAY, AND WHAT THE PLUGIN WOULD ADD. `@capacitor/keyboard`
-     * is deliberately not installed, so the hook runs its `visualViewport`
-     * fallback: the browser reports the keyboard once it has finished moving
-     * it, and the dock commits the new layout in one step rather than riding a
-     * 250ms curve into it. Everything else is identical on both paths, the
-     * scroll restore and the drag dismissal included. Installing the plugin
-     * adds the will-show and will-hide events, which arrive BEFORE the motion
-     * and are the only thing that can turn that step into the slide.
-     *
-     * ONE THING THE PLUGIN WILL BRING WITH IT, AND IT IS NOT IN THE PLAN.
-     * The slide moves the stream and the bar with a transform, and a
-     * transformed element becomes a stacking context, which paints ABOVE the
-     * in-flow siblings around it. Nothing between the header and the first
-     * message is lifted, and neither is the typing strip between the stream
-     * and the bar, so for the length of a rise the stream would be drawn over
-     * the header, the pin strip and the search bar, and for the length of a
-     * fall it would be drawn over the typing strip. None of that is reachable
-     * today: the fallback commits with no transition at all, so `applyLift` is
-     * never called on the way up, and on the way down the stream travels away
-     * from the header rather than into it. It is written here because the
-     * obvious fix is a trap of its own. Giving this header a z-index would put
-     * the DM header's own overflow menu inside a stacking context it does not
-     * have today, and that menu sits at 60 specifically to clear the dismissal
-     * layer at 55 that is NOT inside the header. Work the painting order out
-     * on a device with the plugin in hand, not from this file.
+     * THE PAINTING ORDER OF A SLIDE. The stream and the bar move with a
+     * transform, and a transformed element paints ABOVE the in-flow siblings
+     * around it, the header included. The hook clips the stream at its own top
+     * edge for the length of the slide, so nothing is drawn over the header or
+     * the pin strip. Giving the header a z-index instead would put the DM
+     * header's overflow menu inside a stacking context it does not have, and
+     * that menu sits at 60 to clear the dismissal layer at 55 outside it.
      *
      * THE SHEETS STAY SIBLINGS OF THE BAR. Every one of them below is rendered
      * out here rather than inside the composer, and it has to stay that way: a
