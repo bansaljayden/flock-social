@@ -116,3 +116,22 @@ test('an unconfirmed address gets the sheet, and no toast', async () => {
   expect(h.bubble().failed).toBe(true);
   expect(h.state.toasts).toEqual([]);
 });
+
+test('accepted in the same instant: the copy that is already here is not sent again', async () => {
+  const h = harness({ answer: { status: 'accepted' } });
+  h.state.threads[0].messages.push({ id: 41, clientId: 'c1', text: TEXT.text });
+  await h.send(8, 'temp-1', TEXT);
+  expect(h.state.threads[0].messages.map((m) => m.id)).toEqual([41]);
+  expect(h.state.resent).toEqual([]);
+});
+
+// The rules that live in App.js around it, read in its source.
+test('a refusal that does not name its send is taken for one only when one is in flight', () => {
+  expect(APP).toContain(': (inFlight.length === 1 ? inFlight[0] : null);');
+});
+
+test('a list asked for before a cancel does not bring the message back', () => {
+  const cancel = APP.slice(APP.indexOf('await cancelFriendRequest(userId);'));
+  expect(cancel.slice(0, 1600)).toMatch(/firstMessageCancelledRef\.current\.set\(String\(userId\), Date\.now\(\)\);\s+setDirectMessages\(prev => dropWaiting/);
+  expect(APP).toContain('|| askedAt <= (firstMessageCancelledRef.current.get(String(id)) || 0)');
+});

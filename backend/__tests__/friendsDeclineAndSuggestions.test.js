@@ -51,27 +51,16 @@ test('a decline is masked on every read the requester can make, and a revive is 
   // A row that masks to no relationship answers exactly like no row: no
   // requester_id on /status, and null (never 'none') in contact discovery.
   assert.match(src, /const status = maskedStatus\(f, req\.user\.id\);\s+if \(status !== 'none'\) friendshipMap\[f\.friend_id\] = status;/);
-  // Both revive responses say what a pending row says.
-  // The two fresh-request sites keep "sent to <name>"; neither revive site
-  // may, or the requester learns which one they were. add-by-code names the
-  // other account through `who`, its { id, name } view of the directory row.
-  assert.strictEqual((src.match(/Friend request sent to \$\{(userCheck\.rows\[0\]|who)\.name\}/g) || []).length, 2);
-  let at = 0;
-  let revives = 0;
-  while ((at = src.indexOf('reRequestDeclined(row.id', at)) !== -1) {
-    revives += 1;
-    const after = src.slice(at, at + 1400);
-    assert.ok(!/Friend request sent to/.test(after), 'a revive must not word its answer differently from a pending row');
-    // POST /request answers through answerPending, which is what a pending row
-    // goes through too (friendFirstMessageRealDb compares the two whole).
-    assert.ok(/message: 'Friend request already sent', status: 'pending'|answerPending\('Friend request already sent'/.test(after), 'a revive answers as a pending row does');
-    at += 1;
-  }
-  assert.strictEqual(revives, 2, 'both revive sites (request and add-by-code)');
+  // What each answer says, its place in Sent and what it costs are compared
+  // whole, declined against pending, in friendFirstMessageRealDb. Here: both
+  // doors (request and add-by-code) decide it by the one rule.
+  assert.strictEqual((src.match(/reRequestDeclined\(row\.id/g) || []).length, 2);
+  assert.strictEqual((src.match(/const mine = ownOpenRequest\(existing\.rows\[0\], req\.user\.id\);\s+const renewing = mine && await askedOverADayAgo\(existing\.rows\[0\]\.id\)/g) || []).length, 2);
+  assert.strictEqual((src.match(/if \(mine && !renewing\) \{/g) || []).length, 2);
   // One revive a day for whoever is asking again, on the naive column read the
   // way the codebase reads them. The person who declined, asking back after the
   // request was withdrawn, is not asking again (friendWithdrawnRealDb).
-  assert.match(src, /AND \(requester_id <> \$1 OR created_at < \(NOW\(\) AT TIME ZONE 'UTC'\) - INTERVAL '24 hours'\)/);
+  assert.match(src, /AND \(requester_id <> \$1 OR COALESCE\(asked_at, created_at\) < \(NOW\(\) AT TIME ZONE 'UTC'\) - INTERVAL '24 hours'\)/);
   assert.match(src, /SET status = 'pending', requester_id = \$1, addressee_id = \$2, created_at = NOW\(\)/);
   // And it is charged like a probe.
   // A withdrawn row (migration 113) revives on the same terms and is charged

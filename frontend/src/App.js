@@ -7484,6 +7484,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // `out:<id>` for Cancel and `add:<id>` for Add. Declared here because the
   // reads below filter on them; the handlers that fill them are further down.
   const friendRequestBusyRef = useRef(new Set());
+  // Whose request was cancelled here, and when: a conversation list asked for
+  // before that still names the message that went with it (loadDmConversations).
+  const firstMessageCancelledRef = useRef(new Map());
   const decliningRef = useRef(new Map());
 
   // BOTH REQUEST LISTS, READ AGAIN. On entering Add Friends, on a return to
@@ -7789,6 +7792,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (movedSince()) settleFromServer(request || { id: userId });
       else applyRelationship(request || { id: userId }, 'none');
       // The message the request was carrying went with it.
+      firstMessageCancelledRef.current.set(String(userId), Date.now());
       setDirectMessages(prev => dropWaiting(prev, userId, selectedDmIdRef.current));
     } catch (err) {
       // They accepted it while this list was stale. The friendship stays, and
@@ -18326,7 +18330,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
               askedAt,
               openId: selectedDmIdRef.current,
               startedAt: retractionsRef.current.seq,
-              skip: (id) => hidden.includes(id) || blockedSince({ userId: id }),
+              partial: data.waitingMore === true,
+              skip: (id) => hidden.includes(id) || blockedSince({ userId: id })
+                || askedAt <= (firstMessageCancelledRef.current.get(String(id)) || 0),
               bubbleOf: (w) => waitingBubble(w, dmOwnIdRef.current),
             })
           : rows);
@@ -18675,8 +18681,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         mark(m => asWaiting(m, Date.now()));
       } else if (outcome === 'send') {
         standing(false);
+        // Unless it is here already: they accepted the request in the instant
+        // it was made, and the live copy got here before this answer.
+        const landed = (directMessagesRef.current.find(d => d.userId === userId)?.messages || [])
+          .some(m => typeof m.id === 'number' && payload.client_id && m.clientId === payload.client_id);
         setDirectMessages(prev => prev.map(d => (d.userId === userId ? { ...d, messages: d.messages.filter(m => m.id !== tempId) } : d)));
-        transmitDmRef.current(userId, { ...payload, afterAccept: true });
+        if (!landed) transmitDmRef.current(userId, { ...payload, afterAccept: true });
       } else {
         mark(failed);
         if (outcome === 'already') {
@@ -19019,11 +19029,15 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
          explanation beats none. */
       // The socket twin of the REST branch in transmitDm. Same refusal, same
       // answer: the message goes with a friend request. A refused send names
-      // itself (`client_id`); a server that does not name it can only mean the
-      // oldest one in flight.
+      // itself (`client_id`). A server that does not name it can only mean the
+      // one in flight, and with two in flight it could be either: those are
+      // left to their own timers, because a guess here sends a friend request
+      // to somebody nobody asked to add.
       if (NOT_CONNECTED_HINT.test(message) && dmEchoRef.current.size > 0) {
         const inFlight = [...dmEchoRef.current.entries()];
-        const refused = data.client_id ? inFlight.find(([, p]) => p.payload.clientId === data.client_id) : inFlight[0];
+        const refused = data.client_id
+          ? inFlight.find(([, p]) => p.payload.clientId === data.client_id)
+          : (inFlight.length === 1 ? inFlight[0] : null);
         if (!refused) return;
         const [tempId, { userId, payload, timer }] = refused;
         clearTimeout(timer);

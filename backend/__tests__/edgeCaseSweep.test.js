@@ -830,6 +830,8 @@ test('friends / TWO AT ONCE: re-requesting must not demote a friendship accepted
   // the requester as pending on purpose (friends audit, 2026-09-05).
   const row = { id: 55, status: 'declined', requester_id: 1 };
   friendFixtures({ existing: [row] });
+  // Asked more than a day ago, which is when a request is asked again at all.
+  handlers.push([/^SELECT 1 FROM friendships WHERE id = \$1 AND COALESCE\(asked_at, created_at\)/i, () => ({ rows: [{}], rowCount: 1 })]);
   let updateWhere = null;
   handlers.push([/^UPDATE friendships SET status = 'pending'/i, (_p, sql) => {
     updateWhere = sql;
