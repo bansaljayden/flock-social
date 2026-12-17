@@ -22,7 +22,7 @@ const { normalizePhoneList, discoveryDigest } = require('../utils/phone');
 const { scalarOnly, freeText } = require('../validators/shape');
 const { rejectIfProfane } = require('../utils/moderation');
 // The one message a request can carry (migration 142).
-const { holdFirstMessage, deliverFirstMessage, FIRST_MESSAGE_MAX, FIRST_MESSAGE_TOO_LONG } = require('../utils/firstMessage');
+const { holdFirstMessage, deliverFirstMessage, sendAsFriend, PAIR_CAN_TALK, FIRST_MESSAGE_MAX, FIRST_MESSAGE_TOO_LONG } = require('../utils/firstMessage');
 // The sender's own photo for the live "wants to be friends" row. req.user
 // never carries it; see utils/ownAvatar.js.
 const { ownAvatar } = require('../utils/ownAvatar');
@@ -199,12 +199,14 @@ async function reRequestDeclined(rowId, requesterId, addresseeId, viaCode = fals
     // writer is the one asking again, and goes when the direction turns: what
     // the other person wrote is not the new asker's to send. What is being sent
     // with THIS request goes on in the same write that shows it, so nobody can
-    // accept it before the words are there.
+    // accept it before the words are there. Words still on a WITHDRAWN row are
+    // ones that were taken back (a server from before migration 142 does not
+    // clear them), so they are never kept.
     const r = await pool.query(
       `UPDATE friendships SET status = 'pending', requester_id = $1, addressee_id = $2, created_at = NOW(), asked_at = NULL, via_code = $4,
-              first_message = CASE WHEN requester_id = $1 AND first_message IS NOT NULL THEN first_message ELSE $5::text END,
-              first_message_client_id = CASE WHEN requester_id = $1 AND first_message IS NOT NULL THEN first_message_client_id ELSE $6::varchar END,
-              first_message_at = CASE WHEN requester_id = $1 AND first_message IS NOT NULL THEN first_message_at WHEN $5::text IS NOT NULL THEN NOW() END,
+              first_message = CASE WHEN requester_id = $1 AND status = 'declined' AND first_message IS NOT NULL THEN first_message ELSE $5::text END,
+              first_message_client_id = CASE WHEN requester_id = $1 AND status = 'declined' AND first_message IS NOT NULL THEN first_message_client_id ELSE $6::varchar END,
+              first_message_at = CASE WHEN requester_id = $1 AND status = 'declined' AND first_message IS NOT NULL THEN first_message_at WHEN $5::text IS NOT NULL THEN NOW() END,
               first_message_hidden = NULL
         WHERE id = $3 AND status IN ('declined', 'withdrawn')
           AND (requester_id <> $1 OR COALESCE(asked_at, created_at) < (NOW() AT TIME ZONE 'UTC') - INTERVAL '24 hours')
@@ -213,8 +215,10 @@ async function reRequestDeclined(rowId, requesterId, addresseeId, viaCode = fals
     );
     if (r.rows.length > 0) return true;
     await pool.query(
-      "UPDATE friendships SET status = 'declined', asked_at = NOW() WHERE id = $1 AND status = 'withdrawn' AND requester_id = $2",
-      [rowId, requesterId]
+      `UPDATE friendships SET status = 'declined', asked_at = NOW(), first_message = $3::text, first_message_client_id = $4,
+              first_message_at = CASE WHEN $3::text IS NOT NULL THEN NOW() END, first_message_hidden = TRUE
+        WHERE id = $1 AND status = 'withdrawn' AND requester_id = $2`,
+      [rowId, requesterId, first ? first.text : null, first ? first.clientId : null]
     );
     return false;
   } catch (err) {
@@ -250,11 +254,44 @@ async function askedOverADayAgo(rowId) {
   return r.rows.length > 0;
 }
 
-async function renewPending(rowId) {
-  await pool.query(
-    "UPDATE friendships SET created_at = NOW(), asked_at = NULL WHERE id = $1 AND status = 'pending'",
-    [rowId]
+// With the words in the same write, as a revive has them: two writes gave a
+// pending request two times where a declined one had one. Answers whether the
+// words went on with it, since the person asked already has the request and is
+// told when it gains them.
+async function renewPending(rowId, first = null) {
+  const r = await pool.query(
+    `UPDATE friendships f SET created_at = NOW(), asked_at = NULL,
+            first_message = COALESCE(f.first_message, $2::text),
+            first_message_client_id = CASE WHEN f.first_message IS NULL THEN $3::varchar ELSE f.first_message_client_id END,
+            first_message_at = CASE WHEN f.first_message IS NULL AND $2::text IS NOT NULL THEN NOW() ELSE f.first_message_at END,
+            first_message_hidden = CASE WHEN f.first_message IS NULL THEN NULL ELSE f.first_message_hidden END
+       FROM (SELECT id, first_message IS NULL AS blank FROM friendships WHERE id = $1 FOR UPDATE) was
+      WHERE f.id = was.id AND f.status = 'pending'
+      RETURNING was.blank`,
+    [rowId, first ? first.text : null, first ? first.clientId : null]
   );
+  return !!first && r.rows.length > 0 && r.rows[0].blank === true;
+}
+
+// Tell the person asked, live, with the request as it stands at that moment and
+// not as it was when this call began: an answer, a cancel, a block or a ban
+// that landed since must not be followed by it, and words already on it are
+// part of it whichever door this is.
+async function announceRequest(io, sender, toId) {
+  if (!io) return;
+  const fromUserImage = await ownAvatar(sender.id);
+  const { rows: [open] } = await pool.query(
+    `SELECT first_message FROM friendships
+      WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending' AND ${PAIR_CAN_TALK}`,
+    [sender.id, toId]
+  );
+  if (!open) return;
+  io.to(`user:${toId}`).emit('friend_request_received', {
+    fromUserId: sender.id,
+    fromUserName: sender.name,
+    fromUserImage,
+    ...(open.first_message ? { firstMessage: open.first_message } : {}),
+  });
 }
 
 async function acceptPending(rowId) {
@@ -484,8 +521,8 @@ async function currentState(a, b) {
 //   first_message: 'already'  the request carries an earlier one
 //
 // A status of 'accepted' means the two are friends: the app sends the message
-// the ordinary way, under the same client id. If the request had already taken
-// it (an accept in the same instant), that send is recognised as a repeat. A declined
+// the ordinary way, under the same client id. The server has usually stored it
+// by then (sendAsFriend), and that send is recognised as a repeat. A declined
 // request answers exactly as a pending one does, here as everywhere.
 router.post('/request',
   scalarUserId(),
@@ -582,27 +619,16 @@ router.post('/request',
       // already waiting takes the message exactly as a new one does. The other
       // person is told when the request is new to them (`isNew`), or when a
       // request their list already shows has just gained its message.
-      const answerPending = async (sentence, { isNew = false } = {}) => {
+      const first = firstMessage ? { text: firstMessage, clientId } : null;
+      const answerPending = async (sentence, rowId, { isNew = false } = {}) => {
         if (!firstMessage) return res.json({ message: sentence, status: 'pending' });
-        const put = await holdFirstMessage(req.user.id, user_id, firstMessage, clientId);
-        if (put.state === 'none') return res.json(await currentState(req.user.id, user_id));
-        if (io && (isNew || (put.fresh && put.shown))) {
-          // Read last, right before it goes out: an answer given while the
-          // rest was being fetched must not be followed by the request again.
-          const fromUserImage = await ownAvatar(req.user.id);
-          const { rows: [open] } = await pool.query(
-            "SELECT first_message FROM friendships WHERE requester_id = $1 AND addressee_id = $2 AND status = 'pending'",
-            [req.user.id, user_id]
-          );
-          if (open) {
-            io.to(`user:${user_id}`).emit('friend_request_received', {
-              fromUserId: req.user.id,
-              fromUserName: req.user.name,
-              fromUserImage,
-              ...(open.first_message ? { firstMessage: open.first_message } : {}),
-            });
-          }
+        const put = await holdFirstMessage(req.user.id, user_id, firstMessage, clientId, rowId);
+        if (put.state === 'none') {
+          const now = await currentState(req.user.id, user_id);
+          if (now.status === 'accepted') await sendAsFriend(io, req.user.id, user_id, firstMessage, clientId);
+          return res.json(now);
         }
+        if (isNew || (put.fresh && put.shown)) await announceRequest(io, req.user, user_id);
         return res.json({ message: sentence, status: 'pending', first_message: put.state });
       };
 
@@ -623,6 +649,7 @@ router.post('/request',
             return res.status(403).json({ error: 'You can no longer connect with this user.' });
           }
           await collapseToOneFriendship(req.user.id, user_id, io);
+          await sendAsFriend(io, req.user.id, user_id, firstMessage, clientId);
           // Notify both sides
           if (io) {
             io.to(`user:${user_id}`).emit('friend_request_responded', { fromUserId: req.user.id, fromUserName: req.user.name, action: 'accepted' });
@@ -634,11 +661,10 @@ router.post('/request',
           return res.json({ message: `You and ${userCheck.rows[0].name} are now friends.`, status: 'accepted' });
         }
         if (mine && !renewing) {
-          return await answerPending('Friend request already sent');
+          return await answerPending('Friend request already sent', row.id);
         }
         if (row.status === 'pending') {
-          await renewPending(row.id);
-          return await answerPending('Friend request already sent');
+          return await answerPending('Friend request already sent', row.id, { isNew: await renewPending(row.id, first) });
         }
         // A request the caller cancelled and is sending again is a new one to
         // them, declined before that or not, so it answers as a new one.
@@ -647,12 +673,12 @@ router.post('/request',
           : 'Friend request already sent';
         // If declined, allow re-request — but only over a row that is STILL
         // declined. See reRequestDeclined() for what the unguarded version did.
-        const revived = await reRequestDeclined(row.id, req.user.id, user_id, false, firstMessage ? { text: firstMessage, clientId } : null);
+        const revived = await reRequestDeclined(row.id, req.user.id, user_id, false, first);
         if (!revived) {
           const now = await currentState(req.user.id, user_id);
-          return now.status === 'pending' ? await answerPending(sentence) : res.json(now);
+          return now.status === 'pending' ? await answerPending(sentence, row.id) : res.json(now);
         }
-        if (io && !firstMessage) io.to(`user:${user_id}`).emit('friend_request_received', { fromUserId: req.user.id, fromUserName: req.user.name, fromUserImage: await ownAvatar(req.user.id) });
+        if (!firstMessage) await announceRequest(io, req.user, user_id);
         // The person who declined, asking back after the request was withdrawn,
         // is making a first request, and it rings like one. A requester asking
         // again does not ring (see reRequestDeclined).
@@ -662,7 +688,7 @@ router.post('/request',
         }
         // The same sentence a pending row gets: "sent to <name>" here and
         // "already sent" there told the requester which one they were.
-        return await answerPending(sentence, { isNew: true });
+        return await answerPending(sentence, row.id, { isNew: true });
       }
 
       // ON CONFLICT DO NOTHING, because the read above and this write are not
@@ -689,7 +715,7 @@ router.post('/request',
       // outcome the caller asked for, so it is a success — but it is NOT a new
       // event, so nothing is emitted and nobody's phone rings a second time.
       if (inserted.rows.length === 0) {
-        return await answerPending('Friend request already sent');
+        return await answerPending('Friend request already sent', null);
       }
 
       // Verify the write against a block that may have landed while it was in
@@ -750,7 +776,7 @@ router.post('/request',
         { type: 'friend_request', fromUserId: String(req.user.id) }
       ).catch((e) => console.error('Friend request push error:', e.message));
 
-      await answerPending(`Friend request sent to ${userCheck.rows[0].name}`, { isNew: true });
+      await answerPending(`Friend request sent to ${userCheck.rows[0].name}`, inserted.rows[0].id, { isNew: true });
     } catch (err) {
       console.error('Friend request error:', err);
       res.status(500).json({ error: 'Failed to send friend request' });
@@ -1133,6 +1159,10 @@ router.delete('/request/:userId', async (req, res) => {
 // read on every visit to Add Friends, and twenty uncapped faces were megabytes
 // on a bar's signal. Over 12,000 characters reads as null, which every client
 // draws as the letter.
+//
+// A request the caller cancelled is no row at all here, whether a decline was
+// under it or not: somebody cancelled comes back to the list, and one who did
+// not come back was one who had said no.
 router.get('/suggestions', async (req, res) => {
   try {
     const result = await pool.query(
@@ -1156,6 +1186,7 @@ router.get('/suggestions', async (req, res) => {
        WHERE NOT EXISTS (
          SELECT 1 FROM friendships
          WHERE ((requester_id = $1 AND addressee_id = u.id) OR (requester_id = u.id AND addressee_id = $1))
+           AND NOT (status = 'withdrawn' AND requester_id = $1)
        )
        AND NOT EXISTS (
          SELECT 1 FROM user_blocks
@@ -1188,6 +1219,7 @@ router.get('/suggestions', async (req, res) => {
          AND NOT EXISTS (
            SELECT 1 FROM friendships
            WHERE ((requester_id = $1 AND addressee_id = u.id) OR (requester_id = u.id AND addressee_id = $1))
+             AND NOT (status = 'withdrawn' AND requester_id = $1)
          )
          AND NOT EXISTS (
            SELECT 1 FROM user_blocks
@@ -1354,7 +1386,8 @@ router.get('/by-code/:code', async (req, res) => {
     // Asked even when the code names nobody (no account has id 0), so a code
     // nobody holds runs the same statements as a real one the budget refuses.
     const existing = await pool.query(PAIR_LOOKUP_SQL, [req.user.id, target ? target.id : 0]);
-    const charged = existing.rows.length === 0;
+    // A request the caller cancelled reads as no row, and costs what no row does.
+    const charged = maskedStatus(existing.rows[0], req.user.id) === 'none';
     const withinBudget = !charged || friendProbeBudget.allow(req.user.id);
     if (!withinBudget || !target || target.is_banned) {
       return miss();
@@ -1498,7 +1531,7 @@ router.post('/add-by-code',
           const now = await currentState(req.user.id, targetUserId);
           return res.json({ ...now, ...(now.status === 'pending' ? { message: sentence } : {}), user: who });
         }
-        if (io) io.to(`user:${targetUserId}`).emit('friend_request_received', { fromUserId: req.user.id, fromUserName: req.user.name, fromUserImage: await ownAvatar(req.user.id) });
+        await announceRequest(io, req.user, targetUserId);
         // A first request from the person who declined rings; see POST /request.
         if (Number(row.requester_id) === Number(targetUserId)) {
           pushIfOffline(io, targetUserId, 'New friend request', `${req.user.name} wants to be friends`, { type: 'friend_request', fromUserId: String(req.user.id) })
