@@ -401,7 +401,7 @@ router.post('/reports',
       // report deletes the request. Only what the reporter was shown: one written
       // after they declined is not, and the report is in their own data export.
       // A lookup that fails never costs the report.
-      let detailsToFile = details || null;
+      let evidence = '';
       if (!content_id && reportedId) {
         try {
           const sent = await pool.query(
@@ -409,7 +409,7 @@ router.post('/reports',
             [reportedId, req.user.id]
           );
           if (sent.rows.length > 0 && sent.rows[0].first_message) {
-            detailsToFile = `${details ? `${details}\n\n` : ''}Message on their friend request: ${sent.rows[0].first_message}`;
+            evidence = `Message on their friend request: ${sent.rows[0].first_message}`;
           }
         } catch (lookupErr) {
           console.error('Report: the friend request message was not read:', lookupErr.message);
@@ -439,6 +439,15 @@ router.post('/reports',
           [req.user.id, content_type, content_id || null, reportedId]
         );
         if (dupe.rows.length > 0) {
+          // A message written since the first report is added to it. The block
+          // that follows deletes the request, and this is the only copy.
+          if (evidence) {
+            await client.query(
+              `UPDATE content_reports SET details = CONCAT_WS(E'\\n\\n', NULLIF(details, ''), $2::text)
+                WHERE id = $1 AND POSITION($2::text IN COALESCE(details, '')) = 0`,
+              [dupe.rows[0].id, evidence]
+            );
+          }
           await client.query('COMMIT');
           return res.status(201).json({ message: REPORT_ACCEPTED, report: dupe.rows[0] });
         }
@@ -453,7 +462,7 @@ router.post('/reports',
           // history, and neither Warn nor Ban to press (UGC-loop audit,
           // 2026-09-05). The author-mismatch check above already holds the two
           // consistent when both are present; a guest row resolves to null.
-          [req.user.id, reportedId, content_type, content_id || null, reason, detailsToFile]
+          [req.user.id, reportedId, content_type, content_id || null, reason, [details, evidence].filter(Boolean).join('\n\n') || null]
         );
         await client.query('COMMIT');
       } catch (txErr) {

@@ -24,7 +24,7 @@ test('the declined requester cannot remove the record to start over', () => {
 test('reviving a declined request never pushes; the decliner asking back after a withdrawal does, as a first request', () => {
   const request = src.slice(src.indexOf("router.post('/request'"), src.indexOf("router.post('/accept'"));
   const revive = request.slice(request.indexOf('const revived = await reRequestDeclined('), request.indexOf('ON CONFLICT DO NOTHING, because'));
-  assert.match(revive, /emit\('friend_request_received'/);
+  assert.match(revive, /announceRequest\(io, req\.user, /);
   // One push in the revive, and only when the row's requester was the OTHER
   // person: the caller is the one who declined, asking for the first time. A
   // requester asking again never rings the person who said no.
