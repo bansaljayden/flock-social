@@ -163,6 +163,11 @@ const dmRows = async (a, b) => (await pool.query(
   'SELECT id, sender_id, message_text, client_id FROM direct_messages WHERE sender_id = $1 AND receiver_id = $2 ORDER BY id', [a.id, b.id]
 )).rows;
 const sentTo = (who, event) => emitted.filter((e) => e.room === `user:${who.id}` && e.event === event);
+// The route answers before it delivers, so the first delivery is waited for and
+// not given a fixed moment: under a loaded suite 60ms was not always enough.
+const delivered = async (who, event) => {
+  for (let i = 0; i < 500 && sentTo(who, event).length === 0; i += 1) await new Promise((r) => setTimeout(r, 20));
+};
 
 test('a flock message sent twice over the route under one id is one row, delivered once', async () => {
   const ava = await user('Ava');
@@ -171,7 +176,7 @@ test('a flock message sent twice over the route under one id is one row, deliver
 
   const first = await call('POST', `/api/flocks/${flockId}/messages`, ava, { message_text: 'on my way', client_id: 'c-route-1' });
   assert.strictEqual(first.status, 201, first.text);
-  await settle();
+  await delivered(ben, 'new_message');
   const again = await call('POST', `/api/flocks/${flockId}/messages`, ava, { message_text: 'on my way', client_id: 'c-route-1' });
   assert.strictEqual(again.status, 200, again.text);
   assert.strictEqual(again.body.repeat, true);
