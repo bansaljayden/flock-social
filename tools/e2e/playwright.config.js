@@ -61,7 +61,12 @@ module.exports = defineConfig({
     // Deny by default. The app must work for somebody who says no, and a
     // granted permission would hide exactly the paths worth testing.
     permissions: [],
-    trace: 'retain-on-failure',
+    // The recorder is off unless asked for (E2E_TRACE=1). It records every
+    // context that stays open, so in the chat specs, where two people's pages
+    // live through the whole group, each step got slower than the last: five
+    // seconds a message by the twentieth, and a spec that takes nine seconds
+    // ran out of its two minutes. The page itself held 55 frames a second.
+    trace: process.env.E2E_TRACE ? 'retain-on-failure' : 'off',
     screenshot: 'only-on-failure',
     video: 'off',
   },
