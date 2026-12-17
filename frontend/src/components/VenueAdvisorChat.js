@@ -1371,6 +1371,7 @@ const VenueAdvisorChat = ({ fetchQuestions, ask, askQuestion, grantConsent, with
       {!askingConsent && (
       <form onSubmit={submitQuestion} style={{ marginTop: '12px' }}>
         <div
+          data-kb-keep=""
           style={{
             display: 'flex',
             alignItems: 'flex-end',
