@@ -80,9 +80,24 @@ describe('a request that is gone takes its message with it', () => {
     expect(fold(rows, [])).toEqual(rows);
   });
 
-  test('nor one the server now lists as a conversation', () => {
-    const rows = [{ userId: 7, messages: [{ id: 'temp-1', waiting: true, waitingAt: 10 }] }];
-    expect(fold(rows, [])).toEqual(rows);
+  test('accepted, and a conversation now: no longer waiting, so the box opens', () => {
+    const rows = [{ userId: 7, lastMessage: 'see you', messages: [{ id: 'temp-1', waiting: true, waitingAt: 10 }, { id: 90, text: 'see you' }] }];
+    expect(fold(rows, [])).toEqual([{ userId: 7, lastMessage: 'see you', messages: [{ id: 90, text: 'see you' }] }]);
+  });
+
+  test('a server that did not name every one takes nothing away', () => {
+    const rows = [...waiting(10), { userId: 9, messages: [{ id: 'temp-2', waiting: true, waitingAt: 10 }] }];
+    expect(fold(rows, [], { partial: true })).toEqual(rows);
+  });
+
+  test('cancelled and written again on another device: the new one takes its place', () => {
+    const rows = [{ userId: 7, localOnly: true, messages: [{ id: 'temp-1', clientId: 'old', text: 'first', waiting: true, waitingAt: 10 }] }];
+    const [row] = fold(rows, [w({ clientId: 'new', message: 'second' })]);
+    expect(row.messages).toEqual([expect.objectContaining({ clientId: 'new', text: 'second', waiting: true })]);
+    expect(row.lastMessage).toBe('second');
+    // One written here after the read went out is the newer of the two.
+    const mine = [{ userId: 7, localOnly: true, messages: [{ id: 'temp-1', clientId: 'mine', text: 'x', waiting: true, waitingAt: 2000 }] }];
+    expect(fold(mine, [w({ clientId: 'old' })])[0]).toBe(mine[0]);
   });
 
   test('cancelled here: the open thread stays open, empty', () => {

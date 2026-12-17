@@ -69,29 +69,41 @@ const timeOf = (iso) => {
  * (an answer lost on the way leaves one saying it failed), or becomes one.
  *
  * And the other way: a bubble that was waiting before the read went out and
- * that the server no longer names belongs to a request cancelled on another
- * device. Only where the server lists no conversation with them: an accepted
- * one is settled by the thread's own read.
+ * that the server no longer names is not waiting any more. With no
+ * conversation listed, the request was cancelled on another device. With one,
+ * it was accepted, and the message is in the thread's history, maybe further
+ * back than the page that is loaded: kept here it locked the box for good.
+ * `partial` is the server saying it did not name every one, which makes a
+ * missing one mean nothing.
+ *
+ * One waiting here under another id than the server's is an older request's,
+ * cancelled and sent again on another device, and the server's takes its place.
  *
  *   bubbleOf(w)  builds the bubble (the caller has the clock and the account).
  *   skip(id)     true for somebody hidden or blocked here.
  */
-export function foldWaiting(rows, waiting, { askedAt = 0, openId = null, skip = () => false, bubbleOf, startedAt = 0 }) {
+export function foldWaiting(rows, waiting, { askedAt = 0, openId = null, skip = () => false, bubbleOf, startedAt = 0, partial = false }) {
   const named = new Map();
   for (const w of waiting || []) if (w && w.userId != null && !skip(w.userId)) named.set(String(w.userId), w);
 
   let out = rows || [];
-  for (const d of rows || []) {
-    if (!d.localOnly || named.has(String(d.userId))) continue;
-    if ((d.messages || []).some((m) => m.waiting && (m.waitingAt || 0) < askedAt)) out = dropWaiting(out, d.userId, openId);
+  const older = (m) => m.waiting && (m.waitingAt || 0) < askedAt;
+  for (const d of partial ? [] : rows || []) {
+    if (named.has(String(d.userId)) || !(d.messages || []).some(older)) continue;
+    out = d.localOnly
+      ? dropWaiting(out, d.userId, openId)
+      : out.map((x) => (x === d ? { ...d, messages: d.messages.filter((m) => !older(m)) } : x));
   }
 
   out = out.map((d) => {
     const w = named.get(String(d.userId));
     if (!w) return d;
     named.delete(String(d.userId));
-    const messages = d.messages || [];
-    if (messages.some((m) => m.waiting)) return d;
+    let messages = d.messages || [];
+    const here = messages.find((m) => m.waiting);
+    const same = here && (w.clientId ? here.clientId === w.clientId : here.text === w.message);
+    if (here && (same || !older(here))) return d;
+    if (here) messages = messages.filter((m) => m !== here);
     const at = w.clientId ? messages.findIndex((m) => m.clientId === w.clientId) : -1;
     if (at !== -1 && typeof messages[at].id === 'number') return d;
     const bubble = bubbleOf(w);
