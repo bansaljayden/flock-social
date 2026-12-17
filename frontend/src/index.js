@@ -1199,8 +1199,9 @@ if (page && prerendered) {
   root.render(
     <React.StrictMode>
       {/* The website's ask, on every route but the app's. Renders nothing
-          once answered, and declining is remembered. */}
-      <ConsentBanner onAnswer={startAnalytics} />
+          once answered, and declining is remembered. Never in the iPhone app,
+          which opens this page for a link tapped in Mail. */}
+      {!isNativeShell && <ConsentBanner onAnswer={startAnalytics} />}
       <ErrorBoundary label="reset-password" fallback={pageErrorFallback}>
         <React.Suspense fallback={null}><PasswordResetPage /></React.Suspense>
       </ErrorBoundary>
@@ -1216,8 +1217,9 @@ if (page && prerendered) {
   root.render(
     <React.StrictMode>
       {/* The website's ask, on every route but the app's. Renders nothing
-          once answered, and declining is remembered. */}
-      <ConsentBanner onAnswer={startAnalytics} />
+          once answered, and declining is remembered. Never in the iPhone app,
+          which opens this page for a link tapped in Mail. */}
+      {!isNativeShell && <ConsentBanner onAnswer={startAnalytics} />}
       <ErrorBoundary label="verify-email" fallback={pageErrorFallback}>
         <React.Suspense fallback={null}><VerifyEmailPage /></React.Suspense>
       </ErrorBoundary>
