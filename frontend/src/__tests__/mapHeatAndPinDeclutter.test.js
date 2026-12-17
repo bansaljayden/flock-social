@@ -155,6 +155,43 @@ describe('heat paint', () => {
     expect(m).not.toBeNull();
     expect(parseFloat(m[1])).toBeLessThan(0.1);
   });
+
+  /* WHAT A PERSON SEES IS THE RING AROUND THE PIN, so that is what is measured:
+     the ramp's opacity at the pin's edge, at the zoom Discover opens at and at
+     the one it frames results with. MapLibre's kernel is exp(-4.5 d^2) / sqrt(2 pi)
+     for a distance d in radii. In December a Steady 46 came out at 0.02 here
+     and the map read as having no heat at all. */
+  it('heat shows past the edge of the pin standing on it, and a packed place far more than a quiet one', () => {
+    const nums = (prop) => paintCode.match(new RegExp(`'${prop}': \\['interpolate', [^z]*\\['zoom'\\],([^\\]]+)\\]`))[1]
+      .split(',').map((n) => parseFloat(n)).filter(Number.isFinite);
+    const at = (stops, x, base = 1) => {
+      for (let i = 0; i + 3 < stops.length; i += 2) {
+        const [x0, y0, x1, y1] = stops.slice(i, i + 4);
+        if (x <= x1) {
+          const span = x1 - x0;
+          const t = base === 1 ? (x - x0) / span : (base ** (x - x0) - 1) / (base ** span - 1);
+          return y0 + (y1 - y0) * Math.max(0, t);
+        }
+      }
+      return stops[stops.length - 1];
+    };
+    const ramp = [...paintCode.matchAll(/([\d.]+),\s*'rgba\(\d+, \d+, \d+, ([\d.]+)\)'/g)]
+      .flatMap((m) => [parseFloat(m[1]), parseFloat(m[2])]);
+    const radius = nums('heatmap-radius');
+    const intensity = nums('heatmap-intensity');
+    const opacity = nums('heatmap-opacity');
+    const pinPx = (z) => 48 * Math.min(1, 0.74 + Math.max(0, z - 12) * (0.26 / 2.5));
+    const seen = (score, z) => {
+      const d = (pinPx(z) / 2 + 2) / at(radius, z, 1.75);
+      const density = (score / 100) * at(intensity, z) * Math.exp(-4.5 * d * d) / Math.sqrt(2 * Math.PI);
+      return at(ramp, Math.min(1, density)) * at(opacity, z);
+    };
+    for (const z of [12, 13, 14]) {
+      expect(seen(10, z)).toBeGreaterThan(0.1);
+      expect(seen(46, z)).toBeGreaterThan(0.25);
+      expect(seen(90, z)).toBeGreaterThan(seen(10, z) * 2);
+    }
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -264,5 +301,14 @@ describe('pin size and anchor', () => {
     const photoBranch = build.slice(build.indexOf('} else if (venue.photo_url) {'), build.indexOf('} else {', build.indexOf('} else if (venue.photo_url) {')));
     expect(photoBranch).toContain('buildDiscSvg(isActive, glyphCategoryFor(venue.types))');
     expect(photoBranch).not.toContain('buildPinSvg(');
+  });
+});
+
+describe('a pin carries no colour that could be read as a crowd', () => {
+  it('a photo pin has a neutral edge, whatever kind of place it is', () => {
+    const build = codeOnly(region('const buildMarkerEl = useCallback(', '\n  }, [buildPinSvg', MAP));
+    expect(build).toContain("rgba(30,41,59,0.28)");
+    expect(build).not.toMatch(/venue\.category/);
+    expect(codeOnly(MAP)).not.toMatch(/categoryRingColor|mapPalette/);
   });
 });

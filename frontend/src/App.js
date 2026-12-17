@@ -3882,8 +3882,6 @@ const MapLibreMapView = (props) => (
   <React.Suspense fallback={<MapChunkFallback />}>
     <MapLibreMapChunk
       {...props}
-      colorsDark={colorsDark}
-      colorsLight={colorsLight}
       resolveVenuePhoto={resolveVenuePhoto}
       NO_LOCATION_VIEW={NO_LOCATION_VIEW}
     />

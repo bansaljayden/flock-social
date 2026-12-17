@@ -45,12 +45,11 @@
  * ground-anchored heat are the same lines they were, and
  * mapHeatAndPinDeclutter.test.js reads them here now.
  *
- * WHY FOUR THINGS ARRIVE AS PROPS
+ * WHY TWO THINGS ARRIVE AS PROPS
  *
- * The body below is the deleted lines, unchanged. It read four names off
+ * The body below began as the deleted lines, unchanged. It reads two names off
  * App.js's module scope that have other readers there and so could not come
- * with it: the two palettes (colorsLight, colorsDark), resolveVenuePhoto, and
- * NO_LOCATION_VIEW. They arrive under the names they already had, which is what
+ * with it: resolveVenuePhoto and NO_LOCATION_VIEW. They arrive under the names they already had, which is what
  * lets the body stay a verbatim copy, and App.js's wrapper passes them so
  * neither call site has to carry props for declarations it does not use.
  * NO_LOCATION_VIEW in particular has to stay ONE declaration: FlockAppInner
@@ -213,29 +212,33 @@ const VENUE_HEAT_PAINT = {
      a block on the ground, and the opacity hands over to the pins past zoom
      15, where each pin already carries its own crowd number and a
      full-strength blob under a single pin said nothing the pin did not. */
-  /* Close to the first field (24 / 55 / 170). The kernel's middle is under
-     the venue's own 44px photo pin, so a tighter one (tried: 18 / 40 / 120)
-     hid nearly all of a busy venue's colour beneath its picture. What keeps
-     the glow small is the ramp below, which starts late: a busy venue's
-     colour clears its pin by about one pin, a quiet one's never shows. */
-  'heatmap-radius': ['interpolate', ['exponential', 1.75], ['zoom'], 10, 22, 13, 52, 16, 160],
+  /* WIDE ENOUGH TO CLEAR THE PIN. The kernel has fallen to about a third of
+     its centre by half the radius, and half of the last radius (22 / 52) was
+     the edge of the pin standing on it, which had grown to 48px since the
+     radius was chosen. So the strong part of every venue's heat was under its
+     own photo, and a Steady place showed none at all (2026-12-17, "there is
+     no heat map on the map"). */
+  'heatmap-radius': ['interpolate', ['exponential', 1.75], ['zoom'], 10, 34, 13, 76, 16, 215],
   'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0.95, 15.5, 0.6, 17, 0],
   'heatmap-color': [
     'interpolate', ['linear'], ['heatmap-density'],
     0,    'rgba(0, 0, 0, 0)',
-    /* A quiet venue used to vanish below the 0.1 stop, and still does not:
-       a low score keeps a faint warm wash. What it lost (2026-10-21) is the
-       opaque green halo that ringed every pin, quiet or packed, and made the
-       map read as green. One warm family from there, each step more opaque
-       than the one before: amber, orange, then red for packed. */
-    0.05, 'rgba(251, 191, 36, 0.03)',
-    0.2,  'rgba(251, 191, 36, 0.1)',
-    0.3,  'rgba(251, 191, 36, 0.3)',
-    0.45, 'rgba(249, 146, 22, 0.52)',
-    0.6,  'rgba(249, 115, 22, 0.68)',
-    0.75, 'rgba(239, 68, 68, 0.8)',
-    0.9,  'rgba(220, 38, 38, 0.88)',
-    1,    'rgba(185, 28, 28, 0.92)',
+    /* One warm family, each step more opaque than the one before: amber,
+       orange, then red for packed. No green: an opaque green halo used to ring
+       every pin, quiet or packed, and the map read as green (2026-10-21).
+
+       THE AMBER STARTS LOW ON PURPOSE. These stops are what is left of a score
+       by the time it is clear of the pin, about a third of it, not the score
+       itself. A quiet place wears a soft amber that can be seen, and the
+       orange and the red still take a busy one, or several close together. */
+    0.015, 'rgba(251, 191, 36, 0.1)',
+    0.06,  'rgba(251, 191, 36, 0.24)',
+    0.2,   'rgba(251, 180, 36, 0.4)',
+    0.35,  'rgba(249, 146, 22, 0.54)',
+    0.55,  'rgba(249, 115, 22, 0.68)',
+    0.78,  'rgba(239, 68, 68, 0.8)',
+    0.95,  'rgba(220, 38, 38, 0.88)',
+    1,     'rgba(185, 28, 28, 0.92)',
   ],
 };
 
@@ -603,7 +606,7 @@ export const googleMarkBottom = (noticeHeight, bottomLeftClear) => Math.max(
   bottomLeftClear ? bottomLeftClear + 8 : 0,
 );
 
-const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, activeVenue, setActiveVenue, getCategoryColor, pickingVenueForCreate, setPickingVenueForCreate, setSelectedVenueForCreate, setCurrentScreen, openVenueDetail, flockMemberLocations, calcDistance, colorsDark, colorsLight, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, fitRequest = null }) => {
+const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, activeVenue, setActiveVenue, getCategoryColor, pickingVenueForCreate, setPickingVenueForCreate, setSelectedVenueForCreate, setCurrentScreen, openVenueDetail, flockMemberLocations, calcDistance, resolveVenuePhoto, NO_LOCATION_VIEW, ownerPlaceId = null, initialCenter = null, followUser = true, locationAllowed = true, mapVisible = true, ipStartView = false, onIpStartView = null, tableSummaries = null, tableParty = TABLE_PARTY_DEFAULT, bottomLeftClear = 0, fitRequest = null }) => {
   const mapRef = useRef(null);
   const mapRootRef = useRef(null);   // outermost node — see the attribution note in init
   const mapInstanceRef = useRef(null);
@@ -710,7 +713,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
      whenever the theme changes, and every marker colour below is read from the
      matching palette instead of the module-level light-mode constant. */
   const { isDark: mapIsDark } = useTheme();
-  const mapPalette = mapIsDark ? colorsDark : colorsLight;
   const appliedDarkRef = useRef(null);
   // For the map's own event handlers, which outlive the render they were
   // registered in. Read only from those handlers, never during render.
@@ -845,19 +847,6 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     });
   }, [mapIsDark]);
 
-  // Category ring colour. This used to read the module-level `colors`, which is
-  // the LIGHT palette regardless of theme — so on the dark basemap the rings
-  // were navy on near-black and the pins lost their edge entirely.
-  const categoryRingColor = useCallback((cat) => {
-    switch (cat) {
-      case 'Food': return mapPalette.food;
-      case 'Nightlife': return mapPalette.nightlife;
-      case 'Live Music': return mapPalette.music;
-      case 'Sports': return mapPalette.sports;
-      default: return mapPalette.steel;
-    }
-  }, [mapPalette]);
-
   // Build a marker DOM element (pin or photo). The OUTER el is owned by MapLibre
   // (it sets transform every frame), so all visual styling + transitions live on
   // an INNER div. Touching transform on the outer el causes pin lag / wrong position.
@@ -902,12 +891,17 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     const roundPin = !!(photoCacheRef.current[venue.place_id] || venue.photo_url);
     inner.style.transformOrigin = roundPin ? 'center center' : 'bottom center';
 
-    const ring = categoryRingColor(venue.category);
+    /* NO COLOUR OF ITS OWN. A photo pin wore a 3px ring in its category's
+       colour, and the category is Food for most of what Discover lists, so
+       nearly every pin stood in an orange ring. Orange and red are what this
+       map uses to say a place is busy, so the rings read as a map of packed
+       restaurants. The edge is the photo's own paper border (buildPhotoPin)
+       and a hairline that holds it against a pale basemap. */
     const applyPhotoStyle = () => {
       inner.style.backgroundSize = 'cover';
       inner.style.backgroundPosition = 'center';
       inner.style.borderRadius = '50%';
-      inner.style.boxShadow = `0 0 0 3px ${ring}, 0 4px 14px rgba(0,0,0,0.35)`;
+      inner.style.boxShadow = `0 0 0 1px ${mapIsDark ? 'rgba(11,18,32,0.9)' : 'rgba(30,41,59,0.28)'}, 0 4px 14px rgba(0,0,0,0.35)`;
     };
 
     const cached = photoCacheRef.current[venue.place_id];
@@ -995,7 +989,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     el.appendChild(under);
 
     return el;
-  }, [buildPinSvg, buildDiscSvg, buildPhotoPin, categoryRingColor, resolveVenuePhoto]);
+  }, [buildPinSvg, buildDiscSvg, buildPhotoPin, mapIsDark, resolveVenuePhoto]);
 
   // ---------- table lines on the pins ----------
   // place_id -> the compact table line, for the venues whose sensor answered.
