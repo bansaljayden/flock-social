@@ -219,6 +219,7 @@ describe('1. one writer for where you stand with somebody', () => {
     Object.assign(r.scope, {
       outgoingRequests: r.state.outgoing,
       friendRequestBusyRef: { current: new Set() },
+      firstMessageCancelledRef: { current: new Map() },
       cancelFriendRequest: () => Promise.resolve({ status: 'none' }),
       withRowAt: (list) => list,
     });
@@ -284,6 +285,7 @@ describe('2. Add, and what its answer means', () => {
     const fn = lift([
       r.src,
       statementAt(APP, 'const friendRequestBusyRef = useRef('),
+      statementAt(APP, 'const firstMessageCancelledRef = useRef('),
       statementAt(APP, 'const handleSendFriendRequest = useCallback('),
     ].join('\n'), 'handleSendFriendRequest', r.scope);
     return { ...r, send: fn };
@@ -1191,6 +1193,7 @@ describe('7. the request lists, read again', () => {
     const fns = lift([
       r.src,
       statementAt(APP, 'const friendRequestBusyRef = useRef('),
+      statementAt(APP, 'const firstMessageCancelledRef = useRef('),
       statementAt(APP, 'const decliningRef = useRef('),
       statementAt(APP, 'const handleSendFriendRequest = useCallback('),
       statementAt(APP, 'const handleCancelOutgoingRequest = useCallback('),
@@ -1542,6 +1545,7 @@ describe('8. a block, and what was still on its way about them', () => {
     const fns = lift([
       r.src,
       statementAt(APP, 'const friendRequestBusyRef = useRef('),
+      statementAt(APP, 'const firstMessageCancelledRef = useRef('),
       statementAt(APP, 'const decliningRef = useRef('),
       statementAt(APP, 'const handleSendFriendRequest = useCallback('),
       statementAt(APP, 'const handleAcceptFriendRequest = useCallback('),

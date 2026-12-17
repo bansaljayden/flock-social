@@ -111,6 +111,7 @@ function dmList({ threads = [], deleted = [] } = {}) {
     foldWaiting,
     waitingBubble: (w) => asWaiting({ id: `temp-first-${w.userId}`, text: w.message, clientId: w.clientId }, 1),
     dmOwnIdRef: { current: 1 },
+    firstMessageCancelledRef: { current: new Map() },
   });
   const start = (user) => run(`${callback('startNewDmWithUser')}\nreturn startNewDmWithUser;`, {
     useCallback: (fn) => fn,
