@@ -157,6 +157,9 @@ describe('every auth screen keeps exactly one filled button, in the bar', () => 
     expect(send.textContent).toBe('Send me a link');
     fireEvent.click(send);
     await waitFor(() => expect(utils.getByText(/Sent to sam@example.com/)).toBeTruthy());
+    // An address with no account gets this same screen and no email, ever, so
+    // the screen has to say what else it could be.
+    expect(utils.getByText(/different email, or with Google or Apple/)).toBeTruthy();
     expect(theOneFilledButton(utils.container).textContent).toBe('Back to sign in');
   });
 

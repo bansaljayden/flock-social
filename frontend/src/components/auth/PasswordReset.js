@@ -104,6 +104,13 @@ export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
         actions={<button type="button" className="auth-primary" onClick={onBack}>Back to sign in</button>}
       >
         <AuthNotice>Sent to {email}, if that address has an account.</AuthNotice>
+        {/* The server never says whether an address has an account, so a person
+            who typed one that has none waits for an email that is not coming.
+            This is what to try next, and it tells nobody anything about the
+            address. */}
+        <p className="auth-sub" style={{ margin: '0 0 20px', maxWidth: 'none' }}>
+          No email after a few minutes? You may have signed up with a different email, or with Google or Apple.
+        </p>
         <p className="auth-foot">
           Wrong address?
           <button type="button" className="auth-textbtn" onClick={() => { setSent(false); setError(''); }}>

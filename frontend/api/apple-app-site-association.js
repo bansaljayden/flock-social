@@ -123,6 +123,10 @@ function handler(req, res) {
             // open to nothing. On a phone without Flock the link still opens
             // the website's page (website/FriendLink.js).
             { '/': '/add/*', comment: 'friend link; routed by intentFromUrl as addFriend' },
+            // NEXT: /verify-email and /reset-password. The app routes both
+            // (openEmailLink in services/pushNavigation.js) from 1.0.7. Claim
+            // them the day 1.0.7 is on sale and not before: 1.0.6 would open to
+            // nothing, and the person could not confirm their email at all.
           ],
         },
       ],
