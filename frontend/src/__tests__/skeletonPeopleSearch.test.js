@@ -170,6 +170,8 @@ describe('New Message', () => {
     dmSearchError: '',
     dmSearchText: '',
     handleDmSearch: noop,
+    inviteFromSearch: noop,
+    inviteWaiting: false,
     setDmModalResults: noop,
     setDmSearchText: noop,
     setShowNewDmModal: noop,

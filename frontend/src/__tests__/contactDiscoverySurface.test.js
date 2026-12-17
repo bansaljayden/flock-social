@@ -226,7 +226,7 @@ describe('the half that needs no permission', () => {
     // one; and the link at the foot of the Contacts tab. What this pins is the
     // thing that matters here: no invite hangs off a person row, and the
     // handler takes no contact, so nothing can tell it which number matched.
-    const invites = screen.match(/Invite a friend/g) || [];
+    const invites = screen.match(/Invite a friend|<InviteFriendButton /g) || [];
     expect(invites).toHaveLength(3);
     expect(personRow).not.toMatch(/Invite|handleInviteFriend/);
     expect(app).toMatch(/const handleInviteFriend = useCallback\(async \(\) => \{/);

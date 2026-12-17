@@ -79,6 +79,7 @@
 import React from 'react';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
+import InviteFriendButton from '../components/ui/InviteFriendButton';
 import { BAND_HEAD } from '../components/nest/nestBand';
 // The name search's rows, the sent requests and the Flock code, while they load.
 import { SkeletonBar, SkeletonBlock, SkeletonRow, SkeletonStatus } from '../components/ui/Skeleton';
@@ -530,10 +531,7 @@ export default function AddFriends({
     // app most of a new account's friends are not on Flock yet. The same
     // handler as the header's Invite, and it waits for the code it sends.
     const inviteButton = (
-      <button type="button" className="hit44 glass-btn glass-navy" onClick={onInvite} disabled={inviteWaiting}
-        style={{ padding: '12px 20px', borderRadius: 'var(--r-md)', border: 'none', background: colors.navyBg, color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', opacity: inviteWaiting ? 0.5 : 1, cursor: inviteWaiting ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-        {Icons.share('white', 16)} Invite a friend
-      </button>
+      <InviteFriendButton colors={colors} onClick={onInvite} waiting={inviteWaiting} />
     );
 
     // THE FIELDS' OWN BUTTONS. Each one hands over the value the box shows, so

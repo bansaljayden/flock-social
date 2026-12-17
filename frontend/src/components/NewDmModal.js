@@ -35,6 +35,7 @@
  */
 import React from 'react';
 import Icons from './ui/Icons';
+import InviteFriendButton from './ui/InviteFriendButton';
 import { BirdieStill, BirdNote, WARM_BIRD } from './ui/BirdieBird';
 import { SkeletonRow, SkeletonStatus } from './ui/Skeleton';
 
@@ -47,6 +48,8 @@ const NewDmModal = ({
   dmSearchError,
   dmSearchText,
   handleDmSearch,
+  inviteFromSearch,
+  inviteWaiting,
   setDmModalResults,
   setDmSearchText,
   setShowNewDmModal,
@@ -95,12 +98,13 @@ const NewDmModal = ({
               <BirdNote layout="row" size={48} role="status" body={dmSearchError} style={{ padding: '16px 12px' }} />
             )}
             {!dmModalSearching && !dmSearchError && usersToShow.length === 0 && dmSearchText.trim() && (
-              <BirdNote size={64} title={`No users found for "${dmSearchText}"`} style={{ padding: '20px 12px 12px' }} />
+              <BirdNote size={64} title={`No users found for "${dmSearchText}"`} body="Not on Flock yet? Send them your code." action={<InviteFriendButton colors={colors} onClick={inviteFromSearch} waiting={inviteWaiting} />} style={{ padding: '20px 12px 12px' }} />
             )}
             {!dmModalSearching && usersToShow.length === 0 && !dmSearchText.trim() && (
               <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-secondary)' }}>
                 <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 8px' }} />
-                <p style={{ fontSize: 'var(--t-label)', margin: 0 }}>Type a name to find people</p>
+                <p style={{ fontSize: 'var(--t-label)', margin: '0 0 12px' }}>Type a name to find people</p>
+                <InviteFriendButton colors={colors} onClick={inviteFromSearch} waiting={inviteWaiting} />
               </div>
             )}
             {!dmModalSearching && usersToShow.map(user => (

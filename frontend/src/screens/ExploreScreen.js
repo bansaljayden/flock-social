@@ -87,6 +87,7 @@ import { venueMatchesCategory } from '../lib/venueCategory';
 import { AnimatePresence } from 'framer-motion';
 import { BirdieStill, BirdNote, WARM_BIRD } from '../components/ui/BirdieBird';
 import Icons from '../components/ui/Icons';
+import InviteFriendButton from '../components/ui/InviteFriendButton';
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
 import { onVenuePhotoError } from '../lib/venuePhoto';
 import { eventDistanceKm, formatEventDistance, eventTimeZoneLabel } from '../lib/eventWhereWhen';
@@ -135,6 +136,8 @@ export default function ExploreScreen({
   SearchInputLocal,
   connectSearchError,
   connectSearching,
+  inviteFromSearch,
+  inviteWaiting,
   // How far SOS reaches up over the map's bottom left corner when it is
   // docked on that side (App.js), so the map's Google mark stands above it.
   discoverMapLeftClear,
@@ -699,7 +702,7 @@ export default function ExploreScreen({
               )}
 
               {!connectSearching && !connectSearchError && connectSearch.trim().length >= 1 && connectResults.length === 0 && (
-                <BirdNote size={64} title={`No users found for "${connectSearch}"`} />
+                <BirdNote layout="row" size={48} title={`No users found for "${connectSearch}"`} body="Not on Flock yet? Send them your code." action={<InviteFriendButton colors={colors} onClick={inviteFromSearch} waiting={inviteWaiting} />} style={{ padding: '12px 4px 16px' }} />
               )}
 
               {!connectSearching && connectResults.length > 0 && connectResults.map(user => {
