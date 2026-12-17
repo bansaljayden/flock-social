@@ -7,28 +7,23 @@
  * the input bar rising with the keyboard and settling with no jump. Nothing
  * else in this hook animates.
  *
- * WHAT IT REPLACES
- * Nothing yet, because nothing did this. Today both chat screens leave the
- * composer wherever the WebView's own resize puts it, and both of them blur
- * the focused field inside their `onScroll` handler, so the keyboard closes
- * every time a message arrives and pushes the list. That blur is deleted by
- * `useBottomAnchor`, not here. This hook only moves things.
- *
  * THE DECISIONS BEHIND THE SURPRISING PARTS
  *
- * 1. The Capacitor Keyboard plugin is NOT installed. `@capacitor/keyboard` is
- *    absent from package.json on purpose: this file has to build and run today
- *    on the web, and light up on device the moment the plugin lands. So the
- *    plugin is reached two ways, neither of them a static import:
- *      a. `window.Capacitor.Plugins.Keyboard`, which is populated once any
- *         module has registered the plugin. Costs nothing and cannot fail.
- *      b. a dynamic `import()` whose specifier is BUILT AT RUNTIME and marked
- *         `webpackIgnore`. A literal `import('@capacitor/keyboard')` is
- *         resolved statically by webpack even inside a try/catch, so CRA's
- *         build would fail today with "Module not found". Splitting the
- *         specifier is what keeps the bundler out of it.
- *    Both are behind `Capacitor.isNativePlatform()`, so a browser never even
- *    attempts the import and the web path is zero risk.
+ * 1. THE KEYBOARD IS HEARD ON `window`, AND THE PLUGIN OBJECT IS NEVER LOADED.
+ *    capacitor.config.ts sets the Keyboard plugin to `resize: 'none'` for the
+ *    whole app: the WebView does not resize for the keys and WebKit's own
+ *    keyboard observers are gone, so nothing moves a composer but this hook.
+ *    The native half fires `keyboardWillShow` and `keyboardWillHide` on window
+ *    (Keyboard.m), the same events useKeyboardInset and useScrollBoxKeyboard
+ *    listen to. They are bound in the same tick as the mount, so there is no
+ *    stretch of time in which a rise goes unheard.
+ *
+ *    This hook used to load the plugin instead and bind through it. The loader
+ *    was an async function that returned the plugin, and a Capacitor plugin is
+ *    a proxy that answers every property, `then` included, so awaiting one
+ *    never finishes. On every iPhone the listeners were never bound and the
+ *    message box stayed under the keys. The visualViewport path below could
+ *    not cover for it: with `resize: 'none'` that height does not change.
  *
  * 2. The slide is an INLINE transform, not a CSS custom property. A transform
  *    driven by `var(--something)` does not reliably transition in WebKit: the
@@ -55,10 +50,11 @@
  *    it detaches from the field and slides on its own. `chatInput.css` carries
  *    the class.
  *
- * 6. The hide starts from the input's `focusout` as well as from
- *    `keyboardWillHide`. The native dismissal is already under way by the time
- *    the plugin event arrives, so waiting for it alone shows a bar hanging
- *    over a keyboard that is no longer there.
+ * 6. In a browser the hide starts from the input's `focusout`. In the app it
+ *    does not: `keyboardWillHide` fires as the keys start down, and focus can
+ *    leave the field with the keys still up (a tap on Send, or on a field
+ *    elsewhere), which would lower the bar behind them with no second
+ *    will-show to bring it back.
  *
  * 7. The emoji keyboard changes height WHILE OPEN, and iOS reports that as a
  *    second `keyboardWillShow`. Every move is therefore computed as a delta
@@ -82,12 +78,19 @@
  *    unchanged `bottomInset`, and React bails out of a render that changes
  *    nothing, the snap effect is keyed on a counter instead.
  *
- * 11. THE TEARDOWN NEEDS TWO FACTS, AND ONE HANDLE CANNOT CARRY BOTH. Whether
- *    the resize mode was changed, and whether the listeners are bound, are
- *    tracked separately from `pluginRef`. They were not: a failure to register
- *    the listeners nulled the plugin handle, which is the only thing that can
- *    set the mode back to 'native', so the app kept a WebView that no longer
- *    resized for anybody's keyboard until it was relaunched.
+ * 11. GOING UP, THE SLIDE COMES FIRST; GOING DOWN, THE LAYOUT DOES. A rise
+ *    lifts the bar and the thread over the space they are about to leave, and
+ *    commits when they arrive. Run backwards for a fall, that uncovers a
+ *    keyboard's height of bare ground under the header until the commit fills
+ *    it. So a fall commits first, which gives the thread its full height back,
+ *    then starts both elements where they were and lets them travel down.
+ *
+ * 12. THE THREAD MOVES ONLY AS FAR AS ITS MESSAGES WILL. The bar always
+ *    travels the whole distance. A thread of three messages sits at the top of
+ *    its box and fits above the keys, so sliding it up would push them out of
+ *    sight and drop them back at the commit; `threadShift` is what the
+ *    committed layout is going to do. The lift is also clipped at the thread's
+ *    own top edge, because a transformed element paints over the header.
  *
  * 8. `dismissOnDrag` is a threshold, and that is an honest substitute rather
  *    than a shortcut. WebKit exposes no interactive keyboard dismissal to
@@ -125,6 +128,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KEYBOARD_EASE, KEYBOARD_SHOW_MS, KEYBOARD_HIDE_MS } from '../lib/keyboardMotion';
+import { keyboardHeightFromEvent } from './useKeyboardInset';
+import { isTextField, keyboardHeightNow } from './useScrollBoxKeyboard';
 
 /* The curve and the two durations are Snapchat's, measured off the capture and
    written down in CHAT-REBUILD-PLAN.md. They are JS constants and deliberately
@@ -142,6 +147,10 @@ export const BOTTOM_EPSILON = 2;
 /* How far the finger has to travel down before a drag reads as "put the
    keyboard away". 24px is roughly a thumb's idle wobble plus a margin. */
 export const DRAG_DISMISS_PX = 24;
+
+/* How long after a will-show a did-hide can still be the tail of the fall that
+   show interrupted. iOS takes about 250ms to lower the keys. */
+export const LATE_HIDE_MS = 600;
 
 /* Set by this hook on the focused field for the length of a slide. Defined in
    chatInput.css. */
@@ -181,131 +190,60 @@ const measureSafeBottom = () => {
   return value;
 };
 
-/* Below this, a height change is a rounding artefact or a bar appearing, not a
-   keyboard. A docked iOS keyboard is 250pt and up and even the undocked
-   accessory strip clears 80, so the threshold only has to be above the noise. */
-const MIN_KEYBOARD_PX = 80;
-
-/**
- * How tall the keyboard already was, measured by the only thing that still
- * moves once the plugin is bound: the WebView's own height.
- *
- * WHY NOTHING ELSE CAN ANSWER THIS. Under resize mode 'native' the WebView
- * shrinks for the keyboard, so `window.innerHeight` and `visualViewport.height`
- * shrink TOGETHER and their difference is zero -- the visualViewport path
- * cannot see a keyboard it did not watch rise. Under mode 'none' nothing
- * resizes at all, so the difference is zero again. `readViewport` therefore
- * reports 0 in both modes for a keyboard that was already up, which is exactly
- * the case decision 4 makes normal.
- *
- * The switch between the two modes is the one moment the height is legible:
- * turning resizing off while the keyboard is up gives the WebView its full
- * frame back, and it grows by precisely the keyboard's height. That growth is
- * what this waits for. A few frames, because the resize crosses the bridge and
- * lands on a later frame than the call that asked for it; `null` if it never
- * comes, which is the honest answer when the keyboard was down all along and
- * there was nothing to grow by.
- */
-const measureKeyboardByExpansion = (before, frames = 20) => new Promise((resolve) => {
-  if (!isBrowser() || !before) {
-    resolve(null);
-    return;
-  }
-  let left = frames;
-  const look = () => {
-    const grew = Math.round(window.innerHeight - before);
-    if (grew > MIN_KEYBOARD_PX) {
-      resolve(grew);
-      return;
-    }
-    left -= 1;
-    if (left <= 0) {
-      resolve(null);
-      return;
-    }
-    window.requestAnimationFrame(look);
-  };
-  window.requestAnimationFrame(look);
-});
-
-/**
- * The Keyboard plugin, or null when it is not there. See decision 1 above for
- * why neither branch is a static import.
- *
- * THE INTEGRATION PASS LANDED. `@capacitor/keyboard` 8.0.5 is in package.json
- * and in ios/App/CapApp-SPM/Package.swift as of 2026-09-05, so the loader below
- * uses a literal specifier and webpack gives it its own chunk. Decision 1 above
- * is kept as written because both of its branches still matter: the plugin
- * object is read off window.Capacitor first when the native shell has already
- * registered it, and the import is the fallback.
- *
- * `@capacitor/core` is deliberately never imported here, statically or
- * dynamically. index.js relies on `window.Capacitor` being absent in the web
- * build to tell the marketing site from the native shell, and importing core
- * would define it.
- */
-const loadKeyboardPlugin = async () => {
-  if (!isBrowser()) return null;
-  const cap = window.Capacitor;
-  if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) return null;
-  if (cap.Plugins && cap.Plugins.Keyboard) return cap.Plugins.Keyboard;
+/* The iPhone app, where the events on window are the only account of the
+   keyboard there is. */
+const isNative = () => {
   try {
-    /* A literal specifier now, which is what this file's header said to do the
-       day @capacitor/keyboard actually landed in package.json (8.0.5, installed
-       2026-09-05). The split-string-plus-webpackIgnore dance existed only
-       because webpack resolves a literal specifier at build time, before any of
-       this code runs, so naming a package that was not installed failed the CRA
-       build outright even from inside this try. It is installed, so webpack
-       resolves it into its own chunk and the guards above still keep it off the
-       web build entirely. */
-    const mod = await import('@capacitor/keyboard');
-    if (!mod) return null;
-    return mod.Keyboard || (mod.default && mod.default.Keyboard) || null;
+    return isBrowser() && window.Capacitor?.isNativePlatform?.() === true;
   } catch (err) {
-    /* Still reachable: a native shell built before the plugin was linked, or a
-       chunk that fails to load on a bad connection. The visualViewport path
-       below is the whole behaviour whenever this returns null. */
-    return null;
+    return false;
   }
 };
 
-const applyLift = (el, px, ms) => {
+/* Puts an element `px` above where the layout has it, over `ms`. `clip` keeps
+   a lifted thread inside the box it started in (decision 12): the cut edge
+   travels down exactly as fast as the element travels up, so on the screen it
+   stays still. */
+const applyLift = (el, px, ms, clip = false) => {
   if (!el || !el.style) return;
-  el.style.transition = ms > 0 ? `transform ${ms}ms ${KEYBOARD_EASE}` : 'none';
-  el.style.transform = `translate3d(0, ${-px}px, 0)`;
-  el.style.willChange = 'transform';
-};
-
-/**
- * Put the resize mode back to the app's baseline. Called from the teardown and
- * from the cancelled-mount path, both of which can be the only one that runs.
- *
- * That baseline is `none`, declared for the whole app in capacitor.config.ts —
- * NOT `native`, which is what this restored before. Restoring to `native` left
- * every screen the composer had been opened from resizing its WebView on each
- * keyboard change, including on the accessory-bar toggles iOS fires per
- * keystroke. The config block documents why that is unwanted everywhere.
- */
-const restoreResizeMode = (Keyboard) => {
-  if (!Keyboard || typeof Keyboard.setResizeMode !== 'function') return;
-  try {
-    const result = Keyboard.setResizeMode({ mode: 'none' });
-    if (result && typeof result.catch === 'function') result.catch(() => {});
-  } catch (err) {
-    /* Leaving the screen. A failed restore is not worth a crash. */
+  if (clip && !el.style.clipPath) {
+    /* A start for the clip to travel from. `none` to `inset()` does not
+       interpolate, so without it the cut would land whole on the first frame. */
+    el.style.transition = 'none';
+    el.style.clipPath = 'inset(0px 0px 0px 0px)';
+    void el.offsetHeight;
   }
+  el.style.transition = ms > 0
+    ? `transform ${ms}ms ${KEYBOARD_EASE}, clip-path ${ms}ms ${KEYBOARD_EASE}`
+    : 'none';
+  el.style.transform = `translate3d(0, ${-px}px, 0)`;
+  if (clip) el.style.clipPath = `inset(${Math.max(0, px)}px 0px 0px 0px)`;
+  el.style.willChange = 'transform';
 };
 
 const clearLift = (el) => {
   if (!el || !el.style) return;
   el.style.transition = 'none';
   el.style.transform = '';
+  el.style.clipPath = '';
   /* Read a layout property so the browser commits the untransformed position
      before the transition property is handed back. Without it the element
      animates from the snapped layout back to where it already is. */
   void el.offsetHeight;
   el.style.transition = '';
   el.style.willChange = '';
+};
+
+/* How far the messages themselves will move when the box loses `delta` of its
+   height (decision 12). A thread that scrolls moves by all of it. One that
+   fits moves by whatever of it will no longer fit, which is often nothing. */
+const threadShift = (list, delta) => {
+  if (!list) return 0;
+  if (list.scrollHeight > list.clientHeight) return delta;
+  const last = list.lastElementChild;
+  if (!last) return 0;
+  const used = last.getBoundingClientRect().bottom - list.getBoundingClientRect().top;
+  return Math.min(delta, Math.max(0, used - (list.clientHeight - delta)));
 };
 
 export default function useKeyboardComposer(options = {}) {
@@ -344,12 +282,9 @@ export default function useKeyboardComposer(options = {}) {
   const distanceRef = useRef(0);
   const timerRef = useRef(null);
   const pendingSnapRef = useRef(false);
-  const pluginRef = useRef(null);
-  /* Two facts the teardown needs and one handle cannot carry, see decision 11:
-     whether this screen actually changed the WebView's resize mode, and whether
-     the will-show and will-hide listeners are bound. */
-  const resizeModeChangedRef = useRef(false);
-  const eventsBoundRef = useRef(false);
+  /* The fall waiting for its layout: how far the bar has to travel, how long it
+     takes, and where the thread was scrolled to before. See decision 11. */
+  const dropRef = useRef(null);
   const dragStartRef = useRef(null);
   const mountedRef = useRef(true);
 
@@ -408,12 +343,17 @@ export default function useKeyboardComposer(options = {}) {
        zero, which is correct: it animates the element back to translate3d(0)
        and off whatever displacement the cancelled slide had reached. */
     const delta = target - insetRef.current;
+    const dropping = ms > 0 && delta < 0;
 
     if (ms > 0) {
       setCaretHidden(true);
       transitioningRef.current = true;
+    }
+    if (dropping) {
+      dropRef.current = { by: -delta, ms, scrollTop: list ? list.scrollTop : 0 };
+    } else if (ms > 0) {
       applyLift(barRef.current, delta, ms);
-      applyLift(listRef.current, delta, ms);
+      applyLift(listRef.current, threadShift(list, delta), ms, true);
     }
 
     const commit = () => {
@@ -431,7 +371,7 @@ export default function useKeyboardComposer(options = {}) {
       setSnapTick((t) => t + 1);
     };
 
-    if (ms > 0) timerRef.current = setTimeout(commit, ms);
+    if (ms > 0 && !dropping) timerRef.current = setTimeout(commit, ms);
     else commit();
   }, [setCaretHidden]);
 
@@ -452,18 +392,33 @@ export default function useKeyboardComposer(options = {}) {
       list.scrollTop = Math.max(0, target);
     }
 
+    const drop = dropRef.current;
+    dropRef.current = null;
+    if (drop) {
+      /* Decision 11. The layout is already the one with no keyboard in it.
+         Both elements start from where they just were and travel down. */
+      applyLift(barRef.current, drop.by, 0);
+      applyLift(listRef.current, list ? drop.scrollTop - list.scrollTop : 0, 0, true);
+      if (barRef.current) void barRef.current.offsetHeight;
+      if (list) void list.offsetHeight;
+      applyLift(barRef.current, 0, drop.ms);
+      applyLift(listRef.current, 0, drop.ms, true);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        clearLift(barRef.current);
+        clearLift(listRef.current);
+        setCaretHidden(false);
+        transitioningRef.current = false;
+      }, drop.ms);
+      return;
+    }
+
     setCaretHidden(false);
     transitioningRef.current = false;
   }, [snapTick, setCaretHidden]);
 
-  /* One read of where the keyboard IS, for the two moments no event covers:
-     the mount itself, and the instant the plugin listeners finish binding.
-     CHAT-REBUILD-PLAN.md's settled decision 4 makes "already up when the chat
-     opens" the normal opening state, so the will-show for the rise that opened
-     this screen has usually fired before anything was listening and nothing
-     else is coming. `moveTo` ignores a target that is already committed or
-     already in flight, so a listener that binds late cannot apply this a
-     second time. */
+  /* One read of where the keyboard IS, in a browser. `moveTo` ignores a target
+     that is already committed or already in flight. */
   const readViewport = useCallback(() => {
     if (!isBrowser()) return;
     const vv = window.visualViewport;
@@ -473,132 +428,47 @@ export default function useKeyboardComposer(options = {}) {
   }, [moveTo]);
 
   /* ---------------------------------------------------------------- *
-   * Device path: the Capacitor Keyboard plugin.
+   * Device path: the native half's events on window (decision 1).
    * ---------------------------------------------------------------- */
+  const heardNativeRef = useRef(false);
   useEffect(() => {
     if (!enabled || !isBrowser()) return undefined;
-    let cancelled = false;
-    const handles = [];
+    heardNativeRef.current = isNative();
 
-    (async () => {
-      const Keyboard = await loadKeyboardPlugin();
-      if (!Keyboard || cancelled) return;
-      pluginRef.current = Keyboard;
+    let shownAt = 0;
+    const onShow = (event) => {
+      heardNativeRef.current = true;
+      shownAt = Date.now();
+      moveTo(keyboardHeightFromEvent(event), { hiding: false });
+    };
+    const onHide = () => { moveTo(0, { hiding: true }); };
+    window.addEventListener('keyboardWillShow', onShow);
+    window.addEventListener('keyboardWillHide', onHide);
+    /* The backstop useKeyboardInset has: a will-hide can be dropped while the
+       app goes to the background, and the bar would be left standing in
+       mid-air. It reports the END of a fall, so a tap back into the field part
+       way down has already raised the keys again by the time it lands, and
+       one that close behind a will-show is about the fall before it. */
+    const onDidHide = () => { if (Date.now() - shownAt > LATE_HIDE_MS) onHide(); };
+    window.addEventListener('keyboardDidHide', onDidHide);
 
-      /* LISTENERS FIRST, THEN THE MODE SWITCH. The order was the other way
-         round and it cost build 39 of the demonstration recording: the flock
-         chat opened, the keyboard came up with it, and the composer stayed at
-         the bottom of the screen underneath it. The view hierarchy from that
-         run has the plus button at y=796 with the keyboard starting at y=539,
-         which is also why the tap on it reported COMPLETED and did nothing --
-         Maestro taps coordinates and does not know what is over them. Anyone
-         opening a chat saw the same thing: the composer buried, and the empty
-         state's own buttons the only way out.
-         Binding first means a rise that begins during the switch is still
-         heard; the height of one that already finished is recovered below. */
-      let listenerError = false;
-      try {
-        const show = await Keyboard.addListener('keyboardWillShow', (info) => {
-          moveTo(info && info.keyboardHeight, { hiding: false });
-        });
-        const hide = await Keyboard.addListener('keyboardWillHide', () => {
-          moveTo(0, { hiding: true });
-        });
-        if (cancelled) {
-          if (show && show.remove) show.remove();
-          if (hide && hide.remove) hide.remove();
-          return;
-        }
-        handles.push(show, hide);
-        eventsBoundRef.current = true;
-      } catch (err) {
-        /* Decision 11. Registration failed, so this screen falls back to the
-           visualViewport path. The mode switch below is skipped along with it:
-           mode 'none' with nothing listening is the one combination that
-           leaves the bar with no keyboard behaviour at all, because it also
-           blinds the fallback. */
-        eventsBoundRef.current = false;
-        listenerError = true;
-      }
-
-      if (!listenerError) {
-        /* The chat screens own their own layout, so the WebView must not
-           resize itself underneath them. App-wide the mode stays 'native';
-           this is the one screen that turns it off, and it is put back on the
-           way out. */
-        const beforeSwitch = isBrowser() ? window.innerHeight : 0;
-        try {
-          if (typeof Keyboard.setResizeMode === 'function') {
-            await Keyboard.setResizeMode({ mode: 'none' });
-            resizeModeChangedRef.current = true;
-          }
-        } catch (err) {
-          /* An older plugin build without setResizeMode still delivers the
-             events, which is the part that matters. */
-        }
-
-        if (cancelled) {
-          /* The screen left while that bridge call was in flight, so the
-             cleanup below has already run and found nothing to put back. Put
-             it back here instead, or the whole app keeps a WebView that no
-             longer resizes for anyone's keyboard. */
-          if (resizeModeChangedRef.current) {
-            resizeModeChangedRef.current = false;
-            restoreResizeMode(Keyboard);
-          }
-          return;
-        }
-
-        /* The rise that opened this screen. Decision 4 makes it the normal
-           opening state, and every event for it fired while the plugin was
-           still loading, so there is nothing left to hear -- only the WebView
-           growing back to full height to measure it by. `moveTo` ignores a
-           target already committed or in flight, so a will-show that did land
-           is not applied twice. */
-        if (resizeModeChangedRef.current) {
-          const carried = await measureKeyboardByExpansion(beforeSwitch);
-          if (cancelled) return;
-          if (carried) moveTo(carried, { instant: true });
-          else readViewport();
-        } else {
-          readViewport();
-        }
-      }
-
-      if (listenerError) {
-        /* Decision 11's other half: `pluginRef` is NOT nulled here. It is the
-           only handle the teardown has for putting the resize mode back, and
-           nulling it left every other screen in the app without a resizing
-           keyboard for the rest of the session. Nothing was changed on this
-           path now that the switch is skipped, but the handle still has to
-           survive for the case where a later screen changed it. */
-        readViewport();
-      }
-    })();
+    /* A keyboard that was up before this screen was. Its event is over, and
+       useKeyboardInset wrote the height down when it fired. */
+    const already = keyboardHeightNow();
+    if (already > 0) {
+      heardNativeRef.current = true;
+      moveTo(already, { instant: true });
+    }
 
     return () => {
-      cancelled = true;
-      handles.forEach((h) => {
-        try {
-          if (h && typeof h.remove === 'function') h.remove();
-        } catch (err) {
-          /* A handle whose bridge has already gone. Nothing to undo. */
-        }
-      });
-      eventsBoundRef.current = false;
-      const Keyboard = pluginRef.current;
-      pluginRef.current = null;
-      if (resizeModeChangedRef.current) {
-        resizeModeChangedRef.current = false;
-        restoreResizeMode(Keyboard);
-      }
+      window.removeEventListener('keyboardWillShow', onShow);
+      window.removeEventListener('keyboardWillHide', onHide);
+      window.removeEventListener('keyboardDidHide', onDidHide);
     };
-  }, [enabled, moveTo, readViewport]);
+  }, [enabled, moveTo]);
 
   /* ---------------------------------------------------------------- *
-   * Web path: visualViewport. This is the whole behaviour until the plugin
-   * is installed, and it stays as the fallback afterwards for anyone reading
-   * the app in a browser.
+   * Web path: visualViewport, for anyone reading the app in a browser.
    * ---------------------------------------------------------------- */
   useEffect(() => {
     if (!enabled || !isBrowser()) return undefined;
@@ -608,12 +478,9 @@ export default function useKeyboardComposer(options = {}) {
     let frame = 0;
     const read = () => {
       frame = 0;
-      /* The plugin gives a will-show event ahead of the motion, which is
-         strictly better, so it wins whenever it is LISTENING. A plugin handle
-         that is present but whose listeners never bound is not driving
-         anything, and gating on the handle alone left this screen with no
-         keyboard behaviour at all in that case. */
-      if (eventsBoundRef.current) return;
+      /* In the app this height does not move for the keyboard, so reading it
+         says "no keyboard" while one is up and drops the bar behind it. */
+      if (heardNativeRef.current) return;
       readViewport();
     };
     const schedule = () => {
@@ -623,9 +490,6 @@ export default function useKeyboardComposer(options = {}) {
 
     vv.addEventListener('resize', schedule);
     vv.addEventListener('scroll', schedule);
-    /* A bound listener only hears the NEXT change, and on this screen the
-       change that matters has usually already happened. Read once, through the
-       same guard the events use. */
     read();
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
@@ -637,22 +501,12 @@ export default function useKeyboardComposer(options = {}) {
   const hideKeyboard = useCallback(() => {
     const el = inputRef.current;
     if (el && typeof el.blur === 'function') el.blur();
-    const Keyboard = pluginRef.current;
-    if (Keyboard && typeof Keyboard.hide === 'function') {
-      try {
-        const result = Keyboard.hide();
-        if (result && typeof result.catch === 'function') result.catch(() => {});
-      } catch (err) {
-        /* The blur above is the part that actually closes it. */
-      }
-    }
   }, []);
 
-  const handleFocusOut = useCallback(() => {
-    /* Decision 6. The native dismissal has already started, so the slide down
-       starts here rather than waiting for keyboardWillHide. If the keyboard is
-       in fact staying up (focus moved to another field), the next
-       keyboardWillShow puts it straight back with the same choreography. */
+  const handleFocusOut = useCallback((event) => {
+    // Decision 6. The app is told when the keys move; a browser has to guess.
+    if (heardNativeRef.current) return;
+    if (event && isTextField(event.relatedTarget)) return;
     moveTo(0, { hiding: true });
   }, [moveTo]);
 

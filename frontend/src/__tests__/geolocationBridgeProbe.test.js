@@ -29,7 +29,7 @@ jest.mock('@capacitor/geolocation', () => ({
     watchPosition: (...args) => mockWatch(...args),
     clearWatch: () => Promise.resolve(),
   },
-}), { virtual: true });
+}));
 
 const flush = async () => {
   for (let i = 0; i < 25; i += 1) {
@@ -412,7 +412,7 @@ describe('the plugin chunk that did not load', () => {
     window.Capacitor = NATIVE;
     web = { getCurrentPosition: jest.fn(), watchPosition: jest.fn(() => 9), clearWatch: jest.fn() };
     Object.defineProperty(window.navigator, 'geolocation', { value: web, configurable: true });
-    jest.doMock('@capacitor/geolocation', () => { throw new Error('chunk failed'); }, { virtual: true });
+    jest.doMock('@capacitor/geolocation', () => { throw new Error('chunk failed'); });
     // eslint-disable-next-line global-require
     geo = require('../services/geolocation');
   });

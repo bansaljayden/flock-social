@@ -115,7 +115,7 @@ const bottomPadding = (box) => {
 const clampScroll = (box, value) => Math.max(0, Math.min(value, box.scrollHeight - box.clientHeight));
 
 /* The keyboard's height as useKeyboardInset last wrote it, or 0. */
-const keyboardHeightNow = () => {
+export const keyboardHeightNow = () => {
   try {
     const root = document.documentElement;
     return px(root.style.getPropertyValue('--kb-height')) || px(window.getComputedStyle(root).getPropertyValue('--kb-height'));
@@ -313,6 +313,12 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
     document.addEventListener('touchend', onTouchEnd, passive);
     document.addEventListener('touchcancel', onTouchEnd, passive);
     document.addEventListener('click', onClick);
+
+    /* Keys that were up before this box was listening. Their event is over,
+       and useKeyboardInset wrote the height down when it fired. */
+    keys = keyboardHeightNow();
+    lift();
+
     return () => {
       window.removeEventListener('keyboardWillShow', onShow);
       window.removeEventListener('keyboardWillHide', onHide);

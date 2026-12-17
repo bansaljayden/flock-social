@@ -726,11 +726,7 @@ export default function DmDetail({
      time anyone else reads it. */
   const [dmActionRect, setDmActionRect] = React.useState(null);
 
-  /* THE KEYBOARD DOCK, and the DM half of decision 4: the keyboard is up when
-     the thread opens, the caret is in the field, the bar rides on top of the
-     keys and nothing jumps. It was wired to neither screen until 2026-09-05,
-     so `hooks/useKeyboardComposer.js` sat finished, documented and tested with
-     no caller but its own test.
+  /* THE KEYBOARD DOCK: the bar rides on top of the keys and nothing jumps.
 
      THE THREE TRAPS, WRITTEN OUT IN FULL IN ChatDetail.js AND NAMED HERE.
      The committed inset is spent on this column and never on MessageList's

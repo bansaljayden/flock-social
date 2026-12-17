@@ -105,6 +105,7 @@ const isImported = (pkgName, specifiers) =>
 const USED_WITHOUT_AN_IMPORT = {
   '@capacitor/core': 'The native bridge, and a required peer of every Capacitor plugin.',
   '@capacitor/ios': 'The native iOS platform. Consumed by the Xcode project, never by JS.',
+  '@capacitor/keyboard': 'Its native half resizes nothing and dispatches keyboardWillShow/WillHide on window, which is all src/ listens to.',
   '@capacitor/cli': 'Build-time CLI (`npx cap sync`). Belongs in devDependencies; moving it is a native-build change, not a bundle one.',
   '@capacitor-firebase/app': 'Native peer of @capacitor-firebase/messaging. Registered in the iOS project.',
   'react-scripts': 'The build and test toolchain itself.',

@@ -45,6 +45,7 @@ const { render, screen, fireEvent, renderHook, act } = require('@testing-library
 const ChatInputBar = require('../components/chat/ChatInputBar').default;
 const {
   default: useKeyboardComposer,
+  KEYBOARD_HIDE_MS,
   KEYBOARD_SHOW_MS,
 } = require('../hooks/useKeyboardComposer');
 const { hapticTap } = require('../services/haptics');
@@ -536,7 +537,7 @@ describe('the buttons are wired to their props', () => {
 // screens no longer focus on entry, but ChatInputBar's autoFocus still exists
 // and a field elsewhere can hand the keyboard over), and that is the one case
 // no event covers: the rise is over before anything is listening. And the hook
-// holds two viewport listeners, two bridge handles, a focusout listener and a
+// holds two viewport listeners, three window listeners, a focusout listener and a
 // 250ms timer, all of which have to be gone when the screen is.
 
 const installViewport = (height) => {
@@ -556,33 +557,22 @@ const installViewport = (height) => {
   return vv;
 };
 
-// The Capacitor Keyboard plugin is not installed (decision 1 in the hook), so
-// the device path is reached the way the hook reaches it on a real build:
-// through `window.Capacitor.Plugins`.
-const installKeyboardPlugin = () => {
-  const on = {};
-  const handles = [];
-  const keyboard = {
-    setResizeMode: jest.fn(() => Promise.resolve()),
-    addListener: (name, fn) => {
-      on[name] = fn;
-      const handle = { remove: jest.fn() };
-      handles.push(handle);
-      return Promise.resolve(handle);
-    },
-    hide: jest.fn(() => Promise.resolve()),
-  };
-  window.Capacitor = { isNativePlatform: () => true, Plugins: { Keyboard: keyboard } };
-  return { keyboard, on, handles };
+// The keyboard as the iPhone app has it: the native half dispatches events on
+// window with the height copied onto the event (Keyboard.m), and the plugin
+// object is a proxy that answers every property with a bridge call, `then`
+// included. Nothing here may be loaded or awaited for the bar to move.
+const keys = (name, height) => {
+  const event = new Event(name);
+  if (height !== undefined) event.keyboardHeight = height;
+  act(() => { window.dispatchEvent(event); });
 };
-
-// The device path awaits four bridge calls before it is listening, and each is
-// one microtask. Draining them by hand is what makes "the listener bound late"
-// a thing a test can express.
-const settleBridge = async () => {
-  await act(async () => {
-    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+const asIPhone = () => {
+  const touched = [];
+  const Keyboard = new Proxy({}, {
+    get: (_, prop) => { touched.push(String(prop)); return () => new Promise(() => {}); },
   });
+  window.Capacitor = { isNativePlatform: () => true, Plugins: { Keyboard } };
+  return touched;
 };
 
 describe('the keyboard dock reads the state the chat opens into', () => {
@@ -605,58 +595,99 @@ describe('the keyboard dock reads the state the chat opens into', () => {
     expect(result.current.transitioning).toBe(false);
   });
 
-  test('the plugin binds late, and the state is read the moment it does', async () => {
-    // The exact hole: the rise happens while the four bridge calls are in
-    // flight, so no listener hears it, and the viewport read at mount saw
-    // nothing because the WebView was still resizing itself in step with it.
-    const vv = installViewport(window.innerHeight);
-    installKeyboardPlugin();
-    const { result } = renderHook(() => useKeyboardComposer());
-    expect(result.current.bottomInset).toBe(0);
-
-    vv.height = window.innerHeight - 336;
-    await settleBridge();
-
-    expect(result.current.bottomInset).toBe(336);
-  });
-
-  test('a will-show naming the height that read already applied moves nothing twice', async () => {
-    const vv = installViewport(window.innerHeight);
-    const plugin = installKeyboardPlugin();
-    const bar = document.createElement('div');
-    const { result } = renderHook(() => useKeyboardComposer());
-    act(() => { result.current.registerBar(bar); });
-
-    vv.height = window.innerHeight - 336;
-    await settleBridge();
-    expect(result.current.bottomInset).toBe(336);
-
-    act(() => { plugin.on.keyboardWillShow({ keyboardHeight: 336 }); });
-
-    expect(result.current.bottomInset).toBe(336);
-    expect(result.current.transitioning).toBe(false);
-    expect(bar.style.transform).toBe('');
-  });
-
-  test('and a height that is genuinely different still moves', async () => {
-    // The other side of that guard: the emoji keyboard changes height while
-    // open and reports a second will-show, which has to run the whole slide.
-    const vv = installViewport(window.innerHeight);
-    const plugin = installKeyboardPlugin();
-    const bar = document.createElement('div');
-    const { result } = renderHook(() => useKeyboardComposer());
-    act(() => { result.current.registerBar(bar); });
-
-    vv.height = window.innerHeight - 336;
-    await settleBridge();
-
+  test('on an iPhone the first will-show after the mount moves the bar, with no plugin loaded', () => {
+    // What shipped until 2026-12-17: the hook awaited the plugin, the plugin
+    // answered `then`, and the listeners were never bound. The message box
+    // stayed under the keys on every iPhone.
     jest.useFakeTimers();
     try {
-      act(() => { plugin.on.keyboardWillShow({ keyboardHeight: 420 }); });
-      expect(result.current.transitioning).toBe(true);
+      const touched = asIPhone();
+      installViewport(window.innerHeight);   // resize: 'none', so it never changes
+      const bar = document.createElement('div');
+      const { result } = renderHook(() => useKeyboardComposer());
+      act(() => { result.current.registerBar(bar); });
 
+      keys('keyboardWillShow', 336);
+      expect(bar.style.transform).toBe('translate3d(0, -336px, 0)');
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+
+      expect(result.current.bottomInset).toBe(336);
+      expect(result.current.transitioning).toBe(false);
+      expect(bar.style.transform).toBe('');
+      expect(touched).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a viewport that did not move cannot drop the bar behind a keyboard that is up', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      const vv = installViewport(window.innerHeight);
+      const { result } = renderHook(() => useKeyboardComposer());
+      keys('keyboardWillShow', 336);
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+      act(() => { vv.bound.resize(); jest.advanceTimersByTime(100); });
+      expect(result.current.bottomInset).toBe(336);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a keyboard already up on an iPhone is read from the height the shell wrote down', () => {
+    asIPhone();
+    installViewport(window.innerHeight);
+    document.documentElement.style.setProperty('--kb-height', '336px');
+    try {
+      const { result } = renderHook(() => useKeyboardComposer());
+      expect(result.current.bottomInset).toBe(336);
+      expect(result.current.transitioning).toBe(false);
+    } finally {
+      document.documentElement.style.removeProperty('--kb-height');
+    }
+  });
+
+  test('a second will-show naming the same height moves nothing twice, and a different one still moves', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      const bar = document.createElement('div');
+      const { result } = renderHook(() => useKeyboardComposer());
+      act(() => { result.current.registerBar(bar); });
+      keys('keyboardWillShow', 336);
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+
+      keys('keyboardWillShow', 336);
+      expect(result.current.transitioning).toBe(false);
+      expect(bar.style.transform).toBe('');
+
+      // The emoji keyboard changes height while open and reports a second show.
+      keys('keyboardWillShow', 420);
+      expect(result.current.transitioning).toBe(true);
       act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
       expect(result.current.bottomInset).toBe(420);
+      expect(bar.style.transform).toBe('');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('going down, the layout comes first and both elements travel to it', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      const bar = document.createElement('div');
+      const { result } = renderHook(() => useKeyboardComposer());
+      act(() => { result.current.registerBar(bar); });
+      keys('keyboardWillShow', 336);
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+
+      keys('keyboardWillHide');
+      expect(result.current.bottomInset).toBe(0);
+      expect(result.current.transitioning).toBe(true);
+      expect(bar.style.transform).toBe('translate3d(0, 0px, 0)');
+      act(() => { jest.advanceTimersByTime(KEYBOARD_HIDE_MS); });
       expect(result.current.transitioning).toBe(false);
       expect(bar.style.transform).toBe('');
     } finally {
@@ -664,36 +695,106 @@ describe('the keyboard dock reads the state the chat opens into', () => {
     }
   });
 
-  test('unmount releases every listener, every handle and the pending timer', async () => {
+  test('the tail of an interrupted fall does not bury the bar, and a real did-hide still lowers it', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      const { result } = renderHook(() => useKeyboardComposer());
+      keys('keyboardWillShow', 336);
+      act(() => { jest.advanceTimersByTime(2000); });
+      keys('keyboardWillHide');
+      act(() => { jest.advanceTimersByTime(100); });
+      keys('keyboardWillShow', 336);          // tapped back in, part way down
+      act(() => { jest.advanceTimersByTime(150); });
+      keys('keyboardDidHide');                // the fall it interrupted, reporting late
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+      expect(result.current.bottomInset).toBe(336);
+
+      act(() => { jest.advanceTimersByTime(5000); });
+      keys('keyboardDidHide');                // the will-hide never came
+      act(() => { jest.advanceTimersByTime(KEYBOARD_HIDE_MS); });
+      expect(result.current.bottomInset).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('on an iPhone focus leaving the field moves nothing, because the keys say when they go', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      const input = document.createElement('textarea');
+      const { result } = renderHook(() => useKeyboardComposer());
+      act(() => { result.current.registerInput(input); });
+      keys('keyboardWillShow', 336);
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+
+      act(() => { input.dispatchEvent(new Event('focusout')); });   // a tap on Send
+      act(() => { jest.advanceTimersByTime(KEYBOARD_HIDE_MS); });
+      expect(result.current.bottomInset).toBe(336);
+
+      keys('keyboardWillHide');
+      expect(result.current.bottomInset).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a short thread stays put while the bar rises over it, and a long one rides up, clipped under the header', () => {
+    jest.useFakeTimers();
+    try {
+      asIPhone();
+      const list = document.createElement('div');
+      list.appendChild(document.createElement('p'));
+      const size = (scroll, client) => {
+        Object.defineProperty(list, 'scrollHeight', { value: scroll, configurable: true });
+        Object.defineProperty(list, 'clientHeight', { value: client, configurable: true });
+      };
+      const { result } = renderHook(() => useKeyboardComposer());
+      act(() => { result.current.registerList(list); });
+
+      size(600, 600);
+      keys('keyboardWillShow', 300);
+      expect(list.style.transform).toMatch(/^translate3d\(0, -?0px, 0\)$/);
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+      keys('keyboardWillHide');
+      act(() => { jest.advanceTimersByTime(KEYBOARD_HIDE_MS); });
+
+      size(2000, 600);
+      keys('keyboardWillShow', 300);
+      expect(list.style.transform).toBe('translate3d(0, -300px, 0)');
+      expect(list.style.clipPath).toBe('inset(300px 0px 0px 0px)');
+      act(() => { jest.advanceTimersByTime(KEYBOARD_SHOW_MS); });
+      expect(list.style.clipPath).toBe('');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('unmount releases every listener and the pending timer', () => {
+    asIPhone();
     const vv = installViewport(window.innerHeight);
-    const plugin = installKeyboardPlugin();
     const input = document.createElement('textarea');
     const removeInputListener = jest.spyOn(input, 'removeEventListener');
-
+    const bar = document.createElement('div');
     const { result, unmount } = renderHook(() => useKeyboardComposer());
-    act(() => { result.current.registerInput(input); });
-    await settleBridge();
-
+    act(() => { result.current.registerInput(input); result.current.registerBar(bar); });
     expect(Object.keys(vv.bound).sort()).toEqual(['resize', 'scroll']);
-    expect(plugin.handles).toHaveLength(2);
 
     jest.useFakeTimers();
     try {
-      act(() => { plugin.on.keyboardWillShow({ keyboardHeight: 300 }); });
+      keys('keyboardWillShow', 300);
       expect(jest.getTimerCount()).toBeGreaterThan(0);
-
       unmount();
-
       expect(jest.getTimerCount()).toBe(0);
       expect(vv.bound).toEqual({});
-      plugin.handles.forEach((handle) => expect(handle.remove).toHaveBeenCalledTimes(1));
-      // The whole app's keyboard depends on this one going back — to the app's
-      // baseline, which is `none` (declared in capacitor.config.ts), not
-      // `native`. Restoring `native` here left every screen the composer had
-      // been opened from resizing its WebView on each keyboard change,
-      // including the accessory-bar toggles iOS fires per keystroke.
-      expect(plugin.keyboard.setResizeMode).toHaveBeenLastCalledWith({ mode: 'none' });
       expect(removeInputListener).toHaveBeenCalledWith('focusout', expect.any(Function));
+
+      const at = bar.style.transform;
+      keys('keyboardWillShow', 420);
+      keys('keyboardWillHide');
+      expect(bar.style.transform).toBe(at);
+      expect(jest.getTimerCount()).toBe(0);
     } finally {
       jest.useRealTimers();
     }

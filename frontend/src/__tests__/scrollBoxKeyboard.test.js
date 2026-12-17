@@ -230,6 +230,15 @@ describe('the keys come up', () => {
     expect(region.getBoundingClientRect().bottom).toBe(KEYS_TOP - KEYS_GAP);
   });
 
+  test('keys that were up before the screen opened are known, so the first field touched is lifted', () => {
+    // The show event is over by the time this box listens. useKeyboardInset
+    // wrote the height down when it fired.
+    document.documentElement.style.setProperty('--kb-height', `${KEYS}px`);
+    const { region, field } = laidOut();
+    act(() => { field.focus(); });
+    expect(region.getBoundingClientRect().bottom).toBeLessThanOrEqual(KEYS_TOP - KEYS_GAP);
+  });
+
   test('the rise runs on the keyboard\'s own curve and time, frame by frame', () => {
     reduced = false;
     const frames = [];
