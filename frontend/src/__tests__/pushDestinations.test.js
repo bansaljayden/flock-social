@@ -306,9 +306,33 @@ describe('every type the app declares has somewhere to go', () => {
     expect(FIREBASE_SERVICE).toContain("if (type === 'moderation_report') return '/admin/moderation';");
   });
 
-  test('an accepted request opens You, where the friend count it changed is printed', () => {
+  test('an accepted request names the friend whose chat it opens, on both paths', () => {
     expect(intentFromData({ type: 'friend_accepted', fromUserId: '4' }))
-      .toEqual({ screen: 'friends', tab: 'profile', type: 'friend_accepted' });
+      .toEqual({ screen: 'friends', tab: 'profile', friendId: 4, type: 'friend_accepted' });
+    expect(intentFromUrl('/?tab=you&friend=4'))
+      .toEqual({ screen: 'friends', tab: 'profile', friendId: 4, type: 'link' });
+    // Nobody usable named: You, as before.
+    for (const fromUserId of [undefined, '', '0', 'abc']) {
+      expect(intentFromData({ type: 'friend_accepted', fromUserId }))
+        .toEqual({ screen: 'friends', tab: 'profile', type: 'friend_accepted' });
+    }
+    expect(intentFromUrl('/?tab=you&friend=0')).toEqual({ screen: 'friends', tab: 'profile', type: 'link' });
+    // A score that changed is about the reader, whoever marked it.
+    expect(intentFromData({ type: 'attendance_marked', flockId: '3', fromUserId: '4' }))
+      .toEqual({ screen: 'friends', tab: 'profile', type: 'attendance_marked' });
+  });
+
+  test("the new friend's chat is opened by the one opener that names it, and only for a friend", () => {
+    // Straight to { screen: 'dm' } drew a thread nobody had written in under
+    // the name "Unknown": a thread is named after its messages. The browser
+    // suite (tools/e2e/chat.spec.js) drives the tap itself.
+    const start = APP.indexOf('if (!pushNewFriendId || !authUser?.id) return undefined;');
+    expect(start).toBeGreaterThan(-1);
+    const effect = APP.slice(start, APP.indexOf('}, [pushNewFriendId, authUser?.id, onYouPage]);', start));
+    expect(effect.length).toBeLessThan(1200);
+    expect(effect).toContain('getFriends()');
+    expect(effect).toMatch(/if \(!friend\) return;[\s\S]*startNewDmWithUserRef\.current\(friend\);/);
+    expect(effect).toContain('if (!onYouPage) { setPushNewFriendId(null); return undefined; }');
   });
 
   test('a friend request opens Add Friends on the request itself', () => {

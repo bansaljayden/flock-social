@@ -129,7 +129,10 @@ test('the types that used to resolve to nothing now have a destination', () => {
   // This one did nothing at all when tapped: '/' on the link side and null out
   // of the client's intent parser.
   assert.strictEqual(deepLinkPath({ type: 'moderation_report', reportId: '3' }), '/admin/moderation');
-  assert.strictEqual(deepLinkPath({ type: 'friend_accepted', fromUserId: '4' }), '/?tab=you');
+  // The chat with the new friend, by way of You. With nobody to name, You.
+  assert.strictEqual(deepLinkPath({ type: 'friend_accepted', fromUserId: '4' }), '/?tab=you&friend=4');
+  assert.strictEqual(deepLinkPath({ type: 'friend_accepted' }), '/?tab=you');
+  assert.strictEqual(deepLinkPath({ type: 'friend_accepted', fromUserId: '4&dm=9' }), '/?tab=you');
   assert.strictEqual(deepLinkPath({ type: 'availability_pulse', fromUserId: '4' }), '/?tab=home');
   // A cancellation whose flock is already deleted carries no id on purpose:
   // there is no row for the visibility gate and no screen to open.
@@ -939,6 +942,8 @@ test('the type map still routes a notification sent before data.link existed', a
     [{ type: 'dm_message', senderId: '8' }, 'https://flockcorp.com/?dm=8'],
     [{ type: 'friend_request' }, 'https://flockcorp.com/?tab=requests'],
     [{ type: 'friend_accepted' }, 'https://flockcorp.com/?tab=you'],
+    [{ type: 'friend_accepted', fromUserId: '4' }, 'https://flockcorp.com/?tab=you&friend=4'],
+    [{ type: 'friend_accepted', fromUserId: '4&dm=9' }, 'https://flockcorp.com/?tab=you'],
     [{ type: 'availability_pulse' }, 'https://flockcorp.com/?tab=home'],
     [{ type: 'attendance_marked', flockId: '3' }, 'https://flockcorp.com/?tab=you'],
     [{ type: 'crowd_alert', flockId: '3' }, 'https://flockcorp.com/?flock=3'],

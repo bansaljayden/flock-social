@@ -1154,6 +1154,55 @@ test.describe('direct messages, with two people watching them', () => {
 
   // Last in the group on purpose: it reloads Eli with a stand-in Notification
   // object, and nothing after it should inherit that.
+  // The link a tapped "accepted your friend request" opens. Eli and Fay are
+  // friends here and have never written, which is the thread that has nothing
+  // in it to take a name from.
+  test('a tapped "accepted your friend request" opens the chat with that friend, by name', async () => {
+    const before = errors.length;
+    const client = new Client({ connectionString: PG_URL });
+    await client.connect();
+    let fayId;
+    let deeId;
+    try {
+      const idOf = async (name) => (await client.query('SELECT id FROM users WHERE name = $1', [name])).rows[0].id;
+      const eliId = await idOf(eli.name);
+      fayId = await idOf(fay.name);
+      deeId = await idOf(dee.name);
+      await client.query(
+        `INSERT INTO friendships (requester_id, addressee_id, status) SELECT $1, $2, 'accepted'
+          WHERE NOT EXISTS (SELECT 1 FROM friendships WHERE (requester_id = $1 AND addressee_id = $2) OR (requester_id = $2 AND addressee_id = $1))`,
+        [eliId, fayId]
+      );
+    } finally {
+      await client.end();
+    }
+
+    await eli.page.goto(`/?tab=you&friend=${fayId}`);
+    await expect(eli.page.getByRole('heading', { name: `Chat with ${fay.name}` })).toBeVisible({ timeout: 30_000 });
+    await expect(composer(eli.page)).toBeEnabled();
+    // Still there, and still named, once the conversation list has answered.
+    await eli.page.waitForTimeout(3_000);
+    await expect(eli.page.getByRole('heading', { name: `Chat with ${fay.name}` })).toBeVisible();
+    await eli.page.screenshot({ path: test.info().outputPath('accepted-opens-chat.png') });
+
+    // A friend you have been writing to opens on what was said.
+    await eli.page.goto(`/?tab=you&friend=${deeId}`);
+    await expect(eli.page.getByRole('heading', { name: dee.name, exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(eli.page.getByText('hi, it is Dee').first()).toBeVisible({ timeout: 20_000 });
+
+    // Somebody who is not a friend: You, and no chat.
+    await dee.page.goto(`/?tab=you&friend=${fayId}`);
+    await expect(dee.page.getByRole('button', { name: 'You', exact: true })).toBeVisible({ timeout: 30_000 });
+    await dee.page.waitForTimeout(3_000);
+    await expect(composer(dee.page)).toHaveCount(0);
+
+    // A link stays in the address bar, so a reload after it opens it again.
+    // The next test starts with one, from the app itself.
+    await eli.page.goto('/app');
+    await dee.page.goto('/app');
+    expect(errors.slice(before)).toEqual([]);
+  });
+
   test('a thread you have written in asks about notifications once, and only from its button', async () => {
     const before = errors.length;
     test.setTimeout(120_000);

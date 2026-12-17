@@ -84,6 +84,9 @@ function targetUrl(data) {
     raw = d.link;
   } else if (d.type === 'dm_message' && d.senderId) {
     raw = '/?dm=' + encodeURIComponent(d.senderId);
+  } else if (d.type === 'friend_accepted' && /^\d+$/.test(String(d.fromUserId || ''))) {
+    // You, and then the chat with the new friend.
+    raw = '/?tab=you&friend=' + d.fromUserId;
   } else if (TAB_TYPES[d.type]) {
     raw = TAB_TYPES[d.type];
   } else if (d.type === 'flock_invite' && d.flockId) {
