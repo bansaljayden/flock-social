@@ -22,7 +22,7 @@ jest.mock('@capacitor/geolocation', () => ({
     checkPermissions: (...args) => mockProbe(...args),
     getCurrentPosition: (...args) => mockPluginBehaviour(...args),
   },
-}), { virtual: true });
+}));
 
 const flush = async () => {
   for (let i = 0; i < 25; i += 1) {

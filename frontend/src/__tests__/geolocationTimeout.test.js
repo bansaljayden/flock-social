@@ -27,7 +27,7 @@ jest.mock('@capacitor/geolocation', () => ({
     checkPermissions: (...args) => mockProbe(...args),
     getCurrentPosition: (...args) => mockPluginBehaviour(...args),
   },
-}), { virtual: true });
+}));
 
 /* The plugin arrives through a dynamic import, so every answer is at least
    three microtask turns behind the call. Draining the queue is what a real
