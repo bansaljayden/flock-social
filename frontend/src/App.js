@@ -10466,6 +10466,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // the dashboard, so an owner who then leaves is not pulled back.
   const [pushTablesIntent, setPushTablesIntent] = useState(false);
   const pushTablesReachedRef = useRef(false);
+  // Who accepted, from a tapped "accepted your friend request", held until the
+  // friends list names them (see the effect below startNewDmWithUser).
+  const [pushNewFriendId, setPushNewFriendId] = useState(null);
   // The plan a tapped "Votes are in" asked to open on its vote panel, held
   // for the open-thread clear further down (see its twin beside it).
   const pushVotesForRef = useRef(null);
@@ -10546,6 +10549,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } else if (intent.screen === 'friends') {
       setCurrentTab('profile');
       setCurrentScreen('main');
+      setPushNewFriendId(intent.friendId || null);
     } else if (intent.screen === 'addFriends') {
       // "X wants to be friends", tapped: Add Friends on the request itself,
       // reached from You, which is where Back then goes. Entering the screen
@@ -18222,6 +18226,34 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDmModalResults([]);
     setCurrentScreen('dmDetail');
   }, [directMessages, deletedDmUserIds, settleFromServer]);
+
+  // "X ACCEPTED YOUR FRIEND REQUEST", TAPPED. It used to stop on You, with
+  // nothing there to do about it. The chat is opened the way Message opens it
+  // everywhere else, so it has their name and photo before anybody has written
+  // in it. The friends list says who they are, and also whether they still are
+  // a friend of the account signed in now: a notification outlives both. When
+  // it does not name them, or does not load, the tap stays on You. Anybody who
+  // has moved on from You before it answers is left where they went.
+  const startNewDmWithUserRef = useRef(startNewDmWithUser);
+  startNewDmWithUserRef.current = startNewDmWithUser;
+  const onYouPage = currentTab === 'profile' && currentScreen === 'main';
+  useEffect(() => {
+    if (!pushNewFriendId || !authUser?.id) return undefined;
+    if (!onYouPage) { setPushNewFriendId(null); return undefined; }
+    let left = false;
+    getFriends()
+      .then((d) => {
+        if (left) return;
+        const friend = (Array.isArray(d.friends) ? d.friends : []).find((f) => String(f.id) === String(pushNewFriendId));
+        setPushNewFriendId(null);
+        if (!friend) return;
+        setFriendStatuses((prev) => ({ ...prev, [friend.id]: 'accepted' }));
+        setCurrentTab('chat');
+        startNewDmWithUserRef.current(friend);
+      })
+      .catch(() => { if (!left) setPushNewFriendId(null); });
+    return () => { left = true; };
+  }, [pushNewFriendId, authUser?.id, onYouPage]);
 
   // The New Message sheet lives in ./components/NewDmModal.js now. It was
   // declared here and mounted as an element, so every render rebuilt its type
