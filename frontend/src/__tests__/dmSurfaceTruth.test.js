@@ -25,7 +25,7 @@ test('a reconnect keeps the thread this session already read', () => {
   // on threads started here (dmNewThreadSurvivesRefresh.test.js runs it).
   const i = app.indexOf('const loadDmConversations = useCallback');
   const fn = app.slice(i, app.indexOf('}, []); // eslint-disable-line', i));
-  expect(fn).toMatch(/setDirectMessages\(prev => startedHere\(prev\)\.concat\(fresh\.map\(c => \{/);
+  expect(fn).toMatch(/setDirectMessages\(prev => withWaiting\(startedHere\(prev\)\.concat\(fresh\.map\(c => \{/);
   expect(fn).toMatch(/messages: old && old\.messages && old\.messages\.length \? old\.messages : \[\],/);
 });
 

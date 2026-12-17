@@ -259,6 +259,7 @@ import { withSupportAddress } from './components/ui/SupportAddress';
 import NewerBuildNote from './components/ui/NewerBuildNote';
 import { useStableFn } from './components/chat/useStableFn';
 import { localeDate, localeDateTime, localeTime } from './lib/localeFormat';
+import { asWaiting, canGoWithRequest, dropWaiting, firstMessageOutcome, foldWaiting } from './lib/firstMessage';
 import { isTextEntryField, isCoarsePointer } from './lib/textEntry';
 import { nextKeyGaps, searchWaitMs } from './lib/searchCadence';
 import { formatDistance } from './lib/distance';
@@ -2527,6 +2528,23 @@ const mapDmRow = (m, myId) => ({
   ...(m.client_id ? { clientId: m.client_id } : {}),
 });
 
+// The bubble for a first message the server is holding on a friend request, as
+// GET /api/dm names it (lib/firstMessage.js foldWaiting).
+const waitingBubble = (w, myId) => asWaiting({
+  id: `temp-first-${w.userId}`,
+  sender: 'You',
+  senderId: myId,
+  text: w.message,
+  time: localeTime(new Date(w.sentAt), [], { hour: 'numeric', minute: '2-digit' }),
+  sentAt: w.sentAt || null,
+  message_type: 'text',
+  venue_data: null,
+  image_url: null,
+  reactions: [],
+  reply_to: null,
+  ...(w.clientId ? { clientId: w.clientId } : {}),
+}, Date.now());
+
 const mapFlockRow = (m, myId) => ({
   id: m.id,
   sender: String(m.sender_id) === String(myId) ? 'You' : (m.sender_name || 'Unknown'),
@@ -2665,10 +2683,12 @@ const heldBeforeDrop = (snapshot, { flockId = null, dmId = null } = {}) => {
 const mergeHistory = (local, history, { keepOlder = false, drop = null, held = null, reach = held } = {}) => {
   const hist = dropRetracted(history || [], drop);
   const mine = local || [];
-  const settled = (m) => !m.pending && !m.failed;
+  // A first message waiting on a friend request is no more settled than one
+  // still sending: the server holds it, and not in the conversation.
+  const settled = (m) => !m.pending && !m.failed && !m.waiting;
   // Point 1 above, decided by sendLandedAs: the caller's own row, issued after
   // the send began, one row per send, never a row already on screen.
-  const waiting = mine.filter((m) => m.pending || m.failed);
+  const waiting = mine.filter((m) => !settled(m));
   const landed = landedSends(waiting, hist, mine.filter((m) => settled(m) && isServerId(m.id)).map((m) => m.id));
   const unsettled = waiting.filter((m) => !landed.has(m));
 
@@ -7270,10 +7290,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // Never older than what is already written about them.
     if (infoAt !== undefined && (written.at.get(String(id)) || 0) > infoAt) return;
     written.at.set(String(id), infoAt !== undefined ? infoAt : ++written.now);
-    const row = { id, name: user.name || '', profile_image_url: user.profile_image_url || null, created_at: user.created_at || new Date().toISOString() };
+    const row = { id, name: user.name || '', profile_image_url: user.profile_image_url || null, created_at: user.created_at || new Date().toISOString(), first_message: user.first_message || null };
     setFriendStatuses(prev => ({ ...prev, [id]: status }));
+    // A request already listed keeps its row, and takes the message when one
+    // has been added to it since.
     setPendingRequests(prev => (status === 'incoming'
-      ? (prev.some(r => r.id === id) ? prev : [row, ...prev])
+      ? (prev.some(r => r.id === id) ? (row.first_message ? prev.map(r => (r.id === id ? { ...r, first_message: row.first_message } : r)) : prev) : [row, ...prev])
       : prev.filter(r => r.id !== id)));
     setOutgoingRequests(prev => (status === 'pending'
       ? (prev.some(r => r.id === id) ? prev : [row, ...prev])
@@ -7766,6 +7788,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // server took before this Cancel, which 'pending' would leave on Sent.
       if (movedSince()) settleFromServer(request || { id: userId });
       else applyRelationship(request || { id: userId }, 'none');
+      // The message the request was carrying went with it.
+      setDirectMessages(prev => dropWaiting(prev, userId, selectedDmIdRef.current));
     } catch (err) {
       // They accepted it while this list was stale. The friendship stays, and
       // the row goes where a friend's row goes.
@@ -14974,7 +14998,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const unsubReq = onFriendRequestReceived((data) => {
       if (!data || data.fromUserId === undefined || data.fromUserId === null) return;
       const photo = data.fromUserImage ?? data.fromUserPhoto ?? data.profile_image_url ?? null;
-      applyRelationship({ id: data.fromUserId, name: data.fromUserName, profile_image_url: typeof photo === 'string' ? photo : null }, 'incoming');
+      applyRelationship({ id: data.fromUserId, name: data.fromUserName, profile_image_url: typeof photo === 'string' ? photo : null, first_message: typeof data.firstMessage === 'string' ? data.firstMessage : null }, 'incoming');
       showToast(`${data.fromUserName} sent you a friend request`);
     });
 
@@ -18131,22 +18155,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (existingDm) {
       setSelectedDmId(existingDm.userId);
     } else {
-      // Auto-send friend request when starting a new DM.
-      //
-      // "Already friends" and "already sent" both come back as 200s from
-      // routes/friends.js, so anything that lands here is a real refusal:
-      // offline, blocked, or an unverified address. It used to be swallowed,
-      // which left the user in a new chat believing they had added the person
-      // while no request existed anywhere. The chat itself is fine, so the
-      // sentence says which half missed and where to finish it.
-      sendFriendRequest(user.id).catch((err) => {
-        if (err?.sessionExpired) return;
-        // An unconfirmed address gets the sheet that fixes it, as every
-        // other friend door does, rather than a toast with no button.
-        if (needsEmailVerification(err, 'add friends')) return;
-        const lead = "Your message is here, but the friend request didn't send.";
-        showToast(`${lead} ${userMessage(err, 'You can add them from their profile.')}`, 'error');
-      });
+      // OPENING A CHAT ASKS NOBODY ANYTHING. It used to send a friend request
+      // on the tap, so looking at a thread and backing out had already rung
+      // the other person's phone, with nothing said. The request goes with the
+      // first message now (sendWithRequest), so what is read here is only
+      // where the two of you stand, for the line the empty thread shows.
+      if (friendStatusesRef.current[user.id] !== 'accepted') settleFromServer(user);
       // Un-delete if previously deleted
       if (deletedDmUserIds.includes(user.id)) {
         const updated = deletedDmUserIds.filter(id => id !== user.id);
@@ -18178,7 +18192,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDmSearchText('');
     setDmModalResults([]);
     setCurrentScreen('dmDetail');
-  }, [directMessages, deletedDmUserIds, showToast, needsEmailVerification]);
+  }, [directMessages, deletedDmUserIds, settleFromServer]);
 
   // The New Message sheet lives in ./components/NewDmModal.js now. It was
   // declared here and mounted as an element, so every render rebuilt its type
@@ -18189,6 +18203,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // DM Detail Screen - Inline JSX to prevent focus loss on input
   const selectedDm = directMessages.find(d => d.userId === selectedDmId);
+  // Known not to be friends, so the first message goes with a friend request
+  // (sendWithRequest). Not known yet says nothing.
+  const dmFirstMessageAsks = selectedDmId != null && (friendStatuses[selectedDmId] === 'none' || friendStatuses[selectedDmId] === 'pending');
 
   // THE NEWEST READ OF THE CONVERSATION LIST, by number: historyReadSeqRef's
   // rule, for the list. A list read decides which threads the list holds, and
@@ -18229,6 +18246,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // The first read after a cold launch takes the list asked for beside
   // /api/auth/me (primeBootReads in services/api.js), handed out once; every
   // later read, and that one when nothing was primed, goes out afresh.
+  // Whose account it is, for the bubbles the loader builds. A ref for the same
+  // reason the hidden list is one.
+  const dmOwnIdRef = useRef(authUser?.id);
+  dmOwnIdRef.current = authUser?.id;
   const deletedDmUserIdsRef = useRef(deletedDmUserIds);
   deletedDmUserIdsRef.current = deletedDmUserIds;
   const loadDmConversations = useCallback(() => {
@@ -18238,6 +18259,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const overtaken = () => dmListReadSeqRef.current !== turn;
     // And the blocks it cannot know about (above).
     const since = retractionsRef.current.seq;
+    const askedAt = Date.now();
     setDmsLoading(true);
     setDmsError('');
     return (takeBootRead('dms') || getDMConversations())
@@ -18297,7 +18319,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           && ((Array.isArray(p.messages) && p.messages.length > 0)
             || (selectedDmIdRef.current != null && String(selectedDmIdRef.current) === String(p.userId)))
           && !blockedSinceStart(p));
-        setDirectMessages(prev => startedHere(prev).concat(fresh.map(c => {
+        // The first messages still waiting on a friend request, which the list
+        // does not hold (foldWaiting). An older server names none.
+        const withWaiting = (rows) => (Array.isArray(data.waiting)
+          ? foldWaiting(rows, data.waiting, {
+              askedAt,
+              openId: selectedDmIdRef.current,
+              startedAt: retractionsRef.current.seq,
+              skip: (id) => hidden.includes(id) || blockedSince({ userId: id }),
+              bubbleOf: (w) => waitingBubble(w, dmOwnIdRef.current),
+            })
+          : rows);
+        setDirectMessages(prev => withWaiting(startedHere(prev).concat(fresh.map(c => {
           const old = Array.isArray(prev) ? prev.find(p => p.userId === c.userId) : null;
           if (blockedSince(c)) return old || null;
           return {
@@ -18310,7 +18343,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             lastMessageIsYou: c.lastMessageIsYou,
             unread: c.unread,
           };
-        }).filter(Boolean)));
+        }).filter(Boolean))));
       })
       // The list already on screen is left alone, exactly as loadFlocks leaves
       // its own. The empty state is what has to be suppressed, not the data.
@@ -18601,6 +18634,69 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // screen looking sent until the next reload quietly removed it.
   const dmEchoRef = useRef(new Map());
 
+  // THE FIRST MESSAGE TO SOMEBODY WHO IS NOT A FRIEND GOES WITH THE FRIEND
+  // REQUEST (lib/firstMessage.js). The server has just refused this send
+  // because the two are not connected, so the words go again on a request and
+  // the bubble waits there for the answer. A photo or a place cannot ride on
+  // one, and is left failed under the notice that says how to start.
+  const transmitDmRef = useRef(null);
+  const sendWithRequest = useCallback(async (userId, tempId, payload) => {
+    const mark = (change) => setDirectMessages(prev => prev.map(d => (d.userId === userId
+      ? { ...d, messages: d.messages.map(m => (m.id === tempId ? change(m) : m)) }
+      : d)));
+    const failed = (m) => ({ ...m, pending: false, failed: true });
+    const standing = (on) => setDmNotConnected(prev => {
+      if (!!prev[userId] === on) return prev;
+      const next = { ...prev };
+      if (on) next[userId] = true; else delete next[userId];
+      return next;
+    });
+    // `afterAccept`: this is the send that followed an answer of "friends
+    // now", refused all the same. Asked again it would go round for ever.
+    if (!canGoWithRequest(payload) || payload.afterAccept) {
+      standing(true);
+      mark(failed);
+      return;
+    }
+    const row = directMessagesRef.current.find(d => d.userId === userId);
+    const person = { id: userId, name: row?.name, profile_image_url: row?.image || null };
+    const askedAt = relationshipWrittenRef.current.now;
+    try {
+      const answer = await sendFriendRequest(userId, { message: payload.text, client_id: payload.client_id });
+      const outcome = firstMessageOutcome(answer);
+      // News about them while the answer was out (their accept, on the socket)
+      // is newer than it: handleSendFriendRequest's rule.
+      const moved = (relationshipWrittenRef.current.at.get(String(userId)) || 0) > askedAt;
+      if (answer?.status === 'accepted') applyRelationship(person, 'accepted');
+      else if (moved) settleFromServer(person);
+      else if (answer?.status === 'pending') applyRelationship(person, 'pending');
+      if (outcome === 'waiting') {
+        standing(false);
+        mark(m => asWaiting(m, Date.now()));
+      } else if (outcome === 'send') {
+        standing(false);
+        setDirectMessages(prev => prev.map(d => (d.userId === userId ? { ...d, messages: d.messages.filter(m => m.id !== tempId) } : d)));
+        transmitDmRef.current(userId, { ...payload, afterAccept: true });
+      } else {
+        mark(failed);
+        if (outcome === 'already') {
+          showToast(`${row?.name || 'They'} already ${row?.name ? 'has' : 'have'} a message from you with your friend request. You can write more once they accept.`);
+          // It was written on another device, so it is not in this thread yet.
+          if (loadDmConversationsRef.current) loadDmConversationsRef.current();
+        } else {
+          standing(true);
+        }
+      }
+    } catch (err) {
+      mark(failed);
+      if (err?.sessionExpired) return;
+      // An unconfirmed address gets the sheet that fixes it, as every other
+      // friend door does, rather than a toast with no button.
+      if (needsEmailVerification(err, 'message new people')) return;
+      showToast(userMessage(err, "That message didn't send. Tap it to retry."), 'error');
+    }
+  }, [applyRelationship, settleFromServer, needsEmailVerification, showToast]);
+
   // One DM transmission: optimistic bubble, then socket when connected (echo
   // reconciled) or REST when not. Both persist server-side, so exactly one of
   // them runs — sending on both stores the message twice.
@@ -18717,18 +18813,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // api.js words the offline, unreachable and timeout cases; the server
         // words a moderation refusal. Keep the bubble (the photo is IN it) so
         // retry is one tap and nobody has to pick the picture again.
-        // "Not connected" is not a transient failure, so it does not get the
-        // retry wording that implies trying again might work. The thread shows
-        // a standing explanation instead.
+        // "Not connected" is not a transient failure: the message goes with a
+        // friend request instead.
         if (NOT_CONNECTED_HINT.test(err?.message || '')) {
-          setDmNotConnected(prev => (prev[userId] ? prev : { ...prev, [userId]: true }));
-        } else {
-          showToast(userMessage(err, "That message didn't send. Tap it to retry."), 'error');
+          sendWithRequest(userId, tempId, { ...payload, client_id: clientId });
+          return;
         }
+        showToast(userMessage(err, "That message didn't send. Tap it to retry."), 'error');
         settle({ pending: false, failed: true });
       });
     }
-  }, [authUser, showToast]);
+  }, [authUser, showToast, sendWithRequest]);
+  transmitDmRef.current = transmitDm;
 
   const sendDmMessage = useCallback((opts = {}) => {
     // An explicit opts.text of '' means "this send carries no text" (a photo).
@@ -18922,17 +19018,17 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
          A toast with no correlation id is imprecise, but an imprecise
          explanation beats none. */
       // The socket twin of the REST branch in transmitDm. Same refusal, same
-      // standing explanation instead of a toast that outlives nothing. The
-      // channel carries no correlation id, so this marks the conversations
-      // that actually have a send in flight, in practice the one open thread.
+      // answer: the message goes with a friend request. A refused send names
+      // itself (`client_id`); a server that does not name it can only mean the
+      // oldest one in flight.
       if (NOT_CONNECTED_HINT.test(message) && dmEchoRef.current.size > 0) {
-        const waiting = [...dmEchoRef.current.values()].map(p => p.userId);
-        setDmNotConnected(prev => {
-          const next = { ...prev };
-          let changed = false;
-          for (const id of waiting) { if (!next[id]) { next[id] = true; changed = true; } }
-          return changed ? next : prev;
-        });
+        const inFlight = [...dmEchoRef.current.entries()];
+        const refused = data.client_id ? inFlight.find(([, p]) => p.payload.clientId === data.client_id) : inFlight[0];
+        if (!refused) return;
+        const [tempId, { userId, payload, timer }] = refused;
+        clearTimeout(timer);
+        dmEchoRef.current.delete(tempId);
+        sendWithRequest(userId, tempId, { ...payload, client_id: payload.clientId });
         return;
       }
       /* ONLY A SENTENCE WRITTEN FOR PEOPLE IS SHOWN (lib/socketRefusals.js).
@@ -18949,7 +19045,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       }
       showToast(shown, 'error');
     });
-  }, [authUser?.id, showToast]);
+  }, [authUser?.id, showToast, sendWithRequest]);
 
   // Listen for real-time DMs
   useEffect(() => {
@@ -22706,6 +22802,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         reloadDmMessages,
         dmNavOpen,
         dmNotConnected,
+        dmFirstMessageAsks,
         dmPendingImage,
         dmPinnedVenue,
         dmReactions,

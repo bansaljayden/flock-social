@@ -21,6 +21,8 @@
  *   cd frontend && CI=true npx react-scripts test --watchAll=false --testPathPattern dmNewThreadSurvivesRefresh
  */
 
+import { asWaiting, foldWaiting } from '../lib/firstMessage';
+
 const fs = require('fs');
 const path = require('path');
 
@@ -106,15 +108,19 @@ function dmList({ threads = [], deleted = [] } = {}) {
     retractedSince: H.retractedSince,
     // The thread last opened, as the render before the answer left it.
     selectedDmIdRef: { get current() { return state.selected; } },
+    foldWaiting,
+    waitingBubble: (w) => asWaiting({ id: `temp-first-${w.userId}`, text: w.message, clientId: w.clientId }, 1),
+    dmOwnIdRef: { current: 1 },
   });
   const start = (user) => run(`${callback('startNewDmWithUser')}\nreturn startNewDmWithUser;`, {
     useCallback: (fn) => fn,
     retractionsRef,
     directMessages: state.threads,
     deletedDmUserIds: state.deleted,
-    sendFriendRequest: () => Promise.resolve(),
-    showToast: noop,
-    needsEmailVerification: () => false,
+    // Opening a thread asks nobody anything: a sendFriendRequest here is a
+    // ReferenceError. Where the two stand is read, for the empty thread's line.
+    friendStatusesRef: { current: {} },
+    settleFromServer: noop,
     setDeletedDmUserIds: set('deleted'),
     setDirectMessages: set('threads'),
     setSelectedDmId: set('selected'),
@@ -131,6 +137,37 @@ const listed = (list) => list.state.threads.map((d) => d.userId);
 const RIA = { id: 8, name: 'Ria', profile_image_url: 'https://img.test/ria.jpg' };
 
 afterAll(() => localStorage.clear());
+
+describe('a first message waiting on a friend request', () => {
+  // It is on the request and not in the conversation, so the list does not
+  // hold it and the server names it beside the list.
+  const waiting = { userId: 9, name: 'Sam', image: null, message: 'hi Sam', clientId: 'c9', sentAt: AT };
+
+  test('is in the list after a relaunch', async () => {
+    const list = dmList({ threads: [] });
+    const done = list.load();
+    list.reads[0].resolve({ conversations: [conv(5, 'Bo')], waiting: [waiting] });
+    await done;
+    expect(listed(list).sort()).toEqual([5, 9]);
+    const sam = list.state.threads.find((d) => d.userId === 9);
+    expect(sam).toMatchObject({ name: 'Sam', lastMessage: 'hi Sam', lastMessageIsYou: true });
+    expect(sam.messages[0]).toMatchObject({ text: 'hi Sam', waiting: true });
+  });
+
+  test('stays out when the person was hidden or blocked here', async () => {
+    const hidden = dmList({ threads: [], deleted: [9] });
+    const a = hidden.load();
+    hidden.reads[0].resolve({ conversations: [], waiting: [waiting] });
+    await a;
+    expect(listed(hidden)).toEqual([]);
+    const blocked = dmList({ threads: [] });
+    const b = blocked.load();
+    blocked.block(9);
+    blocked.reads[0].resolve({ conversations: [], waiting: [waiting] });
+    await b;
+    expect(listed(blocked)).toEqual([]);
+  });
+});
 
 describe('a thread started on this device and not stored yet', () => {
   test('is still there, and still open, after the reconnect re-reads the list', async () => {

@@ -275,6 +275,16 @@ describe('there is no send button until there is something to send', () => {
     expect(screen.queryByLabelText('Send message')).toBeNull();
   });
 
+  test('the plus has no grey square behind it after a message goes', () => {
+    // Send and the plus are one DOM button to React. Its styles are diffed, so
+    // taking send's fill away has to leave a stated colour and not nothing:
+    // nothing is the browser's own grey button (seen 2026-12-16, both chats).
+    const props = baseProps({ value: 'hi' });
+    const { rerender } = render(React.createElement(ChatInputBar, props));
+    rerender(React.createElement(ChatInputBar, { ...props, value: '' }));
+    expect(screen.getByRole('button', { name: 'More to send' }).style.backgroundColor).toBe('transparent');
+  });
+
   test('a caller with no sheet behind the plus gets no plus', () => {
     // onPlus used to default to a no-op, so the button was drawn for every
     // caller and answered the press with silence on any caller that had not

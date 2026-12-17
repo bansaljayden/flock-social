@@ -18,7 +18,7 @@ test('the declined requester cannot remove the record to start over', () => {
   assert.match(remove, /AND NOT \(status IN \('declined', 'withdrawn'\) AND requester_id = \$1\)/);
   // The first cancel of a declined request withdraws it, so it leaves Sent
   // requests the way a cancelled pending request does.
-  assert.match(remove, /SET status = 'withdrawn' WHERE requester_id = \$1 AND addressee_id = \$2 AND status = 'declined' RETURNING id/);
+  assert.match(remove, /SET status = 'withdrawn', first_message = NULL, first_message_client_id = NULL, first_message_at = NULL WHERE requester_id = \$1 AND addressee_id = \$2 AND status = 'declined' RETURNING id/);
 });
 
 test('reviving a declined request never pushes; the decliner asking back after a withdrawal does, as a first request', () => {
@@ -62,7 +62,9 @@ test('a decline is masked on every read the requester can make, and a revive is 
     revives += 1;
     const after = src.slice(at, at + 1400);
     assert.ok(!/Friend request sent to/.test(after), 'a revive must not word its answer differently from a pending row');
-    assert.ok(/message: 'Friend request already sent', status: 'pending'/.test(after), 'a revive answers as a pending row does');
+    // POST /request answers through answerPending, which is what a pending row
+    // goes through too (friendFirstMessageRealDb compares the two whole).
+    assert.ok(/message: 'Friend request already sent', status: 'pending'|answerPending\('Friend request already sent'/.test(after), 'a revive answers as a pending row does');
     at += 1;
   }
   assert.strictEqual(revives, 2, 'both revive sites (request and add-by-code)');

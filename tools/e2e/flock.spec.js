@@ -466,54 +466,41 @@ test('picking exactly one person turns Create flock into a message, and says so 
   await expect(host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') })).toBeVisible();
   await expect(host.page.getByRole('button', { name: /create flock/i })).toHaveCount(0);
 
-  // THE TAP, WITH SOMEBODY WHO IS NOT A FRIEND YET. The thread opens and the
-  // plan is in it, in words, but nothing is delivered until the request is
-  // accepted, and the thread says so. The form is the only other copy of the
-  // plan, so it is kept: one more person and it is a flock, which does reach
-  // them.
+  // THE TAP, WITH SOMEBODY WHO IS NOT A FRIEND YET. The thread opens, and the
+  // plan, in words, goes to them with a friend request. It is not delivered
+  // until they accept, so the form is kept: one more person and it is a flock.
   const messageMate = host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') });
   const said = host.page.getByText(new RegExp(`^Solo ${host.surname} · `));
-  const didNotSend = host.page.getByText(/^didn.t send$/i);
+  const waiting = host.page.getByText('Sent with your friend request');
   await messageMate.click();
   await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
   await expect(said).toBeVisible({ timeout: 20_000 });
-  await expect(host.page.getByText(`You are not connected to ${mate.name} yet`)).toBeVisible({ timeout: 25_000 });
-  // The refusal itself, on the bubble. Until it shows the plan is only "still
-  // sending", and a form kept while sending says nothing about a form kept
-  // after a refusal.
-  await expect(didNotSend).toBeVisible({ timeout: 25_000 });
+  await expect(waiting).toBeVisible({ timeout: 25_000 });
 
   await goTab(host.page, 'Nest');
   await host.page.getByRole('button', { name: /start a flock/i }).first().click();
   await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue(`Solo ${host.surname}`);
   await expect(host.page.getByText(`Just ${mate.name}`)).toBeVisible();
 
-  // THE SAME PLAN, TAPPED AGAIN, IS STILL ONE PLAN. It used to be said a
-  // second time under the first; now the tap retries the bubble that is there.
-  // The retry is seen happening: the bubble stops saying it did not send and
-  // goes back to sending (a tap that did nothing would leave the words up),
-  // and eight seconds on it is refused again, still as one bubble.
+  // THE SAME PLAN, TAPPED AGAIN, IS STILL ONE PLAN, waiting where it was.
   await messageMate.click();
   await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
-  await expect(didNotSend).toHaveCount(0, { timeout: 4_000 });
+  await host.page.waitForTimeout(2_000);
   await expect(said).toHaveCount(1);
-  await expect(didNotSend).toBeVisible({ timeout: 25_000 });
-  await expect(said).toHaveCount(1);
-  await expect(didNotSend).toHaveCount(1);
+  await expect(waiting).toBeVisible();
 
-  // THE REQUEST IS ACCEPTED, AND RETRY FINISHES THE PLAN. Opening the thread
-  // sent the friend request; once it is accepted the same bubble goes through,
-  // the friend has the plan, and the form, untouched all this while, is done.
+  // THEY READ IT BESIDE ACCEPT, AND ACCEPTING DELIVERS IT. Nothing is left for
+  // the host to do, and the form, untouched all this while, is done.
   await goTab(mate.page, 'Nest');
   await mate.page.getByRole('button', { name: /add friends/i }).first().click();
   await expect(mate.page.getByRole('tab', { name: /^Requests/ })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  await expect(mate.page.getByText(new RegExp(`^Solo ${host.surname} · `))).toBeVisible();
   await mate.page.getByRole('button', { name: /accept friend request/i }).click();
   await expect(mate.page.getByRole('button', { name: /accept friend request/i })).toHaveCount(0, { timeout: 20_000 });
 
-  await host.page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(didNotSend).toHaveCount(0, { timeout: 25_000 });
+  await expect(waiting).toHaveCount(0, { timeout: 25_000 });
   await expect(said).toHaveCount(1);
-  await expect(host.page.getByText(`You are not connected to ${mate.name} yet`)).toHaveCount(0, { timeout: 20_000 });
+  await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeEnabled();
   await goTab(mate.page, 'Messages');
   await expect(mate.page.getByText(new RegExp(`Solo ${host.surname} · `)).first()).toBeVisible({ timeout: 30_000 });
 
@@ -1061,4 +1048,77 @@ test('the share link opened by a different signed-in account puts them in the fl
   expect(other.errors).toEqual([]);
   await host.context.close();
   await other.context.close();
+});
+
+// ---------------------------------------------------------------------------
+// WRITING TO SOMEBODY WHO IS NOT A FRIEND YET
+// ---------------------------------------------------------------------------
+
+/** New message, search, tap the person: the thread with them, empty. */
+async function openNewMessageTo(page, person) {
+  await goTab(page, 'Messages');
+  await page.getByRole('button', { name: 'New message' }).click();
+  await page.getByRole('textbox', { name: /search people by name/i }).fill(person.surname);
+  await page.getByRole('dialog', { name: 'New message' })
+    .getByRole('button', { name: new RegExp(person.name) }).first().click({ timeout: 25_000 });
+  await expect(page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
+}
+const shot = async (page, name) => { if (process.env.E2E_SHOTS) await page.screenshot({ path: path.join(process.env.E2E_SHOTS, `${name}.png`) }); };
+
+test('a first message goes with the friend request, and accepting opens the chat with it there', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ada = await newPerson(browser, 'first-msg', 'Ada');
+  const bea = await newPerson(browser, 'first-msg2', 'Bea');
+  const words = `It is Ada from chem, free on Friday? ${ada.surname}`;
+
+  // Looking at the thread asks Bea nothing, and the thread says what writing
+  // in it will do.
+  await openNewMessageTo(ada.page, bea);
+  await expect(ada.page.getByText('Your first message goes with a friend request.')).toBeVisible({ timeout: 20_000 });
+  await shot(ada.page, '1-empty');
+  await goTab(bea.page, 'Nest');
+  await bea.page.getByRole('button', { name: /add friends/i }).first().click();
+  await bea.page.waitForTimeout(1_500);
+  await expect(bea.page.getByRole('button', { name: /accept friend request/i })).toHaveCount(0);
+
+  const box = ada.page.getByRole('textbox', { name: /^Message / });
+  await box.fill(words);
+  await ada.page.getByRole('button', { name: 'Send message' }).click();
+  await expect(ada.page.getByText('Sent with your friend request')).toBeVisible({ timeout: 25_000 });
+  await expect(ada.page.getByText(`You can write more once ${bea.name} accepts your friend request.`)).toBeVisible();
+  await expect(box).toBeDisabled();
+  await shot(ada.page, '2-waiting');
+
+  // Still there after the app is closed and opened again.
+  await ada.page.reload();
+  await goTab(ada.page, 'Messages');
+  await ada.page.getByRole('button', { name: new RegExp(bea.name) }).first().click();
+  await expect(ada.page.getByText(words)).toHaveCount(1, { timeout: 25_000 });
+  await expect(ada.page.getByText('Sent with your friend request')).toBeVisible();
+
+  // Bea, with Add Friends already open, reads it beside Accept.
+  await bea.page.getByRole('tab', { name: /^Requests/ }).click();
+  await expect(bea.page.getByText(words)).toBeVisible({ timeout: 25_000 });
+  await shot(bea.page, '3-request');
+  await bea.page.getByRole('button', { name: /accept friend request/i }).click();
+
+  // Ada's bubble is an ordinary message now, once, and the box is open.
+  await expect(ada.page.getByText('Sent with your friend request')).toHaveCount(0, { timeout: 25_000 });
+  await expect(ada.page.getByText(words)).toHaveCount(1);
+  await expect(box).toBeEnabled();
+  await shot(ada.page, '4-accepted');
+
+  // And Bea has it in the chat and can answer.
+  await goTab(bea.page, 'Messages');
+  await bea.page.getByRole('button', { name: new RegExp(ada.name) }).first().click();
+  await expect(bea.page.getByText(words)).toHaveCount(1, { timeout: 25_000 });
+  await bea.page.getByRole('textbox', { name: /^Message / }).fill('yes, seven?');
+  await bea.page.getByRole('button', { name: 'Send message' }).click();
+  await expect(ada.page.getByText('yes, seven?')).toBeVisible({ timeout: 25_000 });
+  await shot(bea.page, '5-answered');
+
+  expect(ada.errors).toEqual([]);
+  expect(bea.errors).toEqual([]);
+  await ada.context.close();
+  await bea.context.close();
 });

@@ -1256,6 +1256,8 @@ function liftedFlockTransmit(flocks) {
 }
 
 function liftedDmTransmit(threads) {
+  // A refusal for want of a friendship goes to sendWithRequest, which
+  // sendWithRequest.test.js runs.
   const state = { threads, toasts: [], notConnected: {} };
   const sends = [];
   const transmit = runLifted(`${liftCallback(appSource, 'transmitDm')}\nreturn transmitDm;`, {
@@ -1276,6 +1278,7 @@ function liftedDmTransmit(threads) {
     apiSendDM: () => new Promise((resolve, reject) => { sends.push({ resolve, reject }); }),
     setDmNotConnected: setterOn(state, 'notConnected'),
     NOT_CONNECTED_HINT: H.NOT_CONNECTED_HINT,
+    sendWithRequest: () => { throw new Error('nothing here is refused for want of a friendship'); },
     showToast: (message) => state.toasts.push(message),
   });
   return { state, sends, transmit };

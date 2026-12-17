@@ -425,6 +425,13 @@ describe('Search', () => {
 });
 
 describe('Requests', () => {
+  test('what somebody wrote with their request is on the row, beside Accept', () => {
+    draw({ addFriendsTab: 'requests', pendingRequests: [{ id: 1, name: 'Priya Shah', first_message: '<b>hi</b>, it is Priya from chem' }, { id: 2, name: 'Cy' }] });
+    // As text: markup somebody typed is shown, never drawn.
+    expect(screen.getByText('<b>hi</b>, it is Priya from chem')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Accept friend request' })).toHaveLength(2);
+  });
+
   test('Accept and Decline answer on the tap', () => {
     const { p } = draw({ addFriendsTab: 'requests', pendingRequests: [{ id: 1, name: 'Priya Shah' }] });
     fireEvent.click(screen.getByRole('button', { name: 'Accept friend request' }));

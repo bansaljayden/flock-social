@@ -790,7 +790,7 @@ test('dm list: query count does not grow with the conversation count', async () 
   const many = await call('GET', '/api/dm');
   assert.strictEqual(many.status, 200, many.text);
   assert.strictEqual(dataQueries().length, countForThree);
-  assert.ok(countForThree <= 3, `expected blocks + list + unread, got ${countForThree}`);
+  assert.ok(countForThree <= 4, `expected blocks + list + unread + waiting first messages, got ${countForThree}`);
 });
 
 test('dm list: the avatar is fetched once per PARTNER, not once per message', async () => {

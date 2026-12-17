@@ -269,7 +269,7 @@ describe('1. one writer for where you stand with somebody', () => {
   });
 
   test('every answer and both socket events go through it', () => {
-    expect(APP).toMatch(/applyRelationship\(\{ id: data\.fromUserId, name: data\.fromUserName, profile_image_url: typeof photo === 'string' \? photo : null \}, 'incoming'\);/);
+    expect(APP).toMatch(/applyRelationship\(\{ id: data\.fromUserId, name: data\.fromUserName, profile_image_url: typeof photo === 'string' \? photo : null, first_message: typeof data\.firstMessage === 'string' \? data\.firstMessage : null \}, 'incoming'\);/);
     expect(APP).toMatch(/applyRelationship\(\{ id: data\.fromUserId, name: data\.fromUserName \}, 'accepted'\);/);
     expect(APP).toMatch(/if \(status === 'accepted'\) applyRelationship\(data\.user, 'accepted'\);\s*else if \(!movedSince\) applyRelationship\(data\.user, status === 'pending' \? 'pending' : 'none'\);/);
     // A received request seeds 'incoming' from the list, whichever way the list changed.
@@ -1179,6 +1179,9 @@ describe('7. the request lists, read again', () => {
       getFriendshipStatus: (id) => { r.calls.api.push(['status', id]); return hold(held.status); },
       sendFriendRequest: (id) => { r.calls.api.push(['send', id]); return hold(held.send); },
       cancelFriendRequest: (id) => { r.calls.api.push(['cancel', id]); return hold(held.cancel); },
+      // The cancelled request's own first message leaves the chat list
+      // (firstMessage.test.js); no conversation is held here.
+      setDirectMessages: () => {},
       outgoingRequests: r.state.outgoing,
       withRowAt: lift(statementAt(APP, 'const withRowAt = (list, at, row) =>'), 'withRowAt', {}),
       setPendingRequestsError: () => {},
