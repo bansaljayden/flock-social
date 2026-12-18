@@ -13,7 +13,7 @@
  * Pictures: the first page of each paper (scripts/card-art/*-paper-p1.png,
  * rendered from public/papers/*.pdf with PyMuPDF at 640 px wide; re-render
  * them when a paper's first page changes), the /ai page's four-models figure,
- * the Flux render, Asad's portrait and the site's own -v4 captures, whose venue
+ * the Flux render, the maintainer's and Asad's portraits and the site's own -v4 captures, whose venue
  * pictures are Flock's own generated photographs (no Google Maps photo).
  *
  * Run:  node scripts/make-page-cards.mjs        (from frontend/)
@@ -48,6 +48,7 @@ const img = {
   four: uri('public/ai-figures/four-models-v3@2x.webp', 'image/webp'),
   flux: uri('public/sensor/flux-hero@2x.webp', 'image/webp'),
   asad: uri('public/people/asad-ali-520.webp', 'image/webp'),
+  jayden: uri('public/people/jayden-bansal-520.webp', 'image/webp'),
   chat: uri('public/screenshots/chat-dark-v4@2x.webp', 'image/webp'),
   nest: uri('public/screenshots/vote-dark-v4@2x.webp', 'image/webp'),
 };
@@ -99,7 +100,7 @@ const CARDS = [
     line: 'Who makes Flock, how it started, and where it competes.',
     alt: 'About Flock. Jayden Bansal, solo technical founder and CEO, and Asad Ali, growth and competitions lead.',
     panel: `<div class="panel navy people">
-      <div class="person"><div class="face initials">JB</div><b>Jayden Bansal</b><span>Solo Technical Founder &amp; CEO</span></div>
+      <div class="person"><img class="face" src="${img.jayden}" alt=""><b>Jayden Bansal</b><span>Solo Technical Founder &amp; CEO</span></div>
       <div class="person"><img class="face" src="${img.asad}" alt=""><b>Asad Ali</b><span>Growth &amp; Competitions Lead</span></div>
     </div>`,
   },

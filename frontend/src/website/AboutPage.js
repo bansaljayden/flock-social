@@ -46,7 +46,7 @@ const YOUTUBE_URL = 'https://www.youtube.com/@flock-social2026';
 // provider's own weekly forecast, and the result was withdrawn on 2026-11-27
 // (the paper's 7.2; /research says so).
 // The story and the bios were filled out on 2026-11-13 from the record (see
-// PEOPLE and STORY); Asad's photo is up, the maintainer's is still to come.
+// PEOPLE and STORY); Asad's photo went up that day and the maintainer's on 2026-12-18.
 // The names are in the title and description because the page is what a
 // search for either name, or for the company, should land on.
 const DESCRIPTION = 'Flock brings friends together and venues to life. It is made by Jayden Bansal (Solo Technical Founder & CEO) and Asad Ali (Growth & Competitions Lead).';
@@ -55,8 +55,10 @@ const DESCRIPTION = 'Flock brings friends together and venues to life. It is mad
 // elsewhere (the timeline, the competitions, the product) or the record holds;
 // nothing about either of them is made up, and no school is named. Asad's
 // photo is the one he sent, cropped round and lightly sharpened
-// (public/people/asad-ali-*.webp); the maintainer's is still to come, so his spot shows
-// his initials until it does.
+// (public/people/asad-ali-*.webp). the maintainer's (public/people/jayden-bansal-*.webp,
+// 2026-12-18) is the one he sent and touched up himself: set square, the
+// backdrop carried to the corners, and the whole picture warmed. A person
+// with no photo shows their initials in the same circle.
 const PEOPLE = [
   {
     name: 'Jayden Bansal',
@@ -65,6 +67,7 @@ const PEOPLE = [
     role: 'Solo Technical Founder & CEO',
     line: 'An 11th grader in Pennsylvania who started Flock and builds all of it, from the app to the Flux sensor.',
     more: 'That covers the iPhone app and the website, Birdie, Starling, and Owl, the model inside Flux that counts people from heat. He also published Flock’s research on forecasting crowds and counting people, in two papers.',
+    photo: { src: '/people/jayden-bansal-280.webp', srcSet: '/people/jayden-bansal-280.webp 280w, /people/jayden-bansal-520.webp 520w' },
   },
   {
     name: 'Asad Ali',
@@ -207,7 +210,7 @@ export default function AboutPage() {
           <div className="lp-wrap">
             <h2 id="ab-h-people">Who makes it</h2>
             {/* Each person's portrait above their name, round. A person
-                without a photo yet gets their initials in the same circle, so
+                without a photo gets their initials in the same circle, so
                 the two columns stay level. The photo's alt is empty: the name
                 is the heading right under it. */}
             <div className="ab-people">
