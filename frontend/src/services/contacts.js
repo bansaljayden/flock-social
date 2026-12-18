@@ -50,8 +50,20 @@ const loadContactsModule = () => import('@capacitor-community/contacts');
 // one that never does is the loading state with no end described above.
 export const PERMISSION_WINDOW_MS = 5000;
 
+// How long the plugin gets to hand over the book once it may read it. Reading
+// phone numbers alone takes a second or two on a book of thousands, so half a
+// minute of silence is a plugin that is not going to answer, and the tab says
+// it could not open the contacts, with Try again, instead of loading for good.
+// Asking for permission has no window: that one waits on a person reading a
+// sheet.
+export const READ_WINDOW_MS = 30000;
+
 const withinWindow = (promise, ms) => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error('The contacts plugin did not answer')), ms);
+  const timer = setTimeout(() => {
+    const err = new Error('The contacts plugin did not answer');
+    err.code = 'unavailable';
+    reject(err);
+  }, ms);
   promise.then(
     (value) => { clearTimeout(timer); resolve(value); },
     (err) => { clearTimeout(timer); reject(err); },
@@ -209,7 +221,7 @@ export async function readContactPhoneNumbers() {
   // this returns only the contacts the person chose to share, which is exactly
   // the right amount and needs no special handling.
   const { Contacts } = await loadContactsModule();
-  const result = await Contacts.getContacts({ projection: { phones: true } });
+  const result = await withinWindow(Contacts.getContacts({ projection: { phones: true } }), READ_WINDOW_MS);
   const list = Array.isArray(result?.contacts) ? result.contacts : [];
   const numbers = list.flatMap(phonesFromContact);
   return { numbers: dedupe(numbers), contactCount: list.length, permission: state };
