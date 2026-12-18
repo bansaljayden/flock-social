@@ -88,6 +88,28 @@ describe('run against plugins made by registerPlugin', () => {
     }
   });
 
+  test('a book the plugin never hands over ends the same way, and a slow one is still read', async () => {
+    jest.useFakeTimers();
+    try {
+      mockContactsHalf.checkPermissions.mockResolvedValue({ contacts: 'granted' });
+      mockContactsHalf.getContacts.mockReturnValue(new Promise(() => {}));
+      const silent = contacts.readContactPhoneNumbers().catch((err) => err);
+      for (let i = 0; i < 30; i += 1) await Promise.resolve();
+      jest.advanceTimersByTime(contacts.READ_WINDOW_MS);
+      expect(await silent).toMatchObject({ code: 'unavailable' });
+
+      let hand;
+      mockContactsHalf.getContacts.mockReturnValue(new Promise((resolve) => { hand = resolve; }));
+      const slow = contacts.readContactPhoneNumbers();
+      for (let i = 0; i < 30; i += 1) await Promise.resolve();
+      jest.advanceTimersByTime(contacts.READ_WINDOW_MS - 1000);
+      hand({ contacts: [{ phones: [{ type: 'mobile', number: '202-555-0101' }] }] });
+      expect(await slow).toMatchObject({ numbers: ['202-555-0101'], permission: 'granted' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('a location comes from the plugin, not from the fallback after a silence', async () => {
     const fix = { coords: { latitude: 40.62, longitude: -75.37, accuracy: 12 } };
     mockGeoHalf.checkPermissions.mockResolvedValue({ location: 'granted' });
