@@ -1,9 +1,9 @@
 /**
  * /about's people and story.
  *
- * Pinned: each person has a round portrait spot above the name; Asad's is the
- * photo he sent (a file that exists, small), the maintainer's shows his initials
- * until his photo comes; the story and the bios carry no "coming soon"
+ * Pinned: each person has a round portrait spot above the name, and each
+ * one's is the photo he sent (a file that exists, small; the maintainer's went up on
+ * 2026-12-18, in place of his initials); the story and the bios carry no "coming soon"
  * placeholder any more; the story keeps its first line and says Flock started
  * in December 2025 (the month, his answer 2026-11-15); no school is named.
  *
@@ -55,12 +55,21 @@ test('Asad\'s portrait is his photo, a real small file, with an empty alt beside
   }
 });
 
-test('Jayden\'s spot shows his initials until his photo comes', () => {
-  const jayden = Array.from(page().querySelectorAll('.ab-person')).find((p) => /Jayden Bansal/.test(p.textContent));
-  const spot = jayden.querySelector('.ab-portrait');
-  expect(spot.tagName).toBe('SPAN');
-  expect(spot.getAttribute('aria-hidden')).toBe('true');
-  expect(flat(spot.textContent)).toBe('JB');
+test('Jayden\'s portrait is his photo too, a real small file, and no initials are left on the page', () => {
+  const c = page();
+  const jayden = Array.from(c.querySelectorAll('.ab-person')).find((p) => /Jayden Bansal/.test(p.textContent));
+  const img = jayden.querySelector('img.ab-portrait');
+  expect(img).not.toBeNull();
+  expect(img.getAttribute('alt')).toBe('');
+  const files = [img.getAttribute('src'), ...img.getAttribute('srcset').split(',').map((s) => s.trim().split(' ')[0])];
+  expect(new Set(files).size).toBe(2);
+  for (const src of new Set(files)) {
+    expect(src).toMatch(/^\/people\/jayden-bansal-\d+\.webp$/);
+    const file = path.join(PUBLIC, src);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(fs.statSync(file).size).toBeLessThan(40 * 1024);
+  }
+  expect(c.querySelector('.ab-portrait-initials')).toBeNull();
 });
 
 test('the story and the bios are filled out: no "coming soon", first line kept, started in December 2025', () => {
