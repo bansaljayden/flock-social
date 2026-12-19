@@ -111,6 +111,42 @@ test('the same 24 hours, asked again after an hour, are bought again and not kep
   assert.strictEqual(calls, 1, 'and the hour reads what that call brought');
 });
 
+test('a strip asks for its weather, its events and its curve at the same time', async () => {
+  // Each one is held until all three are out. Asked for one after another, the
+  // first would wait for ever, so a timer ends the test instead.
+  const weatherService = require('../services/weatherService');
+  const realHourly = weatherService.getHourlyForecast;
+  const realQuery = pool.query;
+  const out = new Set();
+  let open;
+  const all = new Promise((resolve) => { open = resolve; });
+  const hold = async (name, answer) => {
+    out.add(name);
+    if (out.size === 3) open();
+    await all;
+    return answer;
+  };
+  weatherService.getHourlyForecast = () => hold('weather', null);
+  provider = () => hold('events', { ok: true, status: 200, json: async () => ({}) });
+  pool.query = (sql) => (/ml_venue_baselines/.test(String(sql && sql.text ? sql.text : sql))
+    ? hold('curve', { rows: [], rowCount: 0 })
+    : Promise.resolve({ rows: [], rowCount: 0 }));
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve('queued'), 5000); });
+  try {
+    const venue = { ...VENUE, place_id: 'ChIJeventFanoutTogether001' };
+    const result = await Promise.race([
+      mlPredictor.predictHourlyForecast(venue, WEATHER, new Date(now).getHours(), 24, new Date(now)), late]);
+    assert.notStrictEqual(result, 'queued', `only ${[...out].join(', ')} had been asked for`);
+    assert.strictEqual(result.length, 24);
+  } finally {
+    clearTimeout(timer);
+    open();
+    weatherService.getHourlyForecast = realHourly;
+    pool.query = realQuery;
+  }
+});
+
 test('strips built side by side on one street share one wide call', async () => {
   const spent = charged();
   const doors = [1, 2, 3, 4, 5].map((i) => ({

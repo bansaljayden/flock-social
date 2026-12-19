@@ -122,13 +122,13 @@ let eventUnauthDayCount = 0;
 //       over hours rather than seconds.
 //
 //   EVENT_USER_DAILY (400) < EVENT_CACHE_MAX (500)
-//       This is the answer to the cache-FLUSH variant of the same attack. An
-//       entry is only ever written to eventCache after a real upstream call
-//       (cacheEvents runs downstream of this gate on every branch), so the
-//       number of entries one account can write is exactly the number of units
-//       it is allowed to spend. 400 < 500 means a single account that spends
-//       its entire day cannot evict everything other users have cached. Keep
-//       this inequality if either constant is ever changed.
+//       This is the answer to the cache-FLUSH variant of the same attack, for
+//       single-hour lookups: one call writes one entry, so an account that
+//       spends its entire day on them cannot evict everything other users have
+//       cached. It does not hold for a strip's wide call, which writes an entry
+//       for each of its hours: 21 strips in 21 areas fill the cache. What an
+//       evicted area costs is one call the next time somebody opens it, inside
+//       the budgets above. Keep this inequality if either constant is changed.
 //
 // WHY 200/HOUR AND 400/DAY and not something tighter. A cold area costs a real
 // session about twenty calls for a vote list, plus up to twenty-five for the
@@ -6558,14 +6558,14 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   // was known.
   const wxLat = venueCoordinate(venue.location?.latitude, venue.latitude, venue.lat);
   const wxLng = venueCoordinate(venue.location?.longitude, venue.longitude, venue.lng);
-  const hourlyWx = hasCoordinates(wxLat, wxLng)
-    ? await weatherService.getHourlyForecast(wxLat, wxLng, {
+  const readWeather = async () => (hasCoordinates(wxLat, wxLng)
+    ? weatherService.getHourlyForecast(wxLat, wxLng, {
       userId: options && options.userId,
       // Same marker, same reason, on the weather ledger's own unauthenticated
       // share (services/weatherService.js WX_UNAUTH_DAILY).
       anonymous: !!(options && options.anonymous),
     })
-    : null;
+    : null);
   const nowMs = Date.now();
   // The wall-clock hours this strip shows and the instant each one starts at.
   const slots = forecastSlots(venue, base, hours, nowMs);
@@ -6588,19 +6588,21 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   // by making options.userId a throwing getter: read outside a guard, that
   // exception escaped the per-hour try/catch below and took the whole forecast
   // with it, which is a worse outcome than the 25 calls this exists to avoid.
-  try {
-    if (slots.length) {
-      const firstMs = slots[0].instantMs;
-      const lastMs = slots[slots.length - 1].instantMs;
-      await prefetchEventRange(
-        wxLat, wxLng,
-        firstMs,
-        Math.floor(lastMs / HOUR_MS) - Math.floor(firstMs / HOUR_MS) + 1,
-        options && options.userId,
-        options
-      );
-    }
-  } catch { /* seed nothing; every hour below asks for itself, as before */ }
+  const seedEvents = async () => {
+    try {
+      if (slots.length) {
+        const firstMs = slots[0].instantMs;
+        const lastMs = slots[slots.length - 1].instantMs;
+        await prefetchEventRange(
+          wxLat, wxLng,
+          firstMs,
+          Math.floor(lastMs / HOUR_MS) - Math.floor(firstMs / HOUR_MS) + 1,
+          options && options.userId,
+          options
+        );
+      }
+    } catch { /* seed nothing; every hour below asks for itself, as before */ }
+  };
 
   // ONE BASELINE QUERY FOR THE WHOLE STRIP, for the same reason the event
   // prefetch above exists and in the same shape.
@@ -6639,13 +6641,21 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   // the read one line above the try: the exception escaped the per-hour
   // try/catch below and took the entire forecast with it. Reading an option
   // is the cheapest-looking line here and it is the one that throws.
-  try {
-    const basePlaceId = venue.place_id || venue.placeId || venue.google_place_id || null;
-    await primeVenueCurve(basePlaceId, options && options.userId);
-    // predictBusyness's own key, which (unlike the prime's) never reads
-    // venue.placeId: a venue known only by that has no baseline query to save.
-    fillUnmeasuredStripSlots(venue.place_id || venue.google_place_id || null, slots);
-  } catch { /* prime nothing; the loop queries per hour, as before */ }
+  const primeCurve = async () => {
+    try {
+      const basePlaceId = venue.place_id || venue.placeId || venue.google_place_id || null;
+      await primeVenueCurve(basePlaceId, options && options.userId);
+      // predictBusyness's own key, which (unlike the prime's) never reads
+      // venue.placeId: a venue known only by that has no baseline query to save.
+      fillUnmeasuredStripSlots(venue.place_id || venue.google_place_id || null, slots);
+    } catch { /* prime nothing; the loop queries per hour, as before */ }
+  };
+
+  // THE THREE READS GO OUT TOGETHER. None of them looks at another's answer,
+  // and they used to queue: the card waited for the weather, then for
+  // Ticketmaster, then for Postgres, before its first hour was scored. All
+  // three are still in hand before the loop starts, as it needs them to be.
+  const [hourlyWx] = await Promise.all([readWeather(), seedEvents(), primeCurve()]);
 
   // Read once, so every hour of one strip carries the same keys.
   const attributed = hourlyAttributionOn();
