@@ -50,6 +50,10 @@
   object-fit: cover;
   margin-bottom: 18px;
   background: var(--paper);
+  /* A hairline round the circle: a white hoodie at the bottom of a portrait
+     is nearly the sand of the band behind it, and without the line the
+     circle lost its lower edge there. */
+  box-shadow: 0 0 0 1px rgba(11, 26, 46, 0.14);
 }
 .ab-portrait-initials {
   display: flex;
