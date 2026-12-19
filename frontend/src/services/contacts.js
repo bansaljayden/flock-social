@@ -26,6 +26,8 @@
 // signed up to Flock with is a mobile. Preferring the mobile-ish labels and
 // stopping at two is the whole rule.
 // ---------------------------------------------------------------------------
+import { withinWindow } from '../lib/withinWindow';
+
 /* RESOLVED WHERE IT IS USED, not at module scope. App.js imports
    contactsAvailable and syncContacts from this file eagerly, so a static
    `import { Contacts } from '@capacitor-community/contacts'` dragged
@@ -57,18 +59,6 @@ export const PERMISSION_WINDOW_MS = 5000;
 // Asking for permission has no window: that one waits on a person reading a
 // sheet.
 export const READ_WINDOW_MS = 30000;
-
-const withinWindow = (promise, ms) => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => {
-    const err = new Error('The contacts plugin did not answer');
-    err.code = 'unavailable';
-    reject(err);
-  }, ms);
-  promise.then(
-    (value) => { clearTimeout(timer); resolve(value); },
-    (err) => { clearTimeout(timer); reject(err); },
-  );
-});
 
 // The server's own ceiling (backend/routes/friends.js MAX_SYNC_PHONES). A
 // larger request is a 400, so the client chunks rather than discovering this.
