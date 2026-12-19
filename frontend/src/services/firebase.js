@@ -34,6 +34,7 @@ import { registerDeviceToken, unregisterDeviceToken, unregisterAllTokens, getTok
 // Which sign-in that token belongs to, so a renewal is not a new session. See
 // readSessionKey below.
 import { signInKey } from '../lib/sessionIdentity';
+import { withinWindow } from '../lib/withinWindow';
 import { startPushNavigation, handleNotificationData, clearPendingNavigation } from './pushNavigation';
 // The socket needs to know which device it is speaking for, so the backend can
 // suppress a push on THIS device without silencing the account. The token is
@@ -254,6 +255,15 @@ function deviceTimezone() {
   }
 }
 
+// How long the phone gets to answer a question that draws nothing. Every
+// registration, re-arm and owed deletion runs one at a time, so a call the
+// phone never answered used to hold its place for the life of the page, and
+// this phone registered for nobody until the app was closed and opened again.
+// The token may need Firebase's servers, so it gets longer than the permission.
+// Asking for permission has no window: a person is reading a sheet.
+export const PERMISSION_WINDOW_MS = 5000;
+export const TOKEN_WINDOW_MS = 30000;
+
 // Native (Capacitor iOS/Android) path: @capacitor-firebase/messaging bridges
 // APNs -> FCM, so the token it returns works with the existing firebase-admin
 // send path on the backend. Web Notification/service-worker APIs don't exist
@@ -268,10 +278,17 @@ function deviceTimezone() {
 // it. It runs for a device that said yes just now and for a device that said
 // yes weeks ago, and only the first of those involves a prompt.
 async function completeNativeRegistration(FirebaseMessaging) {
-  const { token } = await FirebaseMessaging.getToken();
+  const session = readSessionKey();
+  const deletionsBefore = tokenDeletions;
+  const { token } = await withinWindow(FirebaseMessaging.getToken(), TOKEN_WINDOW_MS);
   if (!token) return null;
   const platform = window.Capacitor.getPlatform() === 'android' ? 'android' : 'ios';
   await registerDeviceToken(token, platform, deviceTimezone());
+  // The last sign-out's deletion landed while this was out, so the token just
+  // registered may be the one it deleted. Ask again, for the same session.
+  if (tokenDeletions !== deletionsBefore && session && readSessionKey() === session) {
+    return completeNativeRegistration(FirebaseMessaging);
+  }
   // Registered to the session signed in now, so no earlier sign-out still owes
   // this token's deletion (see TOKEN_DELETE_OWED_KEY).
   markTokenDeleteOwed(false);
@@ -317,7 +334,7 @@ async function requestNativePermission() {
 async function syncNativeRegistration() {
   try {
     const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
-    const perm = await FirebaseMessaging.checkPermissions();
+    const perm = await withinWindow(FirebaseMessaging.checkPermissions(), PERMISSION_WINDOW_MS);
     if (perm?.receive !== 'granted') return null;
     return await completeNativeRegistration(FirebaseMessaging);
   } catch (err) {
@@ -450,7 +467,7 @@ export async function readNotificationPermission() {
   if (!isNativeApp()) return getNotificationStatus();
   try {
     const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
-    const perm = await FirebaseMessaging.checkPermissions();
+    const perm = await withinWindow(FirebaseMessaging.checkPermissions(), PERMISSION_WINDOW_MS);
     if (perm?.receive === 'granted') {
       // Keeps the synchronous reader honest for the rest of the page load.
       localStorage.removeItem('flock_notif_denied');
@@ -608,6 +625,26 @@ async function rearmIfUnresolvedInner() {
   attempts = 0;
 }
 
+// WHAT EVERY LANDED DELETION DOES, whichever of the two callers asked for it.
+//
+// With Google or Apple somebody can be signed in again in seconds, before a
+// sign-out's deletion lands on a slow connection, and the token they had just
+// registered was then the one it deleted: no notifications for them until the
+// app was closed and opened again. So a deletion that lands under a new session
+// registers that session once more, which gets it a fresh token.
+// `sessionBefore` is the session that signed out, which its own sign-out must
+// never register again.
+let tokenDeletions = 0;
+function tokenDeletionLanded(sessionBefore) {
+  tokenDeletions += 1;
+  markTokenDeleteOwed(false);
+  const session = readSessionKey();
+  if (!session || session === sessionBefore) return;
+  handledSession = null;
+  attempts = 0;
+  syncPushForSession();
+}
+
 // Pays the deletion a sign-out still owes (TOKEN_DELETE_OWED_KEY above), and
 // only while nobody is signed in: with a session up, the token may be the one
 // that session is registered with. If somebody signs in while the deletion is
@@ -617,16 +654,12 @@ let owedDeleteInFlight = false;
 function settleOwedTokenDelete() {
   if (owedDeleteInFlight || !isNativeApp() || !tokenDeleteOwed() || readAuthToken()) return;
   owedDeleteInFlight = true;
-  import('@capacitor-firebase/messaging')
+  const deletion = import('@capacitor-firebase/messaging')
     .then(({ FirebaseMessaging }) => FirebaseMessaging.deleteToken())
-    .then(() => {
-      markTokenDeleteOwed(false);
-      if (readAuthToken()) {
-        handledSession = null;
-        attempts = 0;
-        syncPushForSession();
-      }
-    })
+    .then(() => tokenDeletionLanded(null));
+  // The window only lets the next attempt start. A deletion that lands after
+  // it still runs the line above.
+  withinWindow(deletion, TOKEN_WINDOW_MS)
     .catch(() => { /* still owed; the next launch, focus or reconnect tries again */ })
     .finally(() => { owedDeleteInFlight = false; });
 }
@@ -701,6 +734,7 @@ export function startPushSessionWatcher() {
  * the request that ends the session. Either request landing is enough.
  */
 export function unregisterPushToken() {
+  const sessionBefore = readSessionKey();
   handledSession = null;
   attempts = 0;
   const token = knownPushToken();
@@ -736,7 +770,7 @@ export function unregisterPushToken() {
         if (token) markTokenDeleteOwed(true);
         const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
         await FirebaseMessaging.deleteToken();
-        markTokenDeleteOwed(false);
+        tokenDeletionLanded(sessionBefore);
         return;
       }
       // Only if this page load actually reached for the SDK, which means this
