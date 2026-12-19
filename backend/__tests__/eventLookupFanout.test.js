@@ -111,6 +111,69 @@ test('the same 24 hours, asked again after an hour, are bought again and not kep
   assert.strictEqual(calls, 1, 'and the hour reads what that call brought');
 });
 
+test('strips built side by side on one street share one wide call', async () => {
+  const spent = charged();
+  const doors = [1, 2, 3, 4, 5].map((i) => ({
+    ...VENUE, place_id: `event-fanout-door-${i}`, location: { latitude: 40.62 + i / 10000, longitude: -75.37 },
+  }));
+  const strips = await Promise.all(doors.map((v) => mlPredictor.predictHourlyForecast(
+    v, WEATHER, new Date(now).getHours(), 24, new Date(now))));
+  assert.strictEqual(calls, 1, `five venues, one street, ${calls} calls`);
+  assert.strictEqual(charged(), spent + 1, 'and one charge');
+  assert.ok(strips.every((s) => s.length === 24 && s.every((h) => h.eventsObserved === true)));
+});
+
+test('another street at the same moment is another question', async () => {
+  const far = { ...VENUE, place_id: 'event-fanout-far', location: { latitude: 41.2, longitude: -75.37 } };
+  await Promise.all([VENUE, far].map((v) => mlPredictor.predictHourlyForecast(
+    v, WEATHER, new Date(now).getHours(), 24, new Date(now))));
+  assert.strictEqual(calls, 2);
+  assert.deepStrictEqual(asked.map((q) => q.get('latlong')).sort(), ['40.62,-75.37', '41.2,-75.37']);
+});
+
+test('an account with no budget left is not what the others wait for', async () => {
+  const { allowEventFetch, prefetchEventRange } = mlPredictor._internals;
+  while (allowEventFetch(4242)) { /* spend the account's hour */ }
+  await Promise.all([
+    prefetchEventRange(40.62, -75.37, START, 24, 4242),
+    prefetchEventRange(40.62, -75.37, START, 24, 4343),
+  ]);
+  assert.strictEqual(calls, 1, 'the second account buys the list');
+  assert.strictEqual((await eventAt(START + 8 * HOUR)).observed, true);
+  assert.strictEqual(calls, 1, 'and its hours are in hand');
+});
+
+test('a strip missing other hours does not wait for this one\'s', async () => {
+  const { prefetchEventRange } = mlPredictor._internals;
+  // Hours 5 to 8 are in hand when the first strip asks, and expire while its
+  // call is out. The second strip has the same first and last hour.
+  for (const h of [5, 6, 7, 8]) await eventAt(START + h * HOUR);
+  now += 59 * MINUTE;
+  calls = 0;
+  let answer;
+  const out = new Promise((resolve) => { answer = resolve; });
+  provider = async () => { await out; return { ok: true, status: 200, json: async () => ({}) }; };
+  const first = prefetchEventRange(40.62, -75.37, START, 24);
+  now += 2 * MINUTE;
+  const second = prefetchEventRange(40.62, -75.37, START, 24);
+  answer();
+  await Promise.all([first, second]);
+  assert.strictEqual(calls, 2, 'two wide calls');
+  await eventAt(START + 6 * HOUR);
+  assert.strictEqual(calls, 2, 'and no hour is left to ask for itself');
+});
+
+test('side by side while Ticketmaster is down, they share that too', async () => {
+  provider = timeout;
+  await Promise.all([1, 2, 3, 4, 5].map((i) => mlPredictor.predictHourlyForecast(
+    { ...VENUE, place_id: `event-fanout-down-${i}` }, WEATHER, new Date(now).getHours(), 24, new Date(now))));
+  assert.strictEqual(calls, 2, 'the wide call and its one repeat, for all five');
+  now += MINUTE;
+  provider = listing([]);
+  await strip();
+  assert.strictEqual(calls, 1, 'and the failed call is not still being waited for');
+});
+
 test('answers still in hand are not bought again', async () => {
   await strip();
   now += 20 * MINUTE;
@@ -127,7 +190,7 @@ test('while Ticketmaster is not answering, one strip asks twice and not 25 times
     __resetEventBudget();
     provider = down;
     const out = await strip();
-    assert.strictEqual(calls, 2, `${name}: the prefetch and one hour, ${calls} calls`);
+    assert.strictEqual(calls, 2, `${name}: the wide call and its one repeat, ${calls} calls`);
     for (const h of out) {
       assert.strictEqual(h.eventsObserved, false, `${name}: an unchecked street is never called empty`);
       assert.strictEqual(h.eventsUnavailableReason, reason);
@@ -163,8 +226,27 @@ test('one dropped call does not cost the strip its events', async () => {
     if (n === 1) return timeout();
     return { ok: true, status: 200, json: async () => ({}) };
   };
+  const spent = charged();
   const out = await strip();
-  assert.ok(out.every((h) => h.eventsObserved === true), 'the hours ask for themselves, as before');
+  assert.ok(out.every((h) => h.eventsObserved === true));
+  assert.strictEqual(calls, 2, `the wide call again, not 24 hours: ${calls} calls`);
+  assert.strictEqual(charged(), spent + 2, 'and both were charged');
+
+  // Two strips side by side share the repeat as well.
+  __resetEventBudget();
+  calls = 0;
+  const both = await Promise.all([1, 2].map((i) => mlPredictor.predictHourlyForecast(
+    { ...VENUE, place_id: `event-fanout-dropped-${i}` }, WEATHER, new Date(now).getHours(), 24, new Date(now))));
+  assert.ok(both.flat().every((h) => h.eventsObserved === true));
+  assert.strictEqual(calls, 2);
+});
+
+test('a strip Ticketmaster rejects is not asked twice as a strip', async () => {
+  provider = async (n) => (n === 1 ? status(400)() : { ok: true, status: 200, json: async () => ({}) });
+  asked = [];
+  const out = await strip();
+  assert.ok(out.every((h) => h.eventsObserved === true));
+  assert.strictEqual(calls, 25, 'the wide call, then each hour for itself');
 });
 
 test('a question Ticketmaster rejects says nothing about the next venue', async () => {
@@ -208,7 +290,7 @@ test('a body that breaks part way seeds none of its hours', async () => {
   broken._embedded.venues[0].name = { not: 'a name' };
   provider = listing([broken]);
   await mlPredictor._internals.prefetchEventRange(40.62, -75.37, START, 24);
-  assert.strictEqual(calls, 1);
+  assert.strictEqual(calls, 2, 'asked once more, like any failed call');
   assert.strictEqual(mlPredictor.eventBudgetStatus().cacheEntries, 0);
 });
 

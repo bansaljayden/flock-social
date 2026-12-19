@@ -46,6 +46,8 @@ const eventCache = new Map();
 // See the block in getNearbyEvents; entries live only for the duration of a
 // single fetch and are removed in a finally.
 const eventInflight = new Map();
+// The same for a strip's wide call. See prefetchEventRange.
+const eventRangeInflight = new Map();
 const EVENT_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 // How long a lookup that DID NOT SUCCEED is remembered. Same value and same
 // reasoning as weatherService's WX_NEGATIVE_TTL; the long version sits at the
@@ -2774,8 +2776,7 @@ function eventAnswerInHand(cacheKey) {
 // but a card's own single-hour lookup would take it, and its strip would then
 // skip the wide call and buy its hours one by one.
 //
-// Two, not one, so a single dropped call still leaves the strip's hours their
-// own try.
+// Two, not one, so a single dropped call is worth one more.
 const EVENT_DOWN_AFTER = 2;
 let eventFailures = 0;
 let eventFailedAt = 0;
@@ -2800,10 +2801,12 @@ function eventProviderDown() {
 
 // A refused status is about the provider (it broke, or it turned our key away)
 // or about this one question. A 400 or a 404 is the second kind, and it is also
-// Ticketmaster answering.
+// Ticketmaster answering. True for the first kind.
 function noteEventRefusal(status) {
-  if (status >= 500 || status === 401 || status === 403 || status === 429) noteEventFailure('provider_error');
+  const broken = status >= 500 || status === 401 || status === 403 || status === 429;
+  if (broken) noteEventFailure('provider_error');
   else noteEventAnswer();
+  return broken;
 }
 
 // Both names, because which one arrives depends on the fetch implementation:
@@ -2897,10 +2900,12 @@ function rangeCoveredUntil(events) {
 // Discovery's default 20; it allows up to 200 on one page. When even that page
 // fills up, a second call starts where it ended.
 //
-// FAILURE SEEDS NOTHING ON PURPOSE. Nothing is cached and nothing is thrown, so
-// the strip's first hour asks for itself. It is counted, though, unless it was
-// refused as a bad question: if that hour fails too, the provider is down and
-// the other hours do not ask (eventProviderDown).
+// A FAILED CALL IS MADE ONCE MORE, as the same wide call. The hours used to ask
+// for themselves instead, so one dropped request cost a strip 24 more. A second
+// failure is the provider being down, and then nobody asks (eventProviderDown).
+//
+// FAILURE SEEDS NOTHING ON PURPOSE. Nothing is cached and nothing is thrown. A
+// call refused as a bad question is not repeated: the hours ask for themselves.
 async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
   const apiKey = process.env.TICKETMASTER_API_KEY;
   if (!apiKey || !hasCoordinates(lat, lng)) return;
@@ -2917,11 +2922,50 @@ async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
   }
   if (wanted.length < 2) return; // one slot is what getNearbyEvents already does well
 
+  // Strips built side by side want the same list: the owner dashboard scores
+  // the owner's competitors together (routes/venueDashboard.js scoreOne), and
+  // each of them reached this line before any had an answer. The first one
+  // buys it and the rest wait for it, charged once, the way getNearbyEvents
+  // shares a single hour.
+  //
+  // Shared only when the hours missing are the same ones, every one of them. A
+  // strip missing others would wait and then buy those hour by hour.
+  const key = `${eventCacheKeyFor(lat, lng, wanted[0] * HOUR_MS)},${wanted.map((h) => h - wanted[0]).join('.')}`;
+  const inflight = eventRangeInflight.get(key);
+  if (inflight) { await inflight; return; }
+  // Asked before anything is shared: an account with no budget left has no
+  // call for the others to wait on.
   if (eventProviderDown()) return;
   if (!allowEventFetch(userId, opts)) return;
+  const pending = buyEventRange(lat, lng, wanted, userId, opts);
+  eventRangeInflight.set(key, pending);
+  try {
+    await pending;
+  } finally {
+    eventRangeInflight.delete(key);
+  }
+}
 
+// The half of prefetchEventRange that asks. Never call this directly: it does
+// not look at what is already held or being bought, and its first call is one
+// the caller has already been charged for.
+async function buyEventRange(lat, lng, wanted, userId, opts) {
+  let resumeAt = await askEventRange(lat, lng, wanted);
+  if (resumeAt === EVENT_RANGE_FAILED && !eventProviderDown() && allowEventFetch(userId, opts)) {
+    resumeAt = await askEventRange(lat, lng, wanted);
+  }
+  if (typeof resumeAt === 'number') {
+    const lastHour = wanted[wanted.length - 1];
+    await prefetchEventRange(lat, lng, resumeAt * HOUR_MS, lastHour - resumeAt + 1, userId, opts);
+  }
+}
+
+// One wide call. Answers the hour to resume at when the page filled up, null
+// when there is nothing more to ask, or EVENT_RANGE_FAILED.
+const EVENT_RANGE_FAILED = 'failed';
+async function askEventRange(lat, lng, wanted) {
+  const apiKey = process.env.TICKETMASTER_API_KEY;
   const lastHour = wanted[wanted.length - 1];
-  let resumeAt = null;
   try {
     const openMs = (wanted[0] - EVENT_MAX_DURATION_H) * HOUR_MS;
     const closeMs = (lastHour + 1) * HOUR_MS - 1000;
@@ -2939,10 +2983,7 @@ async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
       `https://app.ticketmaster.com/discovery/v2/events.json?${params}`,
       { signal: upstreamSignal('ticketmaster') }
     );
-    if (!response.ok) {
-      noteEventRefusal(response.status);
-      return;
-    }
+    if (!response.ok) return noteEventRefusal(response.status) ? EVENT_RANGE_FAILED : null;
     const listed = listedEvents(await response.json());
     const coveredUntil = rangeCoveredUntil(listed);
     const events = withListedStart(listed);
@@ -2959,14 +3000,12 @@ async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
     // Only from a later hour than this call started at. A page that filled up
     // before the first hour was over would fill up again the same way, and
     // those hours ask for themselves.
-    if (coveredUntil > wanted[0] && coveredUntil <= lastHour) resumeAt = coveredUntil;
+    return coveredUntil > wanted[0] && coveredUntil <= lastHour ? coveredUntil : null;
   } catch (err) {
     // Same posture as the per-hour catch: an unseen street is not an empty one,
-    // and here we simply decline to seed. The hourly path will ask for itself.
+    // and here we simply decline to seed.
     noteEventFailure(eventErrorReason(err));
-  }
-  if (resumeAt !== null) {
-    await prefetchEventRange(lat, lng, resumeAt * HOUR_MS, lastHour - resumeAt + 1, userId, opts);
+    return EVENT_RANGE_FAILED;
   }
 }
 
