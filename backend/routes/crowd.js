@@ -957,10 +957,11 @@ router.get('/:placeId',
       //
       // UPSTREAM SPEND IS UNCHANGED, which is the only thing that would have
       // made the serial order worth keeping. Both halves already charge the
-      // same caller, and the call COUNT is the same either way:
+      // same caller, and the call COUNT is the same either way, unless
+      // Ticketmaster is failing or its page fills up:
       // predictBusyness buys the current hour's events, and the strip's
       // prefetchEventRange buys the rest in one wide call, skipping only slots
-      // ALREADY in the event cache — so it was never going to ride on the
+      // whose cached answer is still good, so it was never going to ride on the
       // card's single-slot lookup whichever order the two ran in. Inside
       // services/mlPredictor.js the pieces that could collide are written for
       // concurrency already: init() hands every caller the same load promise,

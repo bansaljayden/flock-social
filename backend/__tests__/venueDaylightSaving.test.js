@@ -438,8 +438,12 @@ async function eventWindows(venue, nowIso, startHour, count, baseWall, rangeOk) 
   I.__resetEventBudget();
   global.fetch = async (url) => {
     const u = new URL(String(url));
-    const range = u.searchParams.get('size') === '200';
-    calls.push({ range, start: u.searchParams.get('startDateTime'), end: u.searchParams.get('endDateTime') });
+    const start = u.searchParams.get('startDateTime');
+    const end = u.searchParams.get('endDateTime');
+    // One slot's window is its own hour and the three before it. The range
+    // prefetch is the one call that is wider.
+    const range = Date.parse(end) - Date.parse(start) > 4 * 60 * 60 * 1000;
+    calls.push({ range, start, end });
     if (range && !rangeOk) return { ok: false, status: 503, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => ({ _embedded: { events: [] } }) };
   };

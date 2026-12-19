@@ -18,7 +18,9 @@ const { specialNightContext } = require('../scripts/ml/specialNights');
 const { upstreamSignal } = require('../utils/upstream');
 // The venue's IANA zone, when the venue shape carries one. See
 // forecastSlots and venueInstant below for what it changes.
-const { validTimeZone, instantForWallClock, serverWallDate, zoneHourSlots } = require('../utils/venueZone');
+const {
+  validTimeZone, instantForWallClock, serverWallDate, wallClockInstants, zoneHourSlots,
+} = require('../utils/venueZone');
 // When the hour's live readings are in, for the recent-deviation cache below.
 const { readingsExpiry } = require('../utils/liveReadingsClock');
 const labelQuarantine = require('./labelQuarantine');
@@ -2727,6 +2729,159 @@ function eventCacheKeyFor(lat, lng, ms) {
   return `${lat.toFixed(2)},${lng.toFixed(2)},${slot}`;
 }
 
+// The stored answer for one key while it still counts as one, or null.
+//
+// A remembered FAILURE expires in a minute, a remembered ANSWER in an hour.
+// Failures are cached at all for the reason weatherService's WX_NEGATIVE_TTL
+// states: an outage that is not remembered re-charges the budget on every
+// request, so a broken upstream is the fastest way to spend a day. But an
+// hour was the wrong length once the advisor started reading `observed`,
+// because it holds the venue advisor silent about the street for an hour
+// after Ticketmaster has already recovered. Sixty seconds keeps the
+// hundredfold reduction and follows a recovery almost immediately.
+//
+// One helper because two readers ask, and they disagreed. An expired entry
+// stays in the map until it is overwritten or evicted. getNearbyEvents checked
+// its age and prefetchEventRange did not, so a strip built more than an hour
+// after the last one nearby prefetched nothing it needed and then asked for
+// each hour in turn: 23 calls, one after another, where a first strip makes 1.
+// Production, 2026-12-17 to 12-19: in three slow homepage demo builds the
+// featured card, which builds this strip, took 2.0 to 2.8 of 2.6 to 3.6 s.
+function eventAnswerInHand(cacheKey) {
+  const cached = eventCache.get(cacheKey);
+  if (!cached) return null;
+  const ttl = cached.data && cached.data.observed === false
+    ? EVENT_NEGATIVE_TTL
+    : EVENT_CACHE_TTL;
+  return Date.now() - cached.ts < ttl ? cached : null;
+}
+
+// WHEN TICKETMASTER IS DOWN, ASK TWICE AND STOP.
+//
+// A remembered failure covers one venue area at one hour, and a strip is 24
+// different hours scored one after another. So a Ticketmaster that had stopped
+// answering was asked 25 times for one card, each call waiting out its own
+// deadline (utils/upstream.js, 6 s): two and a half minutes, against the app's
+// 15 s. Every venue card would have failed for want of the one input it can do
+// without.
+//
+// So the provider has a memory of its own. After EVENT_DOWN_AFTER failures in a
+// row nobody asks until EVENT_NEGATIVE_TTL after the last one, and each caller
+// gets the answer a failed call gives: not observed, with the reason. Whoever
+// asks after that asks for real: one more failure closes it again, one answer
+// of any kind opens it. Requests that arrive together at that moment each ask,
+// as they all did before this existed. One reserved test call would be fewer,
+// but a card's own single-hour lookup would take it, and its strip would then
+// skip the wide call and buy its hours one by one.
+//
+// Two, not one, so a single dropped call still leaves the strip's hours their
+// own try.
+const EVENT_DOWN_AFTER = 2;
+let eventFailures = 0;
+let eventFailedAt = 0;
+let eventFailureReason = null;
+
+function noteEventFailure(reason) {
+  eventFailures += 1;
+  eventFailedAt = Date.now();
+  eventFailureReason = reason;
+}
+
+function noteEventAnswer() {
+  eventFailures = 0;
+  eventFailureReason = null;
+}
+
+// The reason to give without asking, or null when asking is worth it.
+function eventProviderDown() {
+  if (eventFailures < EVENT_DOWN_AFTER) return null;
+  return Date.now() - eventFailedAt < EVENT_NEGATIVE_TTL ? eventFailureReason : null;
+}
+
+// A refused status is about the provider (it broke, or it turned our key away)
+// or about this one question. A 400 or a 404 is the second kind, and it is also
+// Ticketmaster answering.
+function noteEventRefusal(status) {
+  if (status >= 500 || status === 401 || status === 403 || status === 429) noteEventFailure('provider_error');
+  else noteEventAnswer();
+}
+
+// Both names, because which one arrives depends on the fetch implementation:
+// AbortSignal.timeout aborts with a TimeoutError, and undici has historically
+// surfaced a plain AbortError for the same event.
+function eventErrorReason(err) {
+  return err && (err.name === 'AbortError' || err.name === 'TimeoutError') ? 'timeout' : 'lookup_failed';
+}
+
+// An answer somebody else brought while this lookup was out, or null. A card
+// asks for its current hour and prefetches its strip in the same tick, so the
+// strip's answer can arrive first. It stands: two callers of one hour read one
+// answer, and "we could not look" never replaces what we saw.
+function eventAnswerMeanwhile(cacheKey) {
+  const held = eventAnswerInHand(cacheKey);
+  return held && held.data.observed !== false ? held.data : null;
+}
+
+// Keep a failed lookup for a minute.
+function rememberEventFailure(cacheKey, reason) {
+  const meanwhile = eventAnswerMeanwhile(cacheKey);
+  if (meanwhile) return meanwhile;
+  const failed = eventsUnavailable(reason);
+  cacheEvents(cacheKey, failed);
+  return failed;
+}
+
+// The most events Discovery puts on one page, and what every lookup asks for.
+// The single hour used to ask for 20, sorted by start, so on a crowded street
+// the page could end before the shows that were on.
+const EVENT_PAGE = 200;
+
+// The events in a response body. With none, Discovery leaves `_embedded` out;
+// a body that is not a listing at all is thrown, and so counted as a failure.
+function listedEvents(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Ticketmaster sent no listing');
+  const events = body._embedded?.events ?? [];
+  if (!Array.isArray(events)) throw new Error('Ticketmaster sent no event list');
+  return events;
+}
+
+// AN EVENT WITH NO START TIME, IN A LIST THAT SPANS A DAY.
+//
+// buildEventResult counts such an event at whatever hour it is asked about,
+// because its caller's window is four hours wide and the event matched it. The
+// wide call's window is a day and more, so there the same event was at every
+// hour of the strip, 4 AM included. Here it gets the start training gave it
+// (scripts/ml/collectEvents.js): its listed local hour, or 19:00, on its listed
+// date, on its own clock. Midnight is the exception: training read a listed
+// 00:00 as 19:00 too, and here it is midnight. One with no date or no zone is
+// left out, as training left out an event with no date.
+function withListedStart(events) {
+  const placed = [];
+  for (const e of events) {
+    const start = e.dates?.start;
+    if (Number.isFinite(Date.parse(start?.dateTime || ''))) { placed.push(e); continue; }
+    const zone = validTimeZone(e.dates?.timezone) || validTimeZone(e._embedded?.venues?.[0]?.timezone);
+    const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start?.localDate || '');
+    if (!zone || !day) continue;
+    // Midnight is hour 0, so an unreadable hour is tested for and not `||`-ed
+    // (services/nightContext.js upsertEvents reads the same field this way).
+    const listedHour = parseInt(String(start.localTime || '').split(':')[0], 10);
+    const hour = listedHour >= 0 && listedHour <= 23 ? listedHour : 19;
+    const [ms] = wallClockInstants(+day[1], +day[2], +day[3], hour, 0, zone);
+    if (!Number.isFinite(ms)) continue;
+    placed.push({ ...e, dates: { ...e.dates, start: { ...start, dateTime: new Date(ms).toISOString() } } });
+  }
+  return placed;
+}
+
+// The first hour a full page may not cover. The list is sorted by start, so
+// past the last one on the page there may be more that we were not sent.
+function rangeCoveredUntil(events) {
+  if (events.length < EVENT_PAGE) return Infinity;
+  const starts = events.map((e) => Date.parse(e.dates?.start?.dateTime || '')).filter(Number.isFinite);
+  return starts.length ? Math.floor(Math.max(...starts) / HOUR_MS) : -Infinity;
+}
+
 // ONE CALL FOR A WHOLE STRIP.
 //
 // predictHourlyForecast scores up to 24 hours and each hour used to ask
@@ -2738,32 +2893,38 @@ function eventCacheKeyFor(lat, lng, ms) {
 //
 // The union of those windows is one contiguous range, and buildEventResult is
 // pure in the hour, so a single fetch answers every slot. `size` is raised for
-// the range because a 27 hour window in a dense city can hold more than the 20
-// a single-hour window ever needed; Discovery allows up to 200 on one page.
+// the range because a 27 hour window in a dense city can hold far more than
+// Discovery's default 20; it allows up to 200 on one page. When even that page
+// fills up, a second call starts where it ended.
 //
-// FAILURE IS A NO-OP ON PURPOSE. Nothing is cached and nothing is thrown: the
-// per-hour path then behaves exactly as it does today. This can only turn 25
-// calls into 1, never into 0 answers.
+// FAILURE SEEDS NOTHING ON PURPOSE. Nothing is cached and nothing is thrown, so
+// the strip's first hour asks for itself. It is counted, though, unless it was
+// refused as a bad question: if that hour fails too, the provider is down and
+// the other hours do not ask (eventProviderDown).
 async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
   const apiKey = process.env.TICKETMASTER_API_KEY;
   if (!apiKey || !hasCoordinates(lat, lng)) return;
   const from = new Date(startMs);
   if (Number.isNaN(from.getTime()) || !(hours > 1)) return;
 
-  // Every slot already answered is one this prefetch does not need to buy.
+  // Every slot already answered is one this prefetch does not need to buy. An
+  // expired answer is not one: the hour that reads it will ask again.
   const startHour = Math.floor(from.getTime() / HOUR_MS);
   const wanted = [];
   for (let i = 0; i < hours; i += 1) {
     const h = startHour + i;
-    if (!eventCache.get(eventCacheKeyFor(lat, lng, h * HOUR_MS))) wanted.push(h);
+    if (!eventAnswerInHand(eventCacheKeyFor(lat, lng, h * HOUR_MS))) wanted.push(h);
   }
   if (wanted.length < 2) return; // one slot is what getNearbyEvents already does well
 
+  if (eventProviderDown()) return;
   if (!allowEventFetch(userId, opts)) return;
 
+  const lastHour = wanted[wanted.length - 1];
+  let resumeAt = null;
   try {
     const openMs = (wanted[0] - EVENT_MAX_DURATION_H) * HOUR_MS;
-    const closeMs = (wanted[wanted.length - 1] + 1) * HOUR_MS - 1000;
+    const closeMs = (lastHour + 1) * HOUR_MS - 1000;
     const params = new URLSearchParams({
       apikey: apiKey,
       latlong: `${lat},${lng}`,
@@ -2771,23 +2932,41 @@ async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
       unit: 'km',
       startDateTime: new Date(openMs).toISOString().replace(/\.\d{3}Z$/, 'Z'),
       endDateTime: new Date(closeMs).toISOString().replace(/\.\d{3}Z$/, 'Z'),
-      size: '200',
+      size: String(EVENT_PAGE),
       sort: 'date,asc',
     });
     const response = await fetch(
       `https://app.ticketmaster.com/discovery/v2/events.json?${params}`,
       { signal: upstreamSignal('ticketmaster') }
     );
-    if (!response.ok) return;
-    const data = await response.json();
-    const events = data._embedded?.events || [];
-    for (const h of wanted) {
-      cacheEvents(eventCacheKeyFor(lat, lng, h * HOUR_MS),
-        buildEventResult(events, lat, lng, h));
+    if (!response.ok) {
+      noteEventRefusal(response.status);
+      return;
     }
-  } catch {
+    const listed = listedEvents(await response.json());
+    const coveredUntil = rangeCoveredUntil(listed);
+    const events = withListedStart(listed);
+    // Every hour is worked out before any is kept, so a body that turns out to
+    // be unreadable part way seeds nothing.
+    const answers = new Map();
+    for (const h of wanted) {
+      if (h < coveredUntil) answers.set(eventCacheKeyFor(lat, lng, h * HOUR_MS), buildEventResult(events, lat, lng, h));
+    }
+    noteEventAnswer();
+    for (const [key, answer] of answers) {
+      if (!eventAnswerMeanwhile(key)) cacheEvents(key, answer);
+    }
+    // Only from a later hour than this call started at. A page that filled up
+    // before the first hour was over would fill up again the same way, and
+    // those hours ask for themselves.
+    if (coveredUntil > wanted[0] && coveredUntil <= lastHour) resumeAt = coveredUntil;
+  } catch (err) {
     // Same posture as the per-hour catch: an unseen street is not an empty one,
     // and here we simply decline to seed. The hourly path will ask for itself.
+    noteEventFailure(eventErrorReason(err));
+  }
+  if (resumeAt !== null) {
+    await prefetchEventRange(lat, lng, resumeAt * HOUR_MS, lastHour - resumeAt + 1, userId, opts);
   }
 }
 
@@ -2801,24 +2980,14 @@ async function getNearbyEvents(lat, lng, timestamp, userId, opts) {
   // from the full timestamp (startDateTime/endDateTime), so the key has to
   // carry the date too. UTC "YYYY-MM-DDTHH" matches the request window exactly.
   const keyTs = timestamp ? new Date(timestamp) : new Date();
+  // A time that cannot be read is the caller's mistake: no answer of another
+  // hour, no call, no charge, and nothing to hold against Ticketmaster.
+  if (Number.isNaN(keyTs.getTime())) return eventsUnavailable('lookup_failed');
   // Built by eventCacheKeyFor so this and prefetchEventRange cannot
   // disagree about where an answer is stored.
   const cacheKey = eventCacheKeyFor(lat, lng, keyTs.getTime());
-  const cached = eventCache.get(cacheKey);
-  if (cached) {
-    // A remembered FAILURE expires in a minute, a remembered ANSWER in an hour.
-    // Failures are cached at all for the reason weatherService's WX_NEGATIVE_TTL
-    // states: an outage that is not remembered re-charges the budget on every
-    // request, so a broken upstream is the fastest way to spend a day. But an
-    // hour was the wrong length once the advisor started reading `observed`,
-    // because it holds the venue advisor silent about the street for an hour
-    // after Ticketmaster has already recovered. Sixty seconds keeps the
-    // hundredfold reduction and follows a recovery almost immediately.
-    const ttl = cached.data && cached.data.observed === false
-      ? EVENT_NEGATIVE_TTL
-      : EVENT_CACHE_TTL;
-    if (Date.now() - cached.ts < ttl) return cached.data;
-  }
+  const cached = eventAnswerInHand(cacheKey);
+  if (cached) return cached.data;
 
   // IN-FLIGHT COALESCING — the half of the cache that a cache alone cannot do.
   //
@@ -2843,7 +3012,7 @@ async function getNearbyEvents(lat, lng, timestamp, userId, opts) {
   // concurrency rather than by time and needs no eviction policy of its own.
   const inflight = eventInflight.get(cacheKey);
   if (inflight) return inflight;
-  const pending = fetchNearbyEvents(cacheKey, lat, lng, timestamp, userId, opts);
+  const pending = fetchNearbyEvents(cacheKey, lat, lng, keyTs, userId, opts);
   eventInflight.set(cacheKey, pending);
   try {
     return await pending;
@@ -2856,15 +3025,18 @@ async function getNearbyEvents(lat, lng, timestamp, userId, opts) {
 // The uncoalesced half of getNearbyEvents. Never call this directly: it neither
 // reads the cache nor dedupes concurrent callers, so a direct call is an
 // unshared paid Ticketmaster request.
-async function fetchNearbyEvents(cacheKey, lat, lng, timestamp, userId, opts) {
+async function fetchNearbyEvents(cacheKey, lat, lng, ts, userId, opts) {
   const apiKey = process.env.TICKETMASTER_API_KEY;
+  // Before the budget, so a question nobody asks is charged to nobody. Nothing
+  // is cached: the provider's own state is the memory, and it ends by itself.
+  const down = eventProviderDown();
+  if (down) return eventsUnavailable(down);
   // Budget applies only to cache MISSES (real upstream calls). A refusal here
   // is the cheapest of the four unobserved cases: no call was made, so nothing
   // is cached and the next request in a new budget window asks for real.
   if (!allowEventFetch(userId, opts)) return eventsUnavailable('budget_exhausted');
 
   try {
-    const ts = timestamp ? new Date(timestamp) : new Date();
     // TRAINING'S WINDOW, NOT "COMING SOON" (train/serve skew hunt 2026-08-19).
     // This used to ask Ticketmaster for events STARTING in [t, t+3h] — but
     // training (scripts/ml/enrichWithEvents.js) counted events ONGOING at the
@@ -2888,7 +3060,7 @@ async function fetchNearbyEvents(cacheKey, lat, lng, timestamp, userId, opts) {
       unit: 'km',
       startDateTime: startDt,
       endDateTime: endDt,
-      size: '20',
+      size: String(EVENT_PAGE),
       sort: 'date,asc',
     });
 
@@ -2902,15 +3074,17 @@ async function fetchNearbyEvents(cacheKey, lat, lng, timestamp, userId, opts) {
 
     if (!response.ok) {
       // Ticketmaster refused to answer. That is not an empty street.
-      const failed = eventsUnavailable('provider_error');
-      cacheEvents(cacheKey, failed);
-      return failed;
+      noteEventRefusal(response.status);
+      return rememberEventFailure(cacheKey, 'provider_error');
     }
 
-    const data = await response.json();
-    const events = data._embedded?.events || [];
+    const events = listedEvents(await response.json());
+    const result = events.length ? buildEventResult(events, lat, lng, tsHour) : null;
+    noteEventAnswer();
+    const meanwhile = eventAnswerMeanwhile(cacheKey);
+    if (meanwhile) return meanwhile;
 
-    if (events.length === 0) {
+    if (!result) {
       // A real answer, and the answer is nothing. This is the one branch that
       // may be quoted back to an owner as a listing we made and came up empty.
       const empty = eventsObserved();
@@ -2918,21 +3092,15 @@ async function fetchNearbyEvents(cacheKey, lat, lng, timestamp, userId, opts) {
       return empty;
     }
 
-    const result = buildEventResult(events, lat, lng, tsHour);
-
     cacheEvents(cacheKey, result);
     return result;
   } catch (err) {
     // The timeout lands here (upstreamSignal aborts the fetch), along with a
     // network error and an unreadable body. None of them saw the street.
     console.error('[MLPredictor] Event lookup failed:', err.message);
-    // Both names, because which one arrives depends on the fetch
-    // implementation: AbortSignal.timeout aborts with a TimeoutError, and
-    // undici has historically surfaced a plain AbortError for the same event.
-    const aborted = err && (err.name === 'AbortError' || err.name === 'TimeoutError');
-    const failed = eventsUnavailable(aborted ? 'timeout' : 'lookup_failed');
-    cacheEvents(cacheKey, failed);
-    return failed;
+    const reason = eventErrorReason(err);
+    noteEventFailure(reason);
+    return rememberEventFailure(cacheKey, reason);
   }
 }
 
@@ -6718,7 +6886,7 @@ module.exports = {
     monthClimateNorm,
     tempForFeature,
     estimateTmAttendance,
-    getNearbyEvents,
+    getNearbyEvents, prefetchEventRange,
     verifyModelShape,
     readServedAccuracy,
     boundedSet,
@@ -6741,6 +6909,7 @@ module.exports = {
       eventDayKey = new Date().toISOString().slice(0, 10);
       eventDayCount = 0;
       eventCache.clear();
+      noteEventAnswer();
     },
     // The neighbour cache, for __tests__/neighborCacheBucketing.test.js. The
     // whole point of the round-3 fix is that this cache is keyed on the
