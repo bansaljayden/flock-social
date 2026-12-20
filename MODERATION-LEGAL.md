@@ -1,12 +1,9 @@
-# MODERATION-LEGAL.md - child safety reporting duties (CSAM)
+# Child safety reporting duties (CSAM)
 
-Written 2026-08-14 for a solo operator. This is a working summary of federal law
-plus the exact steps to take, not legal advice. The statute is short; read it
-once: 18 U.S.C. § 2258A (https://www.law.cornell.edu/uscode/text/18/2258A), as
-amended by the REPORT Act (Pub. L. 118-59, May 2024).
-
-This is the one compliance area on this app with criminal-law stakes. Everything
-else in moderation is App Store policy. This page is federal law.
+A working summary of the federal law and the steps to take, not legal advice.
+The statute is short and worth reading once: 18 U.S.C. § 2258A
+(https://www.law.cornell.edu/uscode/text/18/2258A), as amended by the REPORT Act
+(Pub. L. 118-59, May 2024).
 
 ---
 
@@ -14,9 +11,9 @@ else in moderation is App Store policy. This page is federal law.
 
 Yes. § 2258A applies to any "provider" - an electronic communication service or
 remote computing service offered to the public (§ 2258E, cross-referencing
-§§ 2510 and 2711). There is NO size threshold, no user minimum, no revenue
-floor. A social app with photo sharing and ~0 users is a provider the same as
-Meta is. The only thing user count changes is the fine tier (below).
+§§ 2510 and 2711). There is no size threshold, no user minimum and no revenue
+floor: a small social app with photo sharing is a provider the same as Meta is.
+The user count only changes the fine tier (below).
 
 ## 2. What is REQUIRED vs what is not
 
@@ -194,20 +191,18 @@ You will know because the alert is distinct: the email subject starts with
   skipped entirely when there is no usable identifier or no pepper configured.
   It is a ban-evasion control, not an evidence store.
 
-## 6. One-time setup (in order of value)
+## 6. One-time setup
 
-- [ ] Register Flock as an ESP with NCMEC at https://esp.ncmec.org/registration
-      (org account; needs a real point of contact and takes a human
-      conversation). Do this before launch scale, not after the first incident.
-- [ ] Decide and set up the evidence location now: an encrypted volume or
-      password-protected archive on a machine only you control, so step 2 is a
-      two-minute action instead of a research project during an incident.
-- [ ] Set `MODERATION_ALERT_EMAIL` on Railway to an inbox you actually read;
-      the child-safety alert rides the same email leg as every other report
-      alert. (`ADMIN_USER_IDS` too - the moderation console is unreachable
-      without an admin account.)
-- [ ] If the app grows real volume: apply for Google's Content Safety API /
-      CSAI Match or Microsoft PhotoDNA (voluntary hash matching, § 2258C).
+- Register as an ESP with NCMEC at https://esp.ncmec.org/registration (an
+  organization account with a named point of contact), before the first
+  incident.
+- Set up the evidence location in advance: an encrypted volume or
+  password-protected archive on a machine only you control.
+- Set `MODERATION_ALERT_EMAIL` to an inbox you read; the child-safety alert uses
+  the same email as every other report alert. Set `ADMIN_USER_IDS` too, since the
+  moderation console needs an admin account.
+- At higher volume, apply for Google's Content Safety API or CSAI Match, or
+  Microsoft PhotoDNA (voluntary hash matching, § 2258C).
 
 ## 7. Sources
 

@@ -39,13 +39,8 @@ plan is Roost at $99/month or $990/year per location with a 14-day trial
 (VENUE_PLAN_PRICE in the app and Terms 9.6).
 
 **Not built yet**, so nothing in this repo or on the site sells it:
-promoted placement in vote lists, slow-night push offers, and any story UI.
-Stories are a settled decision (2026-08-14): the backend routes exist and are
-tested, no story surface will ship, and the client has zero callers by design.
-
-Blocking used to be listed here as one-way. It is not any more: a Blocked-accounts
-screen with a working unblock shipped on 2026-08-14, so report, block and unblock
-are all real.
+promoted placement in vote lists and slow-night push offers. The backend also
+has tested routes for stories, which the app has no screen for.
 
 ## The crowd model
 
@@ -188,8 +183,8 @@ presented as a model output.
 ### The trained model
 
 **On 26 November 2026 Starling v2.8.0, the version serving, passed all eight
-tests of a gate fixed in advance. Then a review of our own paper caught that
-the gate's readings were not measurements, and we threw that result out.** The
+tests of a gate fixed in advance. We then found that the gate's readings were
+not measurements, and threw that result out.** The
 gate was decided on 712,165 readings taken from 12 to 25 November 2026 in the
 six cities Flock read every hour (Chicago, Denver, Los Angeles, the Lehigh
 Valley, Philadelphia and Seattle), against rule (b), the rule production served
@@ -523,13 +518,9 @@ flock-app/
 │   └── ios/           # Capacitor iOS shell (built by Codemagic → TestFlight)
 ├── backend/           # Express API + Socket.io + ML predictor
 │   └── scripts/ml/    # Data collection + training pipeline (trained model not distributed)
-├── flock-sensor/      # Raspberry Pi occupancy sensor pipeline (proven, hardware pending)
+├── flock-sensor/      # Flux, the Raspberry Pi sensor, and Owl's training
 └── tools/             # deployment and App Store Connect helpers
 ```
-
-An abandoned React Native port lived in `mobile/` until 2026-08-18 and was
-removed. Capacitor has been the launch path since 2026-06-17, and the RN tree
-was never carried forward with the app after that.
 
 ## Hard invariants (do not break)
 
@@ -595,14 +586,11 @@ was never carried forward with the app after that.
 | `codemagic.yaml` | iOS CI: build, sign, auto-increment, TestFlight |
 | `LICENSE` / `CONTRIBUTING.md` | MIT License, and how contributions are accepted under it |
 
-Internal working notes (submission packets, decision memos, session docs) are
-kept out of the repo on purpose.
-
 ## Running it in detail
 
 ```bash
 # backend
-cd backend && cp .env.example .env   # then fill it in — see the notes in that file
+cd backend && cp .env.example .env   # then fill it in, with the notes in that file
 npm install
 npm start                            # migrations run on boot, before the port opens
 
@@ -612,31 +600,20 @@ npm install && npm start
 ```
 
 Both `.env.example` files carry the variables you need to boot it, with a
-line per variable saying what breaks when it is missing. Two fail *open* in a
-way that matters (NFC trust, admin provisioning) and both degrade toward
-*unverified*, which is the safe direction. Image moderation used to be the
-third and is not: it fails CLOSED in production since 2026-08-20, so a missing
-provider refuses the upload. This line claimed three until 2026-09-01.
-They are not an exhaustive index of `process.env`: a handful of tuning knobs,
-platform-injected values and destructive-operation guards are read by the code
-without appearing there.
+line per variable saying what breaks when it is missing. They do not list every
+variable the code reads: a few tuning knobs, values the host sets and guards on
+destructive scripts are left out.
 
 `backend/db/migrate.js` runs every file in `backend/migrations/` in filename
 order before `server.listen()`, inside an advisory lock, recording what it applied
 in `schema_migrations`; a failure exits the process rather than serving a
 half-migrated schema. `migrations/000_bootstrap.sql` carries the core
-`CREATE TABLE`s, so **a fresh database boots from migrations alone** — no manual
-schema step. `backend/database/schema.sql` is the same content kept separately —
-the base shape, for reading — and `npm run db:init` applies just that. It is not
-a substitute for the migrations: it has not moved since the bootstrap was cut,
-so everything 001 onward adds is missing from it.
+`CREATE TABLE`s, so **a fresh database boots from migrations alone**.
+`backend/database/schema.sql` is only the base shape, kept for reading, and
+`npm run db:init` applies just that: everything from 001 on is missing from it.
 
-Migrations are numbered from 000 upward in `backend/migrations/`. **There is
-no 010 and no 029**; both numbers were skipped, not lost, so a gap in the
-listing is not a missing file. Every migration the code needs is tracked, so a
-deploy from HEAD is complete. Two files can also share a number, because
-`schema_migrations` is keyed on the filename rather than the number, so count
-the directory rather than reading the highest number you can see.
+Numbers 010 and 029 were skipped, so those gaps are not missing files. Two files
+can share a number, because `schema_migrations` is keyed on the filename.
 
 Backend tests: `cd backend && node --test` · local E2E: `npm run e2e`. Neither
 needs a database you provide: the migration suites and the E2E script each start
