@@ -286,6 +286,7 @@ const PLACE_FIELDS = 'places.id,places.displayName,places.formattedAddress,place
 // The full venue card: current score + best time + peak + 12h forecast.
 async function buildCard(v, weather, clock, preScored, place) {
   // The caller hands its score in when it already has one.
+  if (!preScored) await mlPredictor.prefetchStripEvents(v, clock.localHour, 24, clock.time, ANON);
   const first = preScored || await mlPredictor.predictBusyness(v, weather, clock.time, ANON);
   const fullDay = await mlPredictor.predictHourlyForecast(v, weather, clock.localHour, 24, clock.time, ANON);
   // The dial and the bars agree on whether the venue has a curve.
@@ -530,7 +531,7 @@ function logBuildTime(phases, venueCount) {
   const s = (a, b) => `${((phases[b] - phases[a]) / 1000).toFixed(1)} s`;
   console.log(
     `[PublicDemo] slow area build ${(total / 1000).toFixed(1)} s: Places search ${s('start', 'places')}, `
-    + `weather ${s('places', 'weather')}, ${venueCount} venue(s) scored ${s('weather', 'venues')}, `
+    + `weather and events ${s('places', 'weather')}, ${venueCount} venue(s) scored ${s('weather', 'venues')}, `
     + `featured card ${s('venues', 'card')}`
   );
 }
@@ -618,15 +619,18 @@ router.get('/demo/venues',
       // One weather lookup for the whole area; venues scored in parallel —
       // serial scoring made the first paint feel like dial-up.
       phases.places = Date.now();
-      const weather = await getWeather(lat, lng, ANON).catch(() => null);
-      phases.weather = Date.now();
       const localDayParam = req.query.localDay != null ? parseInt(req.query.localDay, 10) : null;
       const visitorClock = { time: scoreTime, localHour, localDay };
+      const shaped = places.map((p) => ({ p, v: toVenueShape(p, localDayParam), clock: venueClock(p, visitorClock) }));
+      // A day of events per neighbourhood, because the card at the end needs the day.
+      const [weather] = await Promise.all([
+        getWeather(lat, lng, ANON).catch(() => null),
+        ...shaped.map(({ v, clock }) => mlPredictor.prefetchStripEvents(v, clock.localHour, 24, clock.time, ANON)),
+      ]);
+      phases.weather = Date.now();
 
-      const venues = (await Promise.all(places.map(async (p) => {
-        const v = toVenueShape(p, localDayParam);
+      const venues = (await Promise.all(shaped.map(async ({ p, v, clock }) => {
         try {
-          const clock = venueClock(p, visitorClock);
           const scored = await mlPredictor.predictBusyness(v, weather, clock.time, ANON);
           return {
             _place: p,

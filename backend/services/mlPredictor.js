@@ -3645,6 +3645,41 @@ function stripHourEntry(result, hour, attributed) {
 // response), and an entry goes when its array does.
 const stripScoring = new WeakMap();
 
+// The instant a strip starts at: the hour asked for, on the day of the timestamp.
+function stripBase(startHour, baseTimestamp) {
+  let base = baseTimestamp ? new Date(baseTimestamp) : new Date();
+  // An unreadable baseTimestamp is treated like an omitted one, as getNearbyEvents does.
+  if (Number.isNaN(base.getTime())) base = new Date();
+  base.setHours(startHour != null ? startHour : new Date().getHours(), 0, 0, 0);
+  return base;
+}
+
+// One event call for a run of hours. When it fails, each hour asks for itself.
+async function seedSlotEvents(lat, lng, slots, options) {
+  try {
+    if (!slots.length) return;
+    const firstMs = slots[0].instantMs;
+    const lastMs = slots[slots.length - 1].instantMs;
+    await prefetchEventRange(
+      lat, lng,
+      firstMs,
+      Math.floor(lastMs / HOUR_MS) - Math.floor(firstMs / HOUR_MS) + 1,
+      options && options.userId,
+      options
+    );
+  } catch { /* seed nothing */ }
+}
+
+// The events a strip will read, bought before anything is scored, so a score and the strip
+// after it share one call instead of making two in a row.
+async function prefetchStripEvents(venue, startHour, count, baseTimestamp, options = {}) {
+  try {
+    const lat = venueCoordinate(venue.location?.latitude, venue.latitude, venue.lat);
+    const lng = venueCoordinate(venue.location?.longitude, venue.longitude, venue.lng);
+    await seedSlotEvents(lat, lng, forecastSlots(venue, stripBase(startHour, baseTimestamp), count), options);
+  } catch { /* the score asks for its own hour */ }
+}
+
 // `options.userId` is forwarded to every hour's predictBusyness. This path is
 // the largest single-request event fan-out in the app — 24 hours, each its own
 // UTC hour slot in the event cache key, so a cold venue can be 24 upstream calls
@@ -3654,14 +3689,8 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   await init();
 
   const hours = count || 12;
-  const start = startHour != null ? startHour : new Date().getHours();
   const forecast = [];
-
-  let base = baseTimestamp ? new Date(baseTimestamp) : new Date();
-  // An unreadable baseTimestamp is not a timestamp — treat it exactly like an omitted one
-  // (same normalization getNearbyEvents applies to its cache key).
-  if (Number.isNaN(base.getTime())) base = new Date();
-  base.setHours(start, 0, 0, 0);
+  const base = stripBase(startHour, baseTimestamp);
 
   // Those agree only when no clock change falls between them. Across a DST
   // transition they diverge by an hour: on the fall-back night the entry
@@ -3690,23 +3719,6 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   // The wall-clock hours this strip shows and the instant each one starts at.
   const slots = forecastSlots(venue, base, hours, nowMs);
 
-  // One event call for the whole strip, seeded before the loop.
-  const seedEvents = async () => {
-    try {
-      if (slots.length) {
-        const firstMs = slots[0].instantMs;
-        const lastMs = slots[slots.length - 1].instantMs;
-        await prefetchEventRange(
-          wxLat, wxLng,
-          firstMs,
-          Math.floor(lastMs / HOUR_MS) - Math.floor(firstMs / HOUR_MS) + 1,
-          options && options.userId,
-          options
-        );
-      }
-    } catch { /* seed nothing; every hour below asks for itself, as before */ }
-  };
-
   // One baseline query for the whole strip, for the same reason the event prefetch above
   // exists and in the same shape.
   const primeCurve = async () => {
@@ -3720,7 +3732,7 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   };
 
   // All three are still in hand before the loop starts, as it needs them to be.
-  const [hourlyWx] = await Promise.all([readWeather(), seedEvents(), primeCurve()]);
+  const [hourlyWx] = await Promise.all([readWeather(), seedSlotEvents(wxLat, wxLng, slots, options), primeCurve()]);
 
   // Read once, so every hour of one strip carries the same keys.
   const attributed = hourlyAttributionOn();
@@ -3867,6 +3879,7 @@ module.exports = {
   // which times that same statement in production (see NEIGHBOR_BOX_SQL).
   NEIGHBOR_BOX_SQL,
   NEIGHBOR_BOX_DEG,
+  prefetchStripEvents,
   getLabel,
   init,
   // Internals exported for backend/__tests__/mlPipeline.test.js — the

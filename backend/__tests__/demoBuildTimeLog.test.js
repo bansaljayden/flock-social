@@ -16,7 +16,7 @@ test('a slow build is one line with each step\'s share, in the order they ran', 
   const phases = { start: t, places: t + 400, weather: t + 470, venues: t + 2870, card: t + 6830 };
   const lines = captured(() => logBuildTime(phases, 8));
   assert.deepStrictEqual(lines, [
-    '[PublicDemo] slow area build 6.8 s: Places search 0.4 s, weather 0.1 s, 8 venue(s) scored 2.4 s, featured card 4.0 s',
+    '[PublicDemo] slow area build 6.8 s: Places search 0.4 s, weather and events 0.1 s, 8 venue(s) scored 2.4 s, featured card 4.0 s',
   ]);
 });
 

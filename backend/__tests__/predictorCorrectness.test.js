@@ -751,7 +751,7 @@ test('a 24 hour strip buys its events once, not once per hour', async () => {
   assert.match(predictor, /if \(!allowEventFetch\(userId, opts\)\) return;/);
   // And it can never be the reason a strip fails: the call is guarded, and its
   // own body swallows a failure rather than seeding a wrong answer.
-  assert.match(predictor, /\} catch \{ \/\* seed nothing; every hour below asks for itself, as before \*\/ \}/);
+  assert.match(predictor, /async function seedSlotEvents\([\s\S]{0,600}?\} catch \{ \/\* seed nothing \*\/ \}/);
 });
 
 test('the forecast meter counts distinct venues, and a venue already opened stays open', () => {
