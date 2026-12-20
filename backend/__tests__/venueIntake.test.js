@@ -295,7 +295,7 @@ test('every owner-typed intake string is screened, on POST and on PUT', async ()
   }
 });
 
-// An earlier change's rule, inherited: the screen reads the STRIPPED string, so markup
+// the rule, inherited: the screen reads the STRIPPED string, so markup
 // cannot be used to split a word in half past the filter.
 test('markup cannot smuggle a word past the screen', async () => {
   baseHandlers();

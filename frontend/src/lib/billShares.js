@@ -9,8 +9,8 @@
  *
  * GET serves every settled row with `outstanding: 0`, and the socket reducers
  * that flipped the settled flag alone left that zero in place, so a $100 share
- * whose settlement was withdrawn read "Settle Up - $0.00" (audit, 2026-09-05). Both reducers, in ChatDetail and in App.js, now
- * recompute through this one function so they cannot drift apart again.
+ * whose settlement was withdrawn read "Settle Up - $0.00". Both reducers, in ChatDetail and in
+ * App.js, now recompute through this one function so they cannot drift apart again.
  */
 export const owedOn = (s) => {
   if (typeof s?.amount !== 'number') return s?.outstanding;

@@ -8,7 +8,7 @@
    the page sets it at the app's weight, 600. Literata Display set the website
    from 2026-10-21 to 2026-11-06; the site is back on Fraunces since.
 
-   OPTICAL SIZE IS THE SYSTEM. The bundled subset kept `opsz` and dropped SOFT
+   Optical size is the system. The bundled subset kept `opsz` and dropped SOFT
    and WONK (setting 'opsz' 9 against 144 changes the same string from 1014px
    to 817px; WONK and SOFT change nothing). So one family gives these voices:
 
@@ -642,7 +642,7 @@ html:has(.lp) body { overflow-x: clip; }
 
 .lp-hero {
   /* Flat navy. A soft glow at the top of a dark hero is the stock generated
-     hero (2026-10-21), and nothing in a printed field guide glows. */
+     hero, and nothing in a printed field guide glows. */
   background: var(--navy);
   /* Tight at the top so the words sit up in the corner; the reel under them
      carries its own air, room for a lifted screen. */
@@ -682,8 +682,8 @@ html:has(.lp) body { overflow-x: clip; }
   gap: 14px 16px;
   margin-top: 0;
 }
-/* Now on the App Store wears Flock's second accent (src/index.css,
-   2026-11-07): a blush pill under the navy that goes on it, 9.63:1, as the
+/* Now on the App Store wears Flock's second accent (src/index.css): a blush pill under the navy
+   that goes on it, 9.63:1, as the
    app's Locked in is. Blush is only ever a fill or a mark on the navy here:
    on the paper it is 1.30:1. fit-content keeps it the width of its words on
    a line of its own. */
@@ -947,7 +947,7 @@ html:has(.lp) body { overflow-x: clip; }
   border-radius: 30px;
   border: 1px solid rgba(22, 40, 61, 0.14);
   /* No drop shadow. A device floating on a soft shadow is the stock mockup
-     frame; the plate sits on the page like a printed one (2026-10-03). */
+     frame; the plate sits on the page like a printed one. */
   background: var(--paper);
 }
 /* The home screen leads the reel (HeroReel.js), the same whole card as the rest, drawn
@@ -1388,11 +1388,8 @@ html:has(.lp) body { overflow-x: clip; }
   color: var(--ink); background: var(--plate);
   border: 1px solid var(--rule); border-radius: 12px; outline: none;
 }
-/* Its own row on a phone, with "Check it" and "Use my location" under it.
-   Sharing a row with "Check it" left the field 189-207px of room between 375
-   and 393px, and the hint, 194px of text, was cut to "Try “pizza” or a
-   bar’s nam" (2026-11-06). The row count is the same two as before, so the
-   reserved height above (.lpd-hold) still holds. */
+/* Its own row on a phone, so the hint is not cut off. Two rows either way, which is what
+   .lpd-hold reserves. */
 @media (max-width: 480px) { .lpd-input { flex-basis: 100%; max-width: none; } }
 .lpd-input:focus { border-color: var(--steel); box-shadow: 0 0 0 3px rgba(45, 90, 135, 0.15); }
 .lpd-input::placeholder { color: var(--ink-3); }

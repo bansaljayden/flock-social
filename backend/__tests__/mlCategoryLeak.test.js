@@ -191,7 +191,7 @@ test('RETRAIN.md warns off the disproved formulation instead of just naming the 
 
 // ── 4. Guards this change was not allowed to weaken ────────────────────────
 
-test('the guards an earlier change was not allowed to weaken are intact', () => {
+test('the category guards are intact', () => {
   assert.equal((PREPARE_PY.match(/def serving_population_mask\(/g) || []).length, 1,
     'serving_population_mask must remain the SINGLE definition of the population '
     + 'production scores with the model (audit finding 6)');

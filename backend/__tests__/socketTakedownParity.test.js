@@ -391,7 +391,7 @@ test('the crowd tie margin still sits inside the error band the model reports', 
   // readings (2.8.0-starling's 5.89). 3.0.0-starling trained on real readings
   // only, and its block (19.41, each city held out in turn) is the honest
   // error; the margin stays 5 by the decision recorded at crowdEngine's
-  // TIE_MARGIN (2026-11-27: re-deriving it from real readings moves published
+  // TIE_MARGIN (re-deriving it from real readings moves published
   // numbers and is its own decision, not a side effect of a model swap). So
   // the lower bound is checked only against a block that predates that
   // decision, and the margin is pinned here so moving it is a visible change.

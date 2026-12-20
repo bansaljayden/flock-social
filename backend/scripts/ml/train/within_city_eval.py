@@ -234,7 +234,7 @@ def head_to_head(y_actual, model_pred, baseline_pred, min_rows=100) -> dict:
 # but not venue_id and not observed_date, and neither can be recovered by
 # reading training_data.csv alongside it, because main() drops rows (null
 # labels, always-zero venues, baseline == 0) and a positional zip of the two is
-# exactly the misalignment audit finding 10 found in evaluate_model.py.
+# misaligned.
 #
 # So the frame is REBUILT by calling prepare_features' own transforms in
 # main()'s order, and the rebuild is then PROVEN correct by asserting the
@@ -317,7 +317,7 @@ def rebuild_cache_key() -> dict:
     import features_io
     return {
         'rebuild_version': REBUILD_VERSION,
-        # The label quarantine (2026-11-27) and the export the frame is rebuilt
+        # The label quarantine and the export the frame is rebuilt
         # from: a frame cached before the quarantine, or from another export,
         # is rebuilt rather than reused (and never refused against a fresh one).
         'label_quarantine_sha256': features_io.quarantine_sha256(),

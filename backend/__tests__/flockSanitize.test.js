@@ -152,7 +152,7 @@ pool.query = async (text, params = []) => {
       .map((m) => ({ user_id: m.user_id }));
     return { rows, rowCount: rows.length };
   }
-  // The update and delete fan-outs reach invitees too (lifecycle audit, 2026-09-05).
+  // The update and delete fan-outs reach invitees too.
   if (has("SELECT user_id FROM flock_members WHERE flock_id = $1 AND status = 'invited' AND user_id != $2")) {
     const rows = members
       .filter((m) => m.status === 'invited' && m.user_id !== Number(params[1]))
@@ -267,7 +267,7 @@ test('renaming a flock stores stripped text, not the markup that was sent', asyn
   assert.ok(!/[<>]/.test(w.params[0]));
 });
 
-test('a rename with <b> in the name stores it stripped (SECURITY-AUDIT-upload-xss #3)', async () => {
+test('a rename with <b> in the name stores it stripped', async () => {
   // A <b> tag is the minimal case — it survives isLength and reaches the column unless
   // the update validator strips it.
   const res = await call('PUT', `/api/flocks/${FLOCK_ID}`, 1, { name: '<b>Party</b> at the Roof' });

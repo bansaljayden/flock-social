@@ -553,7 +553,7 @@ test('collectWeekly re-runs against the finished schema: refreshed in place, nev
     assert.strictEqual(r.season, getSeason(r.month));
   }
 
-  // THE WHOLE POINT. Re-run with different numbers: still 168 rows, and the
+  // The whole point. Re-run with different numbers: still 168 rows, and the
   // stored week is the NEW read, not the old one and not both.
   weeklyBusynessFor = (localHour) => localHour * 3;
   weeklyEpoch = 1786999999;

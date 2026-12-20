@@ -12,7 +12,7 @@ function getLabel(score) {
   return 'Packed';
 }
 
-//   1. THE TRAINED MODEL RAN. services/mlPredictor.js published
+//   1. The trained model ran. services/mlPredictor.js published
 //      metadata.training_metrics.within_15 as `confidence`, which is a figure
 //      somebody actually measured on a holdout. That claim is earned.
 
@@ -29,14 +29,14 @@ function hedgeLabel(label) {
 
 // Layer 1, the collectors: both now write and declare hour_axis 'venue_local'.
 //
-//   3.0.0-starling replaced it (2026-11-28): 2.8.0's recipe trained on real
+//   3.0.0-starling replaced it: 2.8.0's recipe trained on real
 //     readings only, through 2026-09-28, with the objective reg:absoluteerror.
 //
-// TURN THIS BACK TO false if the served artifact is ever rolled back to a
+// Turn this back to false if the served artifact is ever rolled back to a
 // pre-2026-08-18 model, because then the weights are on the old axis again.
 const ML_BASELINE_AXIS_VERIFIED = true;
 
-// THE NO-CURVE FALLBACK'S METHOD. services/mlPredictor.js serves it, behind
+// The no-curve fallback's method. services/mlPredictor.js serves it, behind
 // CROWD_NO_CURVE_FALLBACK, for a venue with no curve of its own: the shipped
 // artifact's category_baselines value for the venue's category, weekday and
 // hour. One name for it, defined here beside the rule that decides what it may
@@ -722,7 +722,7 @@ function generateHourlyForecast(venue, weather, startHour, count, baseTimestamp)
   const base = baseTimestamp ? new Date(baseTimestamp) : new Date();
   base.setHours(start, 0, 0, 0);
 
-  // THE VENUE'S OWN HOURS WHEN IT HAS A ZONE (venue.timeZone, the same field
+  // The venue's own hours when it has a zone (venue.timeZone, the same field
   // mlPredictor reads). `base + i hours` counts hours on a clock that never
   // changes, so on 2027-03-14 a strip from 1 AM EST drew 1, 2 and 3 AM and 2 AM
   // does not exist there: services/crowdAlerts.js takes its next three hours
@@ -1320,7 +1320,7 @@ function findBestTime(hourlyForecast, venue, peakStartIdx, peakEndIdx, isOpen, o
   return recommendBestTime(hourlyForecast, venue, peakStartIdx, peakEndIdx, isOpen, options).text;
 }
 
-// THE ZONE, WHEN THE VENUE HAS ONE (2026-09-25). `timeZone` is Google's IANA
+// The zone, when the venue has one. `timeZone` is Google's IANA
 // name for the venue (utils/venueZone.js). The offset is a snapshot from when
 // the payload was fetched, and payloads are cached: a Place Details entry for
 // ten minutes, a public demo card for twenty, a search result on a phone for as
@@ -1471,7 +1471,7 @@ function calibrationRowTime(row) {
   return Number.isFinite(ms) ? ms : null;
 }
 
-// THE ROW CARRIES user_id AND created_at. It did not always: routes/crowd.js
+// The row carries user_id AND created_at. It did not always: routes/crowd.js
 // selected `crowd_level, predicted_score` and nothing else, so both protections
 // here degraded to "keep every row" in production while looking enforced in
 // this file. All three calibration SELECTs now project `user_id, created_at`
@@ -1587,7 +1587,7 @@ module.exports = {
   ownerCapacityMax,
   estimateWait,
   findBestTime,
-  // same decision as findBestTime, but it also hands back WHICH
+  // Same decision as findBestTime, but it also hands back WHICH
   // forecast entry it named so a chart can highlight that exact bar.
   recommendBestTime,
   // Which hours a time may be suggested at under recommendBestTime's
@@ -1621,7 +1621,7 @@ module.exports = {
   CALIBRATION_MAX_AGE_MS,
   CROWD_LEVEL_TO_SCORE,
   getLabel,
-  // colour bands derived from the label bands, so "Busy" is never
+  // Colour bands derived from the label bands, so "Busy" is never
   // amber on one card and red on the next.
   getLevel,
   describePredictionSupport,
@@ -1645,16 +1645,16 @@ module.exports = {
   // routes/publicCrowd.js). A spring-forward strip has no 2 AM entry, so
   // "start hour plus index" is an hour off for every entry after it.
   stripClock,
-  // the range that makes an offset an offset, exported so
+  // The range that makes an offset an offset, exported so
   // routes/crowd.js bounds the body field against ONE definition rather than a
   // second copy of the same two numbers.
   MIN_UTC_OFFSET_MINUTES,
   MAX_UTC_OFFSET_MINUTES,
-  // exported so anything else that needs an open/closed check uses
+  // Exported so anything else that needs an open/closed check uses
   // the wrap-aware helper instead of re-deriving `h >= open && h <= close`.
   hourInWindow,
   isOpenHour,
-  // day-aware openness. hoursByDay knows Mondays are dark and that
+  // Day-aware openness. hoursByDay knows Mondays are dark and that
   // 11 AM - 2 PM plus 5 - 10 PM is two windows, not one 11 AM - 2 PM day.
   isOpenAt,
   buildHoursByDay,

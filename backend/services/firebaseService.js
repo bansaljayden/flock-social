@@ -706,9 +706,8 @@ async function sendToUserDevices(userId, perToken, opts = {}) {
     if (result.rows.length === 0) return { sent: 0, failed: 0 };
 
     // Tokens the caller says are being looked at right now get nothing;
-    // services/pushHelper.js hands the attentive set down (notifications
-    // audit, 2026-09-05). `attended` says how many were left out so the
-    // caller can tell "everyone was here" from "no device".
+    // services/pushHelper.js hands the attentive set down. `attended` says how many were left out
+    // so the caller can tell "everyone was here" from "no device".
     const skip = opts.skipTokens instanceof Set && opts.skipTokens.size > 0 ? opts.skipTokens : null;
     const rows = skip ? result.rows.filter((row) => !skip.has(row.token)) : result.rows;
     const attended = result.rows.length - rows.length;

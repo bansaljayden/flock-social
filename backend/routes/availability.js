@@ -41,7 +41,7 @@ function sweepPulsePushes(now) {
 }
 
 // availability_pulses table lives in migrations/003 — route-owned DDL raced
-// the migration runner on fresh deployments (see REVIEW-ROUND5).
+// the migration runner on fresh deployments.
 
 // Default expiry: end of "tonight" — 4am next-day in user's local TZ.
 function clampExpiry(clientExpiry) {

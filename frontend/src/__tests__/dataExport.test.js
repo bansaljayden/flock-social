@@ -91,7 +91,7 @@ describe('the three routes out, in order', () => {
     const { calls, deps } = harness({ canShare: true, shareImpl: () => { throw abort; } });
     const how = await deliverExport(PAYLOAD, deps);
     // 'cancelled', not 'shared': the caller keeps the sheet open and says
-    // nothing was saved, instead of a toast that the data is ready (2026-09-04).
+    // nothing was saved, instead of a toast that the data is ready.
     expect(how).toBe('cancelled');
     expect(calls.clicked).toBe(0);
     expect(calls.copied).toBe(0);

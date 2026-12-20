@@ -112,7 +112,7 @@ test('MapTiler is on Flex, with the allowances, the overage rates and the spendi
 
 test('free tiers that exclude commercial use say so', () => {
   // DiceBear's hosted API is non-commercial, so the avatars are drawn on our
-  // own server (2026-10-05) and the line says so.
+  // own server and the line says so.
   assert.match(watch('dicebear').note, /Drawn by our own server/);
   assert.match(dep('dicebear').costsNothingBecause, /on our own server/);
   // CARTO requires a key since its 2026-09-29 terms, so since 2026-11-05 no

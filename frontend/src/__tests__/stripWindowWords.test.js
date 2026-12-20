@@ -22,7 +22,7 @@ describe('the card reads the window the server ranked on', () => {
     expect(DASH).toMatch(/const stripAllDay = venueStrip\?\.peakWindow === 'day';/);
   });
 
-  // The note under the card went with the fine print (2026-11-28); its
+  // The note under the card went with the fine print; its
   // "projected" moved into the heading, which follows the window too.
   test('the heading says today for a whole-day strip and tonight otherwise, and that the peaks are projected', () => {
     expect(stripCard()).toMatch(/\{stripAllDay \? 'Your Strip Today \(projected peak\)' : 'Your Strip Tonight \(projected evening peak\)'\}<\/h3>/);
@@ -44,7 +44,7 @@ describe('the server sends the window the card reads', () => {
   test("peakWindow is 'evening' or 'day', and the answer carries it", () => {
     const rule = ROUTE.slice(ROUTE.indexOf('function stripPeakWindow('));
     expect(rule).toMatch(/\? 'evening' : 'day';/);
-    const route = ROUTE.slice(ROUTE.indexOf("router.get('/strip'"), ROUTE.indexOf('// ─── THE STRIP HEDGE'));
+    const route = ROUTE.slice(ROUTE.indexOf("router.get('/strip'"), ROUTE.indexOf('// ─── the strip hedge'));
     expect(route).toMatch(/const peakWindow = stripPeakWindow\(includedTypes\);/);
     expect(route).toMatch(/\n\s+peakWindow,\n/);
   });

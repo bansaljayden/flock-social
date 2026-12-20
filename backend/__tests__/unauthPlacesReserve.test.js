@@ -166,7 +166,6 @@ test('the photo proxy\'s share is counted in the same window as the ledger, and 
 
 test('the claim in the source says what the code does', () => {
   const src = readSrc('utils', 'placesBudget.js');
-  assert.match(src, /M5-1/, 'placesBudget.js does not name the finding it answers');
   assert.match(src, new RegExp(`UNAUTH_DAILY\\s*=\\s*${UNAUTH_DAILY}`),
     'the header block does not state UNAUTH_DAILY as the code sets it');
 
@@ -174,7 +173,7 @@ test('the claim in the source says what the code does', () => {
   // the three per-door numbers rather than on the aggregate ceiling.
   const asserted = src
     .split(/(?<=\.)\s+/)
-    .filter((sentence) => !/M5-1|was not|used to be wrong|an earlier change/i.test(sentence))
+    .filter((sentence) => !/was not|used to be wrong/i.test(sentence))
     .join(' ');
   assert.doesNotMatch(asserted, /2700\s*<\s*3000/,
     'placesBudget.js still argues the reserve from 600 + 1500 + 600 rather than from UNAUTH_DAILY');

@@ -70,7 +70,7 @@ test('the guest page does not promise a revoke control the host does not have', 
   expect(guestPage).toMatch(/Ask whoever sent it to share the plan with you again\./);
 });
 
-// The link does what a member can do (2026-09-16): the budget and the night-of
+// The link does what a member can do: the budget and the night-of
 // question, in the same words the chat uses and on the same wire.
 
 test('the link and the chat ask the budget in the same words', () => {

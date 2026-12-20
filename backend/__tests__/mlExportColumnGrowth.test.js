@@ -623,7 +623,7 @@ test('prepare_features.py, run for real', {
     // The CSV under test is what the real exporter really wrote.
     const src = fs.readFileSync(path.join(outDir, 'training_data.csv'), 'utf8');
     fs.writeFileSync(path.join(fix, 'good.csv'), src);
-    // ...and the stale one is the same corpus minus exactly an earlier change's columns.
+    // ...and the stale one is the same corpus minus exactly the columns.
     const stale = src.split('\n').filter(Boolean)
       .map((l) => l.split(',').slice(0, 42).join(',')).join('\n') + '\n';
     fs.writeFileSync(path.join(fix, 'stale.csv'), stale);

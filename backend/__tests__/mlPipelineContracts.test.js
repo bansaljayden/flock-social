@@ -258,7 +258,7 @@ test('RETRAIN.md no longer claims an incumbent comparison that did not exist', (
     'checked-in log; do not quote them as a bar');
 });
 
-test('RETRAIN.md carries a status for every blocking audit finding', () => {
+test('RETRAIN.md carries a status for every blocking item', () => {
   const section = RETRAIN_MD.slice(RETRAIN_MD.indexOf('## Pre-retrain audit status'));
   assert.ok(section.length > 0, 'the audit status board is missing from RETRAIN.md');
   for (let i = 1; i <= 8; i++) {

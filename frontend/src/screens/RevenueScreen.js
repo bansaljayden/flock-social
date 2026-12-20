@@ -106,7 +106,7 @@ function ReconciledLineForm({ line, onSaved, colors }) {
   );
 }
 
-// THE MONEY HUB: the Overview tab, and the tab the console opens on.
+// The money hub: the Overview tab, and the tab the console opens on.
 
 // The server holds the vendor answers for a few minutes, so reading again costs Stripe
 // nothing.
@@ -594,8 +594,8 @@ function HubCover({ h, colors }) {
   );
 }
 
-// ONLY YOU CAN DO THESE: the steps the code cannot take for itself
-// (backend/services/moneyHub.js, ONLY YOU CAN DO THESE). The server checks the
+// Only you can do these: the steps the code cannot take for itself
+// (backend/services/moneyHub.js). The server checks the
 // ones it can see and sends each as done, to do or not read, in its own
 // words, with the fix as a command where there is one. The ones it cannot see
 // arrive with no state, and this card marks them Check yourself rather than
@@ -1022,7 +1022,7 @@ function HubCosts({ h, colors }) {
         <p style={hubStyle.note}>Totals withheld until the expense list fits: the bills past the first {h.expenses.limit || 500} are not in them.</p>
       ) : (
         <>
-          {/* Every bill in the burn, largest first (moneyHub.js, THE BIGGEST BILLS): the
+          {/* Every bill in the burn, largest first (moneyHub.js): the
               code's lines and the expense list in one ranking, as bars on one scale. */}
           {biggest && biggest.lines.length > 0 && (
             <>
@@ -1280,8 +1280,7 @@ function HubComingUp({ h, colors }) {
         </>
       )}
 
-      {/* The monthly bills the renewals cannot date (moneyHub.js, MONTHLY BILLS THE
-          RENEWAL TOTALS CANNOT DATE). */}
+      {/* The monthly bills the renewals cannot date (moneyHub.js). */}
       {undated && undated.lines.length > 0 && !truncated && (
         <>
           <p style={hubStyle.kicker}>{`Monthly bills with no date, not in the renewals above: ${hubMoney(undated.perMonthCents)} a month`}</p>
@@ -1464,7 +1463,7 @@ function HubExpenseForm({ expense, kinds, cadences, codeLines, colors, onDone, o
       </div>
       {form.isCredit && <p style={hubStyle.note}>Type the amount as a plain number. It is taken off the totals instead of added.</p>}
       {/* A usage bill is billed after the use, so its last bill comes after
-          the day it ends (moneyHub.js, THE END OF A BILL). */}
+          the day it ends (moneyHub.js). */}
       {form.endsOn && form.cadence !== 'one_time' && (
         <p style={hubStyle.note}>
           {form.cadence === 'usage'
@@ -1509,8 +1508,7 @@ function HubExpenseRow({ x, codeLines, colors, onEdit, onChanged }) {
   const label = x.product ? `${x.vendor}, ${x.product}` : x.vendor;
   const line = x.replacesLine ? (codeLines.find((l) => l.id === x.replacesLine) || {}).label || x.replacesLine : null;
   const amount = hubExpenseAmount(x);
-  // Where the row stands against its end date, as the server read it today (moneyHub.js,
-  // THE END OF A BILL).
+  // Where the row stands against its end date, as the server read it today (moneyHub.js).
   const end = x.endState || null;
   const stops = (end === 'ending' || end === 'ended') && x.endsOn;
   const running = x.active && end !== 'ended';
@@ -3459,7 +3457,7 @@ export default function RevenueScreen({
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-                {/* 1. THE ONE NUMBER THAT IS A BILL */}
+                {/* 1. The one number that is a bill */}
                 <div style={card}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                     <h3 style={h3}>What this actually costs</h3>
@@ -4256,7 +4254,7 @@ export default function RevenueScreen({
             const has = (v) => typeof v === 'number' && Number.isFinite(v);
             const stat = (v, render) => (has(v) ? render(v) : 'No data');
             const plans = (n) => `${n.toLocaleString()} ${n === 1 ? 'plan' : 'plans'}`;
-            // WHAT EACH OF THESE COUNTS, in its label. "Completion Rate" and
+            // What each of these counts, in its label. "Completion Rate" and
             // "Where Flocks Stall" sat side by side and counted different plans:
             // the rate is every plan that ended, closed by a host or by the
             // sweep once its time passed (services/flockSweep.js), and the stall

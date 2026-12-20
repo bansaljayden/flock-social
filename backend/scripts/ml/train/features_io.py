@@ -25,7 +25,7 @@ X_SHAPE_KEY = 'X_shape'
 X_SHA_KEY = 'X_sha256'
 
 # ---------------------------------------------------------------------------
-# THE LABEL-TRUST STAMP (2026-11-27). prepare_features.check_label_trust refuses
+# The label-trust stamp. prepare_features.check_label_trust refuses
 # an export holding readings the provider generated (backend/services/
 # labelQuarantine.json) or weeks of readings that repeat their own week. A
 # pickle prepared before that check existed, or against another version of the

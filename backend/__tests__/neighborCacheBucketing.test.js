@@ -215,7 +215,7 @@ test('the box width is one constant, shared by the scan and the self check', () 
 
 const uid = (() => { let n = 900000; return () => ++n; })();
 
-test('R4-I2: twenty DISTINCT buckets no longer buy twenty unmetered scans', async () => {
+test('twenty DISTINCT buckets no longer buy twenty unmetered scans', async () => {
   // Un-metered (no userId, i.e. crowdAlerts and the public demo) this is
   // twenty range scans and always was — that is the finding, reproduced.
   for (let i = 0; i < 20; i++) {
@@ -238,7 +238,7 @@ test('R4-I2: twenty DISTINCT buckets no longer buy twenty unmetered scans', asyn
   assertModelled();
 });
 
-test('R4-I2: a refused miss runs no query AND writes no cache entry', async () => {
+test('a refused miss runs no query AND writes no cache entry', async () => {
   const attacker = uid();
   for (let i = 0; i < _internals.NEIGHBOR_USER_HOURLY; i++) {
     await getNeighborActivity('spoof-a', 40.71 + i * 0.01, -74.01, DOW, HOUR, attacker);
@@ -256,7 +256,7 @@ test('R4-I2: a refused miss runs no query AND writes no cache entry', async () =
   assertModelled();
 });
 
-test('R4-I2: exhausting one account refuses neither another account nor the unmetered callers', async () => {
+test('exhausting one account refuses neither another account nor the unmetered callers', async () => {
   const attacker = uid();
   for (let i = 0; i < _internals.NEIGHBOR_USER_HOURLY + 5; i++) {
     await getNeighborActivity('spoof-a', 40.71 + i * 0.01, -74.01, DOW, HOUR, attacker);
@@ -280,7 +280,7 @@ test('R4-I2: exhausting one account refuses neither another account nor the unme
   assertModelled();
 });
 
-test('R4-I2: a supplied-but-malformed userId is refused, not waved through', async () => {
+test('a supplied-but-malformed userId is refused, not waved through', async () => {
   const before = rangeScans.length;
   let n = 0;
   for (const bad of ['', 0, -1, 1.5, 'abc', true, [9], {}, NaN]) {
@@ -293,7 +293,7 @@ test('R4-I2: a supplied-but-malformed userId is refused, not waved through', asy
   assertModelled();
 });
 
-test('R4-I2: concurrent callers on one bucket coalesce into ONE scan and ONE charge', async () => {
+test('concurrent callers on one bucket coalesce into ONE scan and ONE charge', async () => {
   // routes/crowd.js scores its twenty venues in a Promise.all, so all twenty reach the
   // miss branch before any of them has written an entry.
   const user = uid();
@@ -312,7 +312,7 @@ test('R4-I2: concurrent callers on one bucket coalesce into ONE scan and ONE cha
   assertModelled();
 });
 
-test('R4-I2: the ceilings are the ones the comment argues for', () => {
+test('the ceilings are the ones the comment argues for', () => {
   assert.ok(_internals.NEIGHBOR_USER_DAILY > _internals.NEIGHBOR_USER_HOURLY,
     'a daily ceiling at or below the hourly one makes the hourly limit dead code');
   // The unit is one uncached ~1 km bucket, not a request and not a venue.
@@ -320,7 +320,7 @@ test('R4-I2: the ceilings are the ones the comment argues for', () => {
   assert.strictEqual(_internals.NEIGHBOR_USER_DAILY, 400);
 });
 
-test('R4-I2: the budget gate sits in FRONT of the query, pinned against the source', () => {
+test('the budget gate sits in FRONT of the query, pinned against the source', () => {
   const source = fs
     .readFileSync(path.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8')
     .replace(/\r\n/g, '\n');

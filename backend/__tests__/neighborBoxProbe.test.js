@@ -11,7 +11,7 @@ const probe = require('../services/neighborBoxProbe');
 
 const { describeProbe } = probe.__test;
 
-// A plan in the shape EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) returns: an
+// A plan in the shape EXPLAIN returns: an
 // aggregate over a nested loop of the venue box and the curve table's key.
 function planDoc() {
   return [{

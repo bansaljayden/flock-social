@@ -54,7 +54,7 @@ REFIT_WEIGHTS = {'weight': 0.05, 'realtime_loss_share': 0.9086}
 
 
 # What check_label_trust records for a run prepared under the current label
-# quarantine (2026-11-27): a gated run without it cannot be refitted on.
+# quarantine: a gated run without it cannot be refitted on.
 TRUST = {'quarantine': {'quarantine_sha256': pf.features_io.quarantine_sha256(), 'policy': 'refuse'},
          'repetition': {'policy': 'refuse'}}
 

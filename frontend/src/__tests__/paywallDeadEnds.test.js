@@ -33,7 +33,7 @@ describe('Birdie at the daily cap', () => {
     expect(props).toMatch(/\n\s+setPaywallTrigger,\n/);
   });
 
-  test("the Nest's own field at rest says so too, and sends nothing (2026-11-06)", () => {
+  test("the Nest's own field at rest says so too, and sends nothing", () => {
     const section = read('components/nest/NestBirdieSection.js');
     expect(section).toMatch(/disabled=\{outOfChirps\}/);
     expect(section).toMatch(/They come back \{birdieBackText\(resetsAt\)\}\./);

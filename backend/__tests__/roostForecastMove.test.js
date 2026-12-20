@@ -231,7 +231,7 @@ const idFor = (facts, weekday, part) => facts.find((f) => f.id.startsWith(`typic
 )).id;
 
 // Every way Roost reads the dashboard's card, counted: the week, today, and
-// the one read a block shares (routes/advisor.js cardFor, 2026-11-06).
+// the one read a block shares (routes/advisor.js cardFor).
 function countCardReads() {
   const names = ['buildWeekProjection', 'buildTodayProjection', 'buildCardProjection'];
   const real = Object.fromEntries(names.map((n) => [n, advisorFacts[n]]));
@@ -278,7 +278,7 @@ test('the card\'s week becomes Roost facts with the card\'s numbers, labelled as
     assert.strictEqual(f.value.peakScore, CARD[d.weekday], 'the number on the card, unchanged');
     assert.strictEqual(f.label, `${LONG[d.weekday]} projects busiest around 9 PM, at ${d.peakScore} on our 0 to 100 index, in Flock's forecast for places like yours.`);
     // Said once, in the label; the sources line attributes it. No note says
-    // it a third time (2026-11-04).
+    // it a third time.
     assert.ok(!('note' in f), JSON.stringify(f));
   }
   // Nothing that reads the venue's own forecast by its peak_ id can take one.
@@ -399,7 +399,7 @@ test('the other week questions answer from the card the same way, and what the c
     assert.ok(r.body.sources.length > 0 && r.body.sources.every((s) => s.source === 'category_pattern' || s.source === 'roost_playbook'), JSON.stringify(r.body.sources));
   }
 
-  // Today comes off the same card, read on today's hours (2026-11-04).
+  // Today comes off the same card, read on today's hours.
   const { intel } = await cardWeek();
   const tonight = await call('/api/venue/advisor/ask', { intentId: 'tonight_outlook' });
   assert.strictEqual(tonight.body.mode, 'template', tonight.body.text);
@@ -424,7 +424,7 @@ test('the model is handed the card\'s facts with their source and note, and an a
   const quiet = LONG[low.weekday];
   const busy = LONG[top.weekday];
   let payload = null;
-  // The live model's own wording for the typed money move (2026-11-03).
+  // The live model's own wording for the typed money move.
   const good = (p) => {
     const f = payloadFacts(p);
     return {
@@ -476,12 +476,12 @@ test('a draft built on the card that does not open on whose forecast it is, or s
     (i) => ({ answer: `{{fact:${i.qd}}} is your quietest day this week, at {{fact:${i.qs}}} against {{fact:${i.bs}}} on {{fact:${i.bd}}}.`, points: ['For a bar like yours, a weekly trivia night is the classic way to fill it.'] }),
     // An opener that is not about the forecast vouches for nothing after it.
     (i) => ({ answer: `For a bar like yours, a weekly trivia night is the classic fill, and {{fact:${i.qd}}} is the quietest night this week, at {{fact:${i.qs}}}.`, points: [] }),
-    // The live model's wordings (2026-11-03): attribution first, then "your".
+    // The live model's wordings: attribution first, then "your".
     (i) => ({ answer: `Flock's forecast for places like yours points to {{fact:${i.qd}}} as your quietest night this week, peaking at only {{fact:${i.qs}}} around {{fact:${i.qh}}}.`, points: [] }),
     (i) => ({ answer: `Flock's forecast for places like yours shows {{fact:${i.qd}}} as your quietest day this week.`, points: [] }),
     // "Your" two points after the attribution.
     (i) => ({ answer: `Fill {{fact:${i.qd}}}: Flock's forecast for places like yours has it as the quietest day this week, at {{fact:${i.qs}}}.`, points: [`{{fact:${i.bd}}} is your busiest night, so keep the promo off it.`] }),
-    // Every other way of saying "yours" beside a ranking (2026-11-03 review).
+    // Every other way of saying "yours" beside a ranking.
     (i) => ({ answer: `Flock's forecast for places like yours has {{fact:${i.qd}}} at {{fact:${i.qs}}}.`, points: [`You are busiest on {{fact:${i.bd}}}.`] }),
     (i) => ({ answer: `Flock's forecast for places like yours has {{fact:${i.qd}}} at {{fact:${i.qs}}}.`, points: ['Your bar is quietest early in the week.'] }),
     (i) => ({ answer: `Flock's forecast for places like yours has {{fact:${i.qd}}} at {{fact:${i.qs}}}.`, points: [`Your room peaks on {{fact:${i.bd}}} at {{fact:${i.bs}}}.`] }),
@@ -661,7 +661,7 @@ test('a venue with its own crowd history never reads the card: its week is its o
   }
 });
 
-// ── 7. The review's other findings (2026-11-03) ─────────────────────────────
+// ── 7. The review's other findings ─────────────────────────────
 
 test('a level week on the card says whose week it is and what would give the venue one of its own', async () => {
   setUp({ placeId: 'ChIJforecastLevelCard0000' });
@@ -742,7 +742,7 @@ const offeredIds = (body) => [
   ...(body.lead || []).map((q) => q.id),
   ...(body.groups || []).flatMap((g) => g.questions.map((q) => q.id)),
 ];
-// The four week chips and today's (2026-11-04), all answered off the card.
+// The four week chips and today's, all answered off the card.
 const WEEK_CHIPS = ['money_move', 'tonight_outlook', 'peak_hours', 'quiet_nights', 'weekend_outlook'];
 
 test('Roost\'s own Week ahead card shows the dashboard\'s Week Ahead for a no-history bar, framed, from the same build', async () => {
@@ -1755,7 +1755,7 @@ const CORPUS_ROW = Object.freeze({
 
 test('the day a question asks about, read off its words: whole day words, short forms written as days, today and tonight, tomorrow, and "next"', () => {
   const read = (q) => roostPlaybook.askedDay(q);
-  // A short form is a day where it is written as one (2026-11-06); a
+  // A short form is a day where it is written as one; a
   // lower-case "sun" or "sat" is the word, whatever follows it.
   for (const [q, weekday] of [
     ['How busy will Sat be?', 'Saturday'], ['How\'s Fri looking?', 'Friday'], ['thurs night', 'Thursday'],
@@ -1765,7 +1765,7 @@ test('the day a question asks about, read off its words: whole day words, short 
   }
   assert.strictEqual(read('sun brunch any good'), null);
   assert.deepStrictEqual(read('How busy will next Monday be?'), { weekday: 'Monday', next: true });
-  // "Next week" belongs to the day beside it (second review, 2026-11-06).
+  // "Next week" belongs to the day beside it.
   assert.deepStrictEqual(read('How busy will Monday be next week?'), { weekday: 'Monday', next: false, nextWeek: true });
   assert.deepStrictEqual(read('How do I fill wensdays?'), { weekday: 'Wednesday', next: false }, 'the owner\'s spelling put right');
   assert.deepStrictEqual(read('Saturdays are packed, how do I fill Tuesdays'), { weekday: 'Tuesday', next: false }, 'the clause that asks');
@@ -1806,7 +1806,7 @@ test('the second review\'s misreadings: a name, a test, a short form written as 
   assert.deepStrictEqual(read('Sat through another slow night, how do I fill tonight?'), { today: true });
   assert.deepStrictEqual(read('Sun\'s out, should we open the patio tonight?'), { today: true });
   assert.deepStrictEqual(read('Sat down with my manager, how do I fill Tuesdays?'), { weekday: 'Tuesday', next: false });
-  // Written where a day is written, a short form is that day (2026-11-06).
+  // Written where a day is written, a short form is that day.
   for (const [q, weekday] of [['Sat?', 'Saturday'], ['MON', 'Monday'],
     ['Is it worth opening on Sun?', 'Sunday'], ['Can I get the Wed crowd back?', 'Wednesday'],
     ['C\'mon, give me something for Thurs', 'Thursday'], ['Thu night is dead, ideas?', 'Thursday'],
@@ -1931,7 +1931,7 @@ test('a day past the week ahead is said to be, with or without crowd history: "n
   });
 });
 
-// A weekend with nothing open, and next weekend (review, 2026-11-06).
+// A weekend with nothing open, and next weekend.
 
 // The weekend's weather line, as buildAroundYou writes one.
 const weatherOn = (date) => advisorFacts.makeFact({
@@ -2270,7 +2270,7 @@ test('"next weekend" from Monday to Thursday is the coming weekend, said with it
       const now = await call('/api/venue/advisor/question', { question: 'What does this weekend look like?' });
       assert.match(now.body.text, /^In Flock's forecast for places like yours, the busiest day this weekend is Saturday/);
       // The following weekend is named as asked: "next weekend" is the
-      // coming one from Monday to Thursday (seventh recheck, 2026-11-07).
+      // coming one from Monday to Thursday.
       for (const [q, reason] of [['What about the weekend after next?', 'The weekend after next'], ['What about the following weekend?', 'The following weekend']]) {
         const r = await call('/api/venue/advisor/question', { question: q });
         assert.strictEqual(r.body.text, `We can't answer that yet. ${reason} is past the seven days the forecast covers. Its Friday comes into them on Saturday.`, `${d}: ${q}`);
@@ -2499,8 +2499,8 @@ test('a weekday the weekend\'s route is asked about that this weekend does not h
       assert.strictEqual(r.body.sources[0].id, source, `${iso}: ${question}`);
     });
   }
-  // A weekday outside Friday to Sunday takes main's path (eighth recheck,
-  // 2026-11-07): the weekend's answer, never that weekday said inside it.
+  // A weekday outside Friday to Sunday takes main's path: the weekend's answer, never that weekday said
+  // inside it.
   await pinnedAt('2026-11-09T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr5WeekendNamedDayTue00', phrasing: true });
     draftFor = () => null;
@@ -2607,7 +2607,7 @@ test('the day words of a question are read where it asks, a short form only wher
     ? `${w.next ? 'next ' : ''}${w.weekday}${w.nextWeek ? ' next week' : ''}${w.afterNext ? ' after next' : ''}`
     : (w.kind === 'weekend' ? `weekend:${w.scope}` : w.kind))).join(', ');
   for (const [q, want] of [
-    // "sat" and "sun" are words (third and fourth reviews, 2026-11-06).
+    // "sat" and "sun" are words.
     ['we sat 40 covers last night, how do I get more tonight?', 'today'],
     ['We sat dinner at 6 and then it died. How busy will tonight be?', 'today'],
     ['the sun rush on the patio was nice, how busy will tonight be?', 'today'],
@@ -2689,7 +2689,7 @@ test('two days asked are both answered, never one picked from them: the bar on t
   });
 });
 
-// WHAT THE READER KEEPS, AND WHAT EACH ROUTE ANSWERS WITH IT (2026-11-06).
+// What the reader keeps, and what each route answers with it.
 // The day words of a question as one line, for the reader's tests below.
 const saidDays = (q) => require('../services/roostDayReader').dayWords(q).map((w) => (w.kind === 'weekday'
   ? `${w.next ? 'next ' : ''}${w.weekday}${w.nextWeek ? ' next week' : ''}${w.afterNext ? ' after next' : ''}`
@@ -2950,8 +2950,7 @@ test('two days named on the weekend\'s route are both answered on a Sunday, poss
     let r = await call('/api/venue/advisor/question', { question: 'How will Friday\'s crowd compare to Saturday\'s this weekend?' });
     assert.deepStrictEqual(r.body.text.split('\n'), [`${KIND_OPEN}Saturday peaks around 9 PM at 74 on our 0 to 100 index.`]);
     assert.deepStrictEqual(sourceIds(r), ['typical_peak_2026-11-14']);
-    // A comparison of two days leads with both, the higher first (recheck,
-    // 2026-11-06).
+    // A comparison of two days leads with both, the higher first.
     r = await call('/api/venue/advisor/question', { question: 'Which is busier, Saturday or Sunday?' });
     assert.deepStrictEqual(r.body.text.split('\n').slice(0, 3), [
       `${KIND_OPEN}Saturday peaks around 9 PM at 74 on our 0 to 100 index.`,
@@ -3461,7 +3460,7 @@ test('only the owner\'s own venue said shut takes a day out, never another venue
   });
 });
 
-// ── The second recheck of the day reader (2026-11-06) ─────────────────────
+// ── The second recheck of the day reader ─────────────────────
 // Each test below is one finding of the second recheck, on a pinned clock.
 
 test('on the weekend\'s route, a weekend day the venue is shut on is said with the weekend\'s open days; a day beside a weekend word is answered as main answers it', async () => {
@@ -3855,7 +3854,7 @@ test('on the weekend\'s route a weekday written outside the reading is answered 
 
 test('advice keeps the day the owner names to fill, discount or promote, in its move and its warning, as main does', async () => {
   // Each named another day, the week's quiet day, in the move and the
-  // discount warning, unsaid (third recheck, 2026-11-06).
+  // discount warning, unsaid.
   await pinnedAt('2026-11-11T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJrAOwnersDayAdvice000', phrasing: true });
     draftFor = () => null;
@@ -4149,7 +4148,7 @@ test('today put in the week ranked is ranked with it, never said as a line of it
   });
 });
 
-// ── Rankings, pairs and reads the reading answered worse than main (seventh recheck, 2026-11-07) ──
+// ── Rankings, pairs and reads the reading answered worse than main ──
 
 test('today put in a ranking that says no week takes main\'s path, and with a week word it is still ranked', async () => {
   const roostDayReader = require('../services/roostDayReader');

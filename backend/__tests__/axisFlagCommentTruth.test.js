@@ -33,7 +33,7 @@ test('the flag is declared exactly once, with a literal this file can read', () 
 const flagIsTrue = crowdEngineSrc.match(FLAG_DECL)[1] === 'true';
 
 // Sentences that ASSERT the flag is currently false. Deliberately narrow: the
-// files legitimately say "TURN THIS BACK TO false if ..." and describe the
+// files legitimately say "TURN this back to false if ..." and describe the
 // false branch of describePredictionSupport, and neither is a claim about the
 // present state.
 const CLAIMS_FALSE = [

@@ -158,7 +158,7 @@ test('the three byte-typers in this repo agree about what a file is', () => {
   const { detectImageFormat } = require('../routes/users').__testing;
   const { inspectImageFrames } = require('../utils/moderation').__test;
 
-  // The last two are the round-19 seam fixtures themselves: a 4-byte PNG prefix with a
+  // The last two are the seam fixtures themselves: a 4-byte PNG prefix with a
   // wrong continuation, and the `GIF8Xa` version that does not exist.
   const FAKE_PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x00, 0x00]), Buffer.alloc(16)]);
   const FAKE_GIF = Buffer.concat([Buffer.from([0x47, 0x49, 0x46, 0x38, 0x58, 0x61]), Buffer.alloc(16)]);

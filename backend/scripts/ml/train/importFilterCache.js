@@ -1,6 +1,7 @@
 'use strict';
-//   SELECT id, besttime_venue_id, google_place_id, name, latitude::text AS latitude, longitude::text AS longitude,
-//       city, besttime_status, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+//   SELECT id, besttime_venue_id, google_place_id, name, latitude::text AS latitude, longitude::text
+// AS longitude, city, besttime_status, to_char(created_at AT TIME ZONE 'UTC',
+// 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
 //     FROM ml_venues ORDER BY id
 // (SNAPSHOT_QUERY: the meta's query must be this text, spacing aside). The
 // meta holds table, query, isolation, snapshotAt, tableCount, tableMinId and
@@ -9,8 +10,8 @@
 // whole of ml_venues, and the export cannot show it either: a corpus venue
 // with no labelled rows is in neither export file. So --write and --parity
 // refuse a snapshot unless its meta is there and says so: its query is
-// SNAPSHOT_QUERY (no WHERE, no LIMIT), its isolation REPEATABLE READ READ
-// ONLY, the CSV's SHA-256 is its csvSha256, the CSV's header is the query's
+// SNAPSHOT_QUERY (no WHERE, no LIMIT), its isolation repeatable read read
+// only, the CSV's SHA-256 is its csvSha256, the CSV's header is the query's
 // columns, the rows read are its tableCount and rowsWritten, and the ids run
 // unique and ascending from tableMinId to tableMaxId. A --dry-run takes a
 // snapshot without a meta and prints that its completeness is unproven; a
@@ -288,7 +289,7 @@ const refuse = (city, reason, detail) => city.refused.push({ reason, detail });
 // Every plan entry, judged before a file is opened.
 function classifyCities(plan, progress, cacheRoot, { only = [] } = {}) {
   const folders = fs.readdirSync(cacheRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  // Whether the cacher's run ever retried a request (THE CACHER'S INVENTORY):
+  // Whether the cacher's run ever retried a request:
   // only without a retry are its requests the questions it asked.
   const t = progress.totals;
   const retried = !t || !Number.isInteger(t.throttled) || !Number.isInteger(t.networkErrors) ? null
@@ -1375,7 +1376,7 @@ async function runImport(opts, { log }) {
     log(`${TAG} EXPORT: none given, so the snapshot is not checked against it and the ${CORPUS_KEEP_AWAY_KM} km rule reads `
       + 'the snapshot alone; --write refuses without it.');
   }
-  // THE FEEDBACK SNAPSHOT, before any folder is replayed too.
+  // The feedback snapshot, before any folder is replayed too.
   let feedback = null;
   if (opts.feedbackSnapshot) {
     feedback = loadFeedbackSnapshot(opts.feedbackSnapshot);
@@ -1481,8 +1482,7 @@ async function runImport(opts, { log }) {
   // Counted again from the kept venues themselves: the drop above makes it 0,
   // and --write refuses if it ever is not.
   const keptNearHoldout = pass.kept.filter((k) => nearHoldout(k.venue.lat, k.venue.lng)).length;
-  // A kept venue the exporter would find verified reports for (THE FEEDBACK
-  // SNAPSHOT): its rows' 0, 0, 0 would be wrong.
+  // A kept venue the exporter would find verified reports for: its rows' 0, 0, 0 would be wrong.
   const keptWithReports = feedback ? pass.kept.filter((k) => k.venue.placeId && feedback.reports.has(k.venue.placeId)) : [];
   const recordTotals = {
     malformed: 0, unverifiable: 0, truncatedTiles: 0, strayFiles: 0, invalidCurveShapes: 0, invalidCurveValues: 0, shortOfTotal: 0,

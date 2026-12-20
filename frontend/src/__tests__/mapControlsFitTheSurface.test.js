@@ -63,8 +63,8 @@ describe('every control is withheld when it would be clipped', () => {
     expect(SRC).toMatch(/\{roomFor\(FITS_ZOOM\) && \(/);
   });
 
-  test('the surface the agent measured would hide the two that did not fit', () => {
-    // 131px, from the run that found this. My Location needs 132 and does not
+  test('a 131px surface hides the two that did not fit', () => {
+    // My Location needs 132 and does not
     // fit either, which is the honest answer at that height: none of them do.
     const measured = 131;
     for (const name of ['FITS_MY_LOCATION', 'FITS_SATELLITE', 'FITS_ZOOM']) {

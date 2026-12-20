@@ -449,7 +449,7 @@ trained on, it counted 48.4% exactly, against owl-5's 48.1% and owl-4.9's
 checked on practice frames, held out of training, that also chose owl-5.1's
 settings: on those 6,793 frames it counted 83.9% exactly, against owl-5's
 82.7% and owl-4.9's 83.5%, and 68.4% of the ceiling camera's 225 frames of
-four people, against 50.2% and 61.8%. It went on Flux by design
+four people, against 50.2% and 61.8%. It runs on Flux
 although the new test could not show it within 1 point of owl-5, the first of
 the two rules set before it trained: its margin of +0.3 points has a 95%
 interval of −3.7 to +4.6.

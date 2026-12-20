@@ -30,7 +30,7 @@ function jwtVerifyKey() {
   return jwtKeyObject;
 }
 
-// ONE LOOKUP PER REQUEST, HOWEVER MANY ROUTERS IT CROSSES. server.js mounts
+// One lookup per request, however many routers it crosses. server.js mounts
 // /api/flocks twice and two bare /api catch-alls, each router running
 // router.use(authenticate), so a request pays for every router it passes on
 // the way to the one that serves it: GET /api/flocks/:id/messages verified its
@@ -92,7 +92,7 @@ function signedInAt(decoded) {
 
 // Express requests re-authenticate on every call, so they die immediately —
 // but a Socket.io connection authenticates ONCE, at the handshake, and then
-// lives for as long as the TCP connection does. So the round-13 OAuth
+// lives for as long as the TCP connection does. So the OAuth
 // account-claim (and any password change) revoked the REST session and left
 // the intruder's live socket subscribed to `user:{id}`, which is the room
 // every DM, flock message, venue vote, flock invite and location_update is
@@ -104,7 +104,7 @@ function signedInAt(decoded) {
 // live connection on a timer (SESSION_RECHECK_MS), which catches bumps made by
 // code that never calls this — but only after up to a minute, during which the
 // intruder is still reading. Anything that bumps token_version must call this
-// as well. As of an earlier change all four callers do: the Google claim, the Apple
+// as well. all four callers do: the Google claim, the Apple
 // claim and the squat eviction in routes/auth.js, the completed password reset
 // in the same file, /logout-all, and the password change in routes/users.js
 // (which this comment used to record as the outstanding gap — it is closed).
@@ -155,10 +155,8 @@ const UNVERIFIED_DENY = [
   { method: 'POST', pattern: /^\/api\/flocks\/[^/]+\/(join|invite|invite-link|rerun)$/ },
   //    The SECOND door into accepted membership, added with the invite-link
   //    join (routes/guest.js POST /:token/join). It has to be on this list for
-  //    the same reason the four above are, and specifically because the B3-4
-  //    decision to leave POST /api/feedback OFF the list rests on the premise
-  //    that an unverified account cannot manufacture flock-membership evidence
-  //    — a premise that a second, ungated join route would have quietly broken.
+  //    the same reason as the four above: POST /api/feedback is off the list only
+  //    because an unverified account cannot join a flock.
   { method: 'POST', pattern: /^\/api\/guest\/[^/]+\/join$/ },
   //    The venue side's two doors. Both mount requireVerified explicitly in
   //    routes/venueProfile.js; this is the second gate every other door on

@@ -250,7 +250,7 @@ test('a ban is not this route\'s to write, and an outstanding token dies without
 
 test('every reportable type with content behind it has a visibility branch in the route', () => {
   // A type that passes isIn() and matches no branch reaches the INSERT with no
-  // check at all — an earlier change's array bug, arrived at by a different road.
+  // check at all — the array bug, arrived at by a different road.
   const missing = M.VALID_CONTENT_TYPES.filter(
     (t) => t !== 'profile' && !MODERATION_SRC.includes(`content_type === '${t}'`)
   );
@@ -516,7 +516,7 @@ test('sos: an unmailable contact is skipped by name and the mailable one still g
     const nan = res.body.alerts.find((a) => a.contactName === 'Nan');
     assert.strictEqual(nan.sent, false);
     assert.match(nan.reason, /cannot receive mail/);
-    // the message names WHO was told rather than counting SMTP
+    // The message names WHO was told rather than counting SMTP
     // transactions, and it still has to account for the contact who was not.
     assert.match(res.body.message, /Dad has been told/);
     assert.match(res.body.message, /1 contact could not be reached/);

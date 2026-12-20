@@ -6,7 +6,7 @@
 # `role="dialog"` fixed to the bottom of the screen and at the Simulator's
 # 402x874 it occupies [12,681][390,828].
 #
-# THAT RECTANGLE IS ON TOP OF THINGS THE FLOWS NEED. Build 35's and build 36's
+# That rectangle is on top of things the flows need. Build 35's and build 36's
 # failure hierarchies both put the signup footer's "Sign in" button at
 # [257,772][317,816], entirely inside it, with (287, 794) -- the centre Maestro
 # correctly aimed at -- landing in the bar's dead space to the RIGHT of both its
@@ -17,7 +17,7 @@
 # the strip the tab bar sits in, so this is not only a crossover problem, and it
 # would sit in the footage of every frame besides.
 #
-# MAESTRO ANCHORS ITS TEXT REGEXES, AND THE FIRST VERSION OF THIS FILE DID NOT.
+# Maestro anchors its text regexes, and the first version of this file did not.
 # `Filters.textMatches` calls `regex.matches(value)`, which is Kotlin's
 # whole-string match, so a bare substring never matches anything. This file
 # first shipped with `visible: "Analytics choice"` against an accessibility

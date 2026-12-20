@@ -41,7 +41,7 @@ const eventInflight = new Map();
 // The same for a strip's wide call. See prefetchEventRange.
 const eventRangeInflight = new Map();
 const EVENT_CACHE_TTL = 60 * 60 * 1000; // 1 hour
-// How long a lookup that DID NOT SUCCEED is remembered.
+// How long a lookup that did not succeed is remembered.
 const EVENT_NEGATIVE_TTL = 60 * 1000; // 1 minute
 const EVENT_CACHE_MAX = 500;
 // Cap the daily fan-out here, where every prediction path converges.
@@ -50,9 +50,8 @@ let eventDayCount = 0;
 const EVENT_DAILY_BUDGET = 1500;
 // The block below used to end by saying the unauthenticated marketing demo
 // "keeps the old global-only behavior" because "the demo already has its own
-// per-IP gate". That is the argument placesBudget's M5-1 section had already
-// disproved on its own three doors, and the arithmetic here is worse than it
-// was there. MEASURED against the real module: one predictBusyness is 1
+// per-IP gate". That does not hold: an IP gate
+// is per IP, and this budget is shared. Measured against the real module: one predictBusyness is 1
 // Ticketmaster call and one predictHourlyForecast(24) is 23 more, so ONE
 // public venue card (routes/publicCrowd.js buildCard) is 24 calls. Sixty-three
 // of them empties EVENT_DAILY_BUDGET, and routes/publicCrowd.js allowDemo will
@@ -110,7 +109,7 @@ function allowVenueLookup(placeId, userId) {
   return true;
 }
 
-// `userId` is optional; see WHO IS CHARGED above.
+// `userId` is optional; see "Who is charged" above.
 function allowEventFetch(userId, opts) {
   const anonymous = !!(opts && opts.anonymous);
   const today = new Date().toISOString().slice(0, 10);
@@ -243,8 +242,8 @@ const DEVIATION_MIN_READINGS = 2;
 // The limit applies to that offset only, not to the strict one.
 const DEVIATION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-// A guard added here, not part of what the research measured, and SIZED AGAINST THE REAL
-// DISTRIBUTION after the first build rather than guessed.
+// A guard added here, not part of what the research measured, and sized against the real
+// distribution after the first build rather than guessed.
 const DEVIATION_CLAMP = 50;
 
 /** The venue's recent deviation, or null when there is nothing usable. */
@@ -449,7 +448,7 @@ function trailingOffsetBefore(list, targetSlot) {
 const feedbackCache = new Map();
 const FEEDBACK_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
-// DELETE THE KEY FIRST. Map.set on an existing key keeps its ORIGINAL
+// Delete the key first. Map.set on an existing key keeps its ORIGINAL
 // position in the insertion order, so an oldest-first policy over a map that is
 // refreshed in place evicts the entries that get re-read the most — exactly
 // backwards, and exactly the bug services/weatherService.js setCache already
@@ -548,7 +547,7 @@ function verifyModelShape(session_, meta) {
   if (typeof outWidth === 'number' && outWidth !== 1) {
     problems.push(`the graph's first output is ${outWidth} wide, not a single value`);
   }
-  // THIS IS NO LONGER THE NUMBER USERS SEE, and the distinction matters to
+  // This is no longer the number users see, and the distinction matters to
   // anyone editing either check. predictBusyness used to publish this figure
   // verbatim as the card's `confidence`; it is the BLENDED population, ~80% of
   // which is weekly rows whose label equals the baseline by construction, and
@@ -614,7 +613,7 @@ function readServedAccuracy(meta) {
   return { status: 'measured', percent, metric: 'within_15', population: 'realtime_served', rows };
 }
 
-// 3.0.0-starling (2026-11-28): 2.8.0's recipe trained on real readings only
+// 3.0.0-starling: 2.8.0's recipe trained on real readings only
 // (72,949 through 2026-09-28, none generated) with the objective
 // reg:absoluteerror. On the same 9,893 Miami readings, served the same way
 // with no reading input: within 15 points 38.1% (95% date-block interval
@@ -649,7 +648,7 @@ function artifactFigure(accuracy, version) {
   return { status: 'measured', percent: m.within15, metric: 'within_15_real_readings', population: m.population, rows: m.rows };
 }
 
-// AND THE PROMISE MUST NEVER REJECT. Found re-auditing this fix: memoising a
+// And the promise must never reject. Memoising a
 // promise converts a ONE-TIME failure into a PERMANENT one. `await init()` sits
 // OUTSIDE the try/catch in both predictBusyness and predictHourlyForecast, so a
 // stored rejection would reject every prediction for the life of the process —
@@ -658,7 +657,7 @@ function artifactFigure(accuracy, version) {
 // does not cover the fs.existsSync calls that precede it, so this is reachable
 // (an unreadable model volume), not theoretical.
 //
-// STICKY BY DESIGN: the settled promise is kept for the life of the process,
+// Sticky by design: the settled promise is kept for the life of the process,
 // so a failed load (missing files, gate refusal, corrupt artifact) is decided
 // ONCE and every later prediction takes the rule engine without re-reading
 // disk or re-attempting InferenceSession.create per request — the alternative
@@ -1000,7 +999,7 @@ function reconstructTwoHeadScore(profile, deviation, clamp) {
 
 // Baseline Lookup (from precomputed ml_venue_baselines table)
 
-// TURN THE FLAG BACK TO false if the served artifact is ever rolled back to a
+// Turn the flag back to false if the served artifact is ever rolled back to a
 // pre-2026-08-18 model, because then the weights are on the old axis again.
 function baselineNeighborSlots(dayOfWeek, hour) {
   const prevHour = (hour - 1 + 24) % 24;
@@ -1522,7 +1521,7 @@ const {
   eventsObserved, eventsUnavailable, buildEventResult,
 } = require('./eventFeatures');
 
-// ONE OFFSET IS ONLY RIGHT UNTIL THE VENUE'S NEXT CLOCK CHANGE. Google's
+// One offset is only right until the venue's next clock change. Google's
 // utcOffsetMinutes is the offset in force when the payload was fetched, so on
 // Saturday 2026-10-31 a New York venue carries -240 and every Sunday hour after
 // 2 AM, when New York is at -300, came out an hour early. When the venue also
@@ -1833,7 +1832,7 @@ async function getNearbyEvents(lat, lng, timestamp, userId, opts) {
   const cached = eventAnswerInHand(cacheKey);
   if (cached) return cached.data;
 
-  // Found while pinning the batch route (money audit, M1): bucketing
+  // Found while pinning the batch route: bucketing
   // the coordinates makes twenty venues in one metro area share ONE cache key,
   // but routes/crowd.js scores those twenty venues in a Promise.all, so all
   // twenty reach this line before any of them has written a cache entry. A
@@ -1936,7 +1935,7 @@ function astronomyFeatures(lat, month, hour) {
 // PERF: cached per LOCATION with all dow/hour slots fetched in ONE query.
 const NEIGHBOR_CACHE_TTL = 24 * 60 * 60 * 1000;
 
-// WHICH READ HOLDS A SLOW SCORE. The homepage demo's cold build spends most
+// Which read holds a slow score. The homepage demo's cold build spends most
 // of its 4 to 7 s scoring its eight venues (routes/publicCrowd.js
 // logBuildTime measured 2.8 of 3.7 s on 2026-11-10), and Railway's network
 // logs show database results of about 10 KB arriving 2.2 to 2.8 s after their
@@ -2065,7 +2064,7 @@ async function scanNeighborBox(key, bLat, bLng, dow, userId) {
   }
 }
 
-// `userId` (optional) is the account a cache MISS is charged to — see the R4-I2 block
+// `userId` (optional) is the account a cache MISS is charged to — see the block
 // above.
 async function getNeighborActivity(placeId, lat, lng, dayOfWeek, hour, userId) {
   const none = { count: 0, mean: 0 };
@@ -2365,7 +2364,7 @@ function buildFeatureMap(venue, weather, timestamp, eventData, feedback, baselin
     ?? venue.review_count
     ?? (metadata.median_review_count ?? 0);
 
-  // Coordinates. this read only venue.latitude/venue.lat, and NOT ONE
+  // Coordinates. This read only venue.latitude/venue.lat, and NOT ONE
   // live caller sets those — routes/crowd.js, routes/ai.js, routes/badge.js and
   // routes/publicCrowd.js all shape a venue as `{ location: { latitude,
   // longitude } }`, which is also what predictBusyness itself reads. So every
@@ -2519,7 +2518,7 @@ function buildFeatureMap(venue, weather, timestamp, eventData, feedback, baselin
     features[`weather_${g}`] = weatherGroup === g ? 1 : 0;
   }
 
-  // Google types one-hot — ONLY THE FIRST THREE TYPES, because that is all the training
+  // Google types one-hot — Only the first three types, because that is all the training
   // corpus has.
   const trainedTypes = types.slice(0, 3);
   const topTypes = metadata.top_google_types || [];
@@ -3030,7 +3029,7 @@ const MONTH_SUPPORT_MEASURED = Object.freeze({
   }),
 });
 
-// 3.0.0-STARLING'S OWN TABLE, MEASURED 2026-11-28 ON REAL READINGS, before
+// 3.0.0-STARLING'S OWN TABLE, MEASURED 2026-11-28 on real readings, before
 // that artifact shipped. The same script, --allow-version=3.0.0-starling
 // --from=2026-09-01 --to=2026-10-12, over Philadelphia, Lehigh and Miami: on
 // the 146,217 real readings whose venue this gate serves (1,515 venues, 42
@@ -3268,7 +3267,7 @@ async function predictBusyness(venue, weather, timestamp, options = {}, slotInst
     eventsSeen = eventData.observed !== false;
     eventsReason = eventsSeen ? null : (eventData.unavailableReason || 'unknown');
 
-    // THAT SECOND BRANCH IS UNREACHABLE FROM EVERY REQUEST PATH TODAY, and this
+    // That second branch is unreachable from every request path today, and this
     // comment used to describe it as if it were live. No route in this repo puts
     // `popular_times` on a venue: routes/crowd.js says so at its batch whitelist,
     // and the Places field masks in that file do not ask for it, because the
@@ -3529,7 +3528,7 @@ async function predictBusyness(venue, weather, timestamp, options = {}, slotInst
       factors: {},
       dataSourcesUsed: dataSources.filter(Boolean),
       predictionMethod: 'ml',
-      // WHICH ARITHMETIC MADE THE NUMBER, where every consumer already looks
+      // Which arithmetic made the number, where every consumer already looks
       // for "what produced this": the artifact's version, qualified when a
       // switch changed the number ('2.6.0-starling+curve_offset',
       // '...+nowcast'). routes/crowd.js writes it to served_predictions
@@ -3539,7 +3538,7 @@ async function predictBusyness(venue, weather, timestamp, options = {}, slotInst
       // this number, so a switched-off server records exactly what it did.
       modelVersion: servedModelVersion(metadata.model_version || '2.1.0', curveOffsetMode, nowcastApplied,
         { monthSupport: monthInNumber, zeroCurve: zeroCurveSlot }),
-      // WHAT THE NUMBER ABOVE IS, said in the payload rather than left to be
+      // What the number above is, said in the payload rather than left to be
       // inferred. `confidence` is one integer and cannot carry its own
       // provenance: which metric, over which population, how many rows, and
       // whether anything was subtracted from it. A client that renders a
@@ -4028,7 +4027,7 @@ module.exports = {
     BASELINE_CACHE_TTL,
     neighborCacheSize: () => neighborCache.size,
     selfBaselineCacheSize: () => selfBaselineCache.size,
-    // The R4-I2 budget on neighbour range scans, for
+    // The budget on neighbour range scans, for
     // __tests__/neighborCacheBucketing.test.js.
     NEIGHBOR_USER_HOURLY,
     NEIGHBOR_USER_DAILY,

@@ -13,7 +13,7 @@ import Icons from './ui/Icons';
 // (overlay, 440px max, 20px top radius, a grabber that pulls it closed,
 // sheetRise).
 //
-// TWO STORES, ONE SHEET. Inside the iOS app Pro is Apple's in-app purchase,
+// Two stores, one sheet. Inside the iOS app Pro is Apple's in-app purchase,
 // through RevenueCat, and the CTA only renders when an offering actually
 // loaded (Apple 2.1). On the web the same sheet sells through Stripe: the
 // plans and prices come from GET /api/pro/status, exactly what /pro shows,
@@ -140,8 +140,7 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
   const [actionError, setActionError] = useState('');
   const paidNotOnRef = useRef(false);
 
-  // One paywall_shown per opening, and what opened it (services/api.js, THE PAYWALL
-  // FUNNEL).
+  // One paywall_shown per opening, and what opened it (services/api.js).
   useEffect(() => {
     if (open) trackPaywallShown(trigger);
   }, [open, trigger]);

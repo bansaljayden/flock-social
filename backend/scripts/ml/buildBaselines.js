@@ -144,7 +144,7 @@ const TARGET_OVERRUN_MS = 30 * 1000;
 // overrun: a collector holds it for milliseconds.
 const MARK_TIMEOUT_MS = 5 * 1000;
 // The undeclared-axis check for the chunk's own venues: the corpus-wide one
-// reads every weekly row (40 s on production, 2026-11-19).
+// reads every weekly row (40 s on production).
 const UNDECLARED_PLACES_SQL = `
   SELECT EXISTS (
     SELECT 1
@@ -314,7 +314,7 @@ async function refreshTargets(pool, { deadline, chunkPlaces, overrunMs, includeH
 // REMAPPED with the newest stamp untouched (repairBestTimeDiscoveredVenues.js):
 // the baselines change and nothing marks it. Run this file after a repair, as
 // before. The hourly run also rebuilds once a day whatever the stamps say
-// (DAILY_REBUILD_UTC_HOUR); since 2026-11-19 that is THE TARGETED REBUILD,
+// (DAILY_REBUILD_UTC_HOUR); since 2026-11-19 that is the targeted rebuild,
 // which catches every venue whose stamp is newer than its own baseline
 // (harvested ones only when run by hand, since 2026-11-21: the collector
 // passes includeHarvested false), however late its write committed, but not a deletion or
@@ -381,7 +381,7 @@ async function main() {
     ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
   });
 
-  // targeted: THE TARGETED REBUILD, to the end, in short transactions: what a status
+  // targeted: The targeted rebuild, to the end, in short transactions: what a status
   // change needs (it moves no row), or a harvest backlog.
   const targeted = process.argv.includes('--targeted');
   try {

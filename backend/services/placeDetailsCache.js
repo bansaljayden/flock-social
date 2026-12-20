@@ -152,7 +152,7 @@ async function fetchPhotosOnceRaw(placeId) {
   return out.ok ? { ok: true, photos: photosOf(out.place) } : out;
 }
 
-// ONE PLACE DETAILS REQUEST AND THE READING OF ITS ANSWER, for both masks. It
+// One place details request and the reading of its answer, for both masks. It
 // writes nothing and remembers nothing; the two workers above decide that.
 async function askPlaces(placeId, headers) {
   let p;
@@ -163,7 +163,7 @@ async function askPlaces(placeId, headers) {
     // ENCODED, one path segment always.
     const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
       headers,
-      // no deadline meant a hung Google socket parked the request and
+      // No deadline meant a hung Google socket parked the request and
       // its pg pool slot for ~5 minutes. See utils/upstream.js.
       signal: upstreamSignal('places'),
     });
@@ -186,7 +186,7 @@ async function askPlaces(placeId, headers) {
     return { ok: false, kind: 'api', message: p.error.message };
   }
 
-  // Nothing this answers `ok` MAY BE A FAILURE, because fetchOnceRaw writes every `ok` to
+  // Nothing this answers `ok` may be a failure, because fetchOnceRaw writes every `ok` to
   // the cache.
   if (httpStatus && (httpStatus < 200 || httpStatus >= 300)) {
     console.error(`[PlaceDetails] upstream HTTP ${httpStatus} with no error body`);

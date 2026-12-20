@@ -421,7 +421,7 @@ describe('LandingPage structure and keyboard operation', () => {
   });
 
   test('the menu button is never hidden at any width, beside the inline links included', () => {
-    // It was display: none from 1200px for a day (2026-10-02) and on a desktop
+    // It was display: none from 1200px for a day and on a desktop
     // that read as the menu having disappeared.
     expect(readCss('LandingPage.css')).not.toMatch(/\.lp-menu-btn \{ display: none; \}/);
   });
@@ -937,10 +937,9 @@ describe('copy rules (house rules)', () => {
     const chartExact = forecastRow('Exact crowd level').them;
     const hour = s.reading_one_hour_earlier;
     // The hero asks the research question, then the lead gives the answer in
-    // plain words (2026-11-28).
+    // plain words.
     expect(text).toContain('Can AI tell how busy a place is right now?');
-    // The hero's lead paragraph came off on 2026-11-28; the September figures are in the
-    // charts below, which this test pins further down.
+    // The September figures are in the charts, not the hero.
     expect(text).not.toContain('With live readings coming in, Flock named the right crowd level');
     const scope = `The forecast Flock served from 26 September to mid-October, replayed one hour ahead on ${s.rows.toLocaleString('en-US')} live readings at 1,754 venues in Philadelphia, the Lehigh Valley and Miami, 9 September to 8 October 2026. Its settings were fixed before the first one.`;
     expect(page).toContain(`scope="${scope}"`);
@@ -955,8 +954,7 @@ describe('copy rules (house rules)', () => {
     expect(text).not.toMatch(/on hold|96% accuracy on real crowds/i);
     expect(page).not.toMatch(/const RETRAIN|rows=\{RETRAIN\}|The retrained Starling against the rule/);
     expect(text).not.toMatch(/5,515 venues|passed all eight|61\.5%|88\.2%|83\.9%|99\.9%/);
-    // The closing line says what is true: two papers since 2026-11-28 (the forecast and Owl, each its own
-    // thesis), complete since the model work ended that day, no longer working papers.
+    // Two finished papers, the forecast and Owl.
     expect(text).toContain('Both are complete as of November 2026.');
     expect(text).not.toMatch(/working papers?/i);
     expect(text).not.toMatch(/keeps getting better/);

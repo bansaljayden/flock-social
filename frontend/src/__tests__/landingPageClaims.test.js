@@ -330,8 +330,8 @@ describe('structural fingerprint', () => {
   });
 
   test('Safety keeps its two standing guarantees in one row under its facts', () => {
-    // They sat as two loose lines at the foot of the band, a page width apart
-    // (2026-10-21). Now they follow the facts, inside the same column.
+    // They sat as two loose lines at the foot of the band, a page width apart. Now they follow the
+    // facts, inside the same column.
     const body = visible.slice(visible.indexOf('className="lp-safety-body"'), visible.indexOf('className="lp-safety-exhibits"'));
     expect(body.indexOf('className="lp-safety-facts"')).toBeGreaterThan(-1);
     expect(body.indexOf('className="lp-list lp-safety-rules"')).toBeGreaterThan(body.indexOf('className="lp-safety-facts"'));
@@ -345,7 +345,7 @@ describe('structural fingerprint', () => {
     expect(CSS).not.toMatch(/\.lp-sec-ruled\b/);
     expect(CSS).not.toMatch(/\.lp-hero-rule\b/);
     expect(visible).not.toMatch(/lp-hero-rule|lp-sec-ruled/);
-    // The beats are bands now (2026-10-21): the band's ground comes from the
+    // The beats are bands now: the band's ground comes from the
     // section classes, and nothing draws a rule between or around a beat.
     for (const sel of ['\\.lp-beat', '\\.lp-sec\\.lp-beat-band']) {
       const rules = CSS.match(new RegExp(`${sel} \\{[^}]*\\}`, 'g')) || [];
@@ -355,7 +355,7 @@ describe('structural fingerprint', () => {
   });
 
   test('no two neighbouring sections share a background, here or on /research', () => {
-    // A new topic should always start on a new colour (2026-10-03).
+    // A new topic should always start on a new colour.
     const bands = (src) => [...src.matchAll(/<section className="([^"]+)"/g)].map(([, cls]) => {
       if (/\b(lp-sec-navy|lp-hero|lp-cta|rs-hero|rs-end)\b/.test(cls)) return 'navy';
       if (/\blp-sec-sand\b/.test(cls)) return 'sand';
@@ -377,7 +377,7 @@ describe('structural fingerprint', () => {
 
   test('a solid bar and printed plates: no frosted header, no floating shadows', () => {
     // The translucent blurred bar and the soft drop shadows under the phone
-    // screenshots and the demo are the stock site-builder look (2026-10-03).
+    // screenshots and the demo are the stock site-builder look.
     const nav = CSS.match(/\.lp-nav \{[^}]*\}/)[0];
     expect(nav).not.toMatch(/backdrop-filter|rgba\(/);
     expect(nav).toMatch(/background: var\(--navy\);/);
@@ -389,7 +389,7 @@ describe('structural fingerprint', () => {
 
   test('pricing is a rate sheet: open columns, no boxed or inverted cards', () => {
     // The plans were bordered, rounded cards with the venue one inverted to
-    // navy, the stock pricing block of a template site (2026-10-03).
+    // navy, the stock pricing block of a template site.
     const plan = CSS.match(/\.lp-plan \{[^}]*\}/)[0];
     expect(plan).not.toMatch(/border|background|border-radius|box-shadow/);
     expect(CSS).not.toMatch(/\.lp-plan-venue\b/);

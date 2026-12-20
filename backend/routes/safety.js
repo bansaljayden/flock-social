@@ -1,11 +1,9 @@
 const express = require('express');
 const router = express.Router();
-// WHAT THIS DOES NOT FIX, STATED PLAINLY. App.js signs a banned user out at
+// What this does not fix, stated plainly. App.js signs a banned user out at
 // boot: GET /api/auth/me answers 403 and the app shows "This account is
 // suspended". So a banned account cannot reach the SOS button today no matter
-// what this file allows, and this change is the half that lives here rather
-// than a user-visible fix on its own. The other half is a product decision
-// recorded in the handoff, not something this route can make.
+// what this file allows, and opening that screen up belongs in the app.
 const { authenticate, authenticateAllowBanned } = require('../middleware/auth');
 const pool = require('../config/database');
 const { stripHtml } = require('../utils/sanitize');
@@ -106,7 +104,7 @@ router.get('/test-email', authenticate, async (req, res) => {
   }
 });
 
-// 1. AVAILABILITY OF THE EMERGENCY PATH. Both routes call `latitude.toFixed(6)`
+// 1. Availability of the emergency path. Both routes call `latitude.toFixed(6)`
 //    while building the email. `toFixed` exists on numbers and nothing else, so
 //    a client sending coordinates as JSON strings ("40.712") or as an array
 //    threw a TypeError. On /alert that throw happens AFTER the alert row is
@@ -124,7 +122,7 @@ function readCoords(latitude, longitude) {
   return { lat, lng };
 }
 
-// HOW SURE ARE WE. The alert email printed six decimal places of
+// How sure are we. The alert email printed six decimal places of
 // latitude and a button reading "View Location on Map", and it printed exactly
 // that whether the fix came from GPS on a street corner or from a cell tower
 // through two floors of concrete. Six decimal places is eleven centimetres.
@@ -331,7 +329,7 @@ router.put('/contacts/:id', authenticate, async (req, res) => {
     const fields = readContactFields(req.body);
     if (fields.error) return res.status(400).json({ error: fields.error });
     const { name, phone, email, relationship } = fields;
-    // email_set_at is WHEN THIS ADDRESS JOINED THE LIST, and it moves only when the
+    // email_set_at is when this address joined the list, and it moves only when the
     // address does.
     const result = await pool.query(
       `UPDATE trusted_contacts
@@ -470,10 +468,10 @@ function agoPhrase(ms) {
   return `${m} minute${m === 1 ? '' : 's'} ago`;
 }
 
-// THE THREE THINGS THIS ROUTE IS NOT ALLOWED TO DO (written down
+// The three things this route is not allowed to do (written down
 // because each one has been quietly proposed at least once).
 //
-// 3. IT MUST NOT LET ONE RECIPIENT TAKE DOWN ANOTHER. A trusted contact has
+// 3. It must not let one recipient take down another. A trusted contact has
 //    exactly one delivery channel — email, one message per contact — and there
 //    cannot be a second: a trusted contact has no Flock account and therefore
 //    no device token, which is why PrivacyPolicy.js tells users contacts get
@@ -519,7 +517,7 @@ async function alertFlockMembers(io, user, coords, contactsAlerted, alertId = nu
 
   // the newest alarm that still stands, or the all-clear when none does.
   const audience = members.rows.map((row) => Number(row.user_id));
-  // See WHICH ALARM A STAND-DOWN CALLS OFF, above notifyFlockStandDown, for why it is
+  // See "Which alarm a stand-down calls off", above notifyFlockStandDown, for why it is
   // this clock and this moment.
   let toldMs = null;
   if (alertId) {
@@ -614,8 +612,7 @@ const SOS_STAND_DOWN_SNAPSHOT_SQL = `SELECT DISTINCT u.id AS user_id
 // standDownCovers). So the two stamps have to put every alarm on the right side
 // of every stand-down, and both are read from Postgres's clock:
 
-// `stoodDownAt` is the stand-down's withdrawn_at in epoch milliseconds (see WHICH ALARM A
-// STAND-DOWN CALLS OFF above).
+// `stoodDownAt` is the stand-down's withdrawn_at in epoch milliseconds.
 async function notifyFlockStandDown(io, user, hoursSinceAlert = 0, recipientIds = null, stoodDownAt = null) {
   // `recipientIds` is what the alarm recorded (migration 063).
   const snapshot = Array.isArray(recipientIds)
@@ -870,8 +867,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
 
     const safeName = escapeHtml(userName);
 
-    // The slot is claimed; now send and record what ACTUALLY happened (audit
-    // 2026-08-12: the response must never claim a delivery that did not occur).
+    // The slot is claimed; now send and record what ACTUALLY happened.
     const alerts = [];
     let emailsSent = 0;
 
@@ -1065,7 +1061,7 @@ function allowCancel(userId, now = Date.now()) {
 // claim comment on /alert), so a claim row that reached nobody correctly does
 // not qualify: there is no message out there to withdraw. And an alarm the
 // FLOCK heard is an alarm that can be withdrawn, whether or not a single email
-// landed (safety audit, 2026-09-05): the flock leg runs regardless of the
+// landed: the flock leg runs regardless of the
 // email verdict, so gating the all-clear on contacts_alerted left a
 // full-screen alarm on every flockmate's phone with no way to call it off
 // whenever the mail provider was down.
@@ -1150,7 +1146,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
       await client.query('BEGIN');
       await client.query("SELECT pg_advisory_xact_lock(hashtext('safety:' || $1::text))", [String(req.user.id)]);
       // FOR UPDATE, so a flock leg writing who an alarm rang has finished
-      // before the stand-down is stamped (WHICH ALARM A STAND-DOWN CALLS OFF).
+      // before the stand-down is stamped.
       found = await client.query(
         `SELECT id, created_at, withdrawn_at, contacts_alerted, flock_recipient_ids, contact_recipients,
                 FLOOR(EXTRACT(EPOCH FROM (withdrawn_at AT TIME ZONE 'UTC')) * 1000)::bigint AS withdrawn_ms
@@ -1401,7 +1397,7 @@ router.post('/share-location', authenticate, async (req, res) => {
     try { time = new Date().toLocaleString('en-US', { timeZone: tz, timeZoneName: 'short' }); }
     catch { time = `${new Date().toLocaleString('en-US', { timeZone: 'UTC' })} UTC`; }
 
-    // ONE BODY PER RECIPIENT, because each carries that recipient's own stop
+    // One body per recipient, because each carries that recipient's own stop
     // link. The footer says who put the address on a Safety screen, which the
     // contact is told nowhere else (adding a contact mails nobody), and how to
     // stop these emails without signing in. See sendShareEmail for why this is

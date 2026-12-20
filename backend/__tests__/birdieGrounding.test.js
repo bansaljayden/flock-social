@@ -244,7 +244,7 @@ test('the plan\'s places and the venue on screen are venues a reply is held to, 
 });
 
 test('a venue an earlier answer carded is held to its card: its types, price and deal keep a claim, for that venue only', () => {
-  // THE CARDS ALREADY SHOWN: what the app sends back with a follow-up.
+  // The cards already shown: what the app sends back with a follow-up.
   const facts = createVenueFacts();
   noteCarded(facts, [
     { place_id: 'demo-thistle-crust', name: 'Thistle & Crust', types: ['pizza_restaurant', 'restaurant'], price_level: 2, rating: 4.6 },

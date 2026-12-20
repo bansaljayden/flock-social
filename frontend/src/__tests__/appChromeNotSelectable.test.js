@@ -285,7 +285,7 @@ describe('the things people copy carry the mark', () => {
   test('every sentence that asks people to write to it goes through it', () => {
     const sites = [
       // The confirm screens' "It comes from social@flockcorp.com" line went
-      // with their fine print (2026-11-28); their notes still go through it.
+      // with their fine print; their notes still go through it.
       ['components/auth/SignupScreen.js', '{withSupportAddress(resendNote)}'],
       ['components/auth/VenueLoginScreen.js', '{withSupportAddress(resendNote)}'],
       ['components/auth/VenueLoginScreen.js', "{withSupportAddress('We cannot mail this address"],

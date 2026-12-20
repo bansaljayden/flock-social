@@ -487,7 +487,7 @@ test('label_provenance survives the round trip through the database', () => {
   assert.equal(counts.weekly, 4);
 });
 
-// ── the event-type vocabulary ─────────────────────────────────────
+// ── The event-type vocabulary ─────────────────────────────────────
 
 test('a legacy event type is carried as stored, and the preflight census names it', async () => {
   const rows = readCsv(path.join(outDir, 'training_data.csv')).rows
@@ -575,7 +575,7 @@ test('a realtime row without an axis stamp is NOT a refusal', async () => {
   try {
     const r = await exporter.runExport({ pool: roPool, outDir, log: quiet });
     const rt = readCsv(path.join(outDir, 'training_data.csv')).rows.filter((x) => x.is_realtime === '1');
-    // philly 3 + nobase 1 + the round-26 evented row 1; miami is holdout.
+    // philly 3 + nobase 1 + the evented row 1; miami is holdout.
     assert.equal(rt.length, 5, 'undeclared realtime rows must still export');
     assert.ok(r.trainCount > 0);
   } finally {

@@ -968,7 +968,7 @@ export default function ProfileSettings({
             {(process.env.REACT_APP_PURCHASES !== 'off') && <ProRow isPro={isPro} entitlements={entitlements} colors={colors} setPaywallTrigger={setPaywallTrigger} showToast={showToast} />}
             {/* .glass-danger paints this solid red with white text (both !important),
                 so the icon must be white too — colors.red on red was invisible. */}
-            {/* THE LAST GROUP HAS A NAME. Sign out everywhere, Sign out, Get a
+            {/* The last group has a name. Sign out everywhere, Sign out, Get a
                 copy of my data and Delete account sat under Device with no
                 label of their own, as if they were device settings. Labelled
                 like Account, Safety and privacy, and Device above it. */}
@@ -1099,7 +1099,7 @@ export default function ProfileSettings({
                     then too: a paying account must not lose it to a failed
                     request.
 
-                    INSIDE THE APP WITH PURCHASES ON, the web's sentence named
+                    Inside the app with purchases on, the web's sentence named
                     flockcorp.com as a place Pro is bought, which App Review
                     reads as steering (3.1.1), and it went quiet for an account
                     whose Pro could not be read. So the app says both halves
@@ -1353,7 +1353,7 @@ function VersionLine() {
 // than loading inside the app.
 const APPLE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
-/* THE FLOCK PRO ROW, and why it is its own component.
+/* The Flock Pro row, and why it is its own component.
  *
  * It needs GET /api/pro/status (whether web checkout is on, and whether this
  * account has a web subscription to manage), and ProfileSettings has an early

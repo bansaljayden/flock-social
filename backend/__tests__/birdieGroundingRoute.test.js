@@ -122,7 +122,7 @@ test('an answer that stands on its tools reaches the app word for word', async (
   assert.ok(!warned.some((w) => w.includes('Birdie grounding')));
 });
 
-// THE CARDS ALREADY SHOWN: a follow-up the model answers with no tool, sent
+// The cards already shown: a follow-up the model answers with no tool, sent
 // the way the app sends it, with the venues its last carded answer showed.
 const THISTLE_CARD = { place_id: 'demo-thistle-crust', name: 'Thistle & Crust', types: ['pizza_restaurant', 'restaurant'], price_level: 2, rating: 4.6 };
 const HISTORY = [

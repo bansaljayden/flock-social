@@ -2705,7 +2705,7 @@ test('the steps the server cannot see carry no state, and each links to the page
   assert.match(keys, /User-Agent FlockiOS/);
   assert.match(keys, /Never limit the old key to flockcorp\.com/);
   // The website is built for Cloudflare Pages, and nothing Flock serves runs
-  // on Vercel (2026-11-05), so no step sends him to Vercel.
+  // on Vercel, so no step sends him to Vercel.
   assert.match(keys, /where the website is built for Cloudflare Pages/);
   assert.ok(!yours.some((s) => /vercel/i.test(`${s.id} ${s.words} ${s.link.href}`)), 'a step still sends him to Vercel');
   assert.match(yours.find((s) => s.id === 'app_privacy_crash_data').words, /not linked to the person, not used for tracking, for App Functionality/);
@@ -3254,7 +3254,7 @@ test('the App Store break-even uses the App Store price, with the 15% case besid
   assert.ok(Number.isFinite(dearer.breakEven.proAppStore.netPerUnitExactCents));
 });
 
-// Licence exposures as data (2026-10-03): what licensing every plan for
+// Licence exposures as data: what licensing every plan for
 // commercial use adds, and a recorded fix clearing its line.
 test('plans outside their terms are listed with what licensing them adds, and a recorded fix clears them', () => {
   const pic = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
@@ -3262,10 +3262,10 @@ test('plans outside their terms are listed with what licensing them adds, and a 
   assert.ok(ids.includes('maptiler'), 'maptiler is missing');
   // Fixed in code (avatars drawn on our own server), so it left the list.
   assert.ok(!ids.includes('dicebear'));
-  // Nothing Flock serves runs on Vercel since the move to Cloudflare Pages
-  // (2026-11-05), so Hobby's terms are no exposure and Vercel Pro no fix.
+  // Nothing Flock serves runs on Vercel since the move to Cloudflare Pages, so Hobby's terms are no
+  // exposure and Vercel Pro no fix.
   assert.ok(!ids.includes('vercel'));
-  // Fixed in code too (2026-11-05): a release never requests CARTO's keyless
+  // Fixed in code too: a release never requests CARTO's keyless
   // tiles (frontend/src/components/map/keylessBasemap.js).
   assert.ok(!ids.includes('carto'));
   assert.strictEqual(pic.licence.toComplyPerMonthCents, 3000, 'MapTiler Flex $30');
@@ -3555,7 +3555,7 @@ test('cost per active person and per plan, withheld below the floor and without 
   assert.strictEqual(moneyHub.buildUnitCosts({ burnCents: null, people: { status: 'ok' } }).status, 'unavailable');
 });
 
-// Second review of the hub overhaul (2026-10-03), each with its numbers.
+// Second review of the hub overhaul, each with its numbers.
 test('only a dollar, recurring, paid bill clears a licence exposure', () => {
   const ids = (expenses) => moneyHub.buildCostPicture({ expenses, month: MONTH }).licence.items.map((i) => i.id);
   // A euro MapTiler bill is not in the dollar burn, so it fixes nothing.
@@ -3601,7 +3601,7 @@ test('an App Store price of $0 falls through to the stated price', () => {
   }
 });
 
-// Third review of the hub overhaul (2026-10-03).
+// Third review of the hub overhaul.
 test('a $0 or one-time active replacement does not swallow a stopped bill paid this month', () => {
   const base = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
   const railway = base.lines.find((l) => l.id === 'railway');
@@ -3637,7 +3637,7 @@ test('a code line a non-paying row stands in for does not clear its licence expo
   }
 });
 
-// The expense list as a CSV (2026-10-03).
+// The expense list as a CSV.
 test('the CSV quotes every cell, keeps a typed formula as text, and keeps a credit a number', () => {
   const csv = moneyHub.expensesCsv([
     { vendor: '=HYPERLINK("http://x")', product: 'Pro "plan"', kind: 'tooling', cadence: 'monthly', amountCents: 2000, currency: 'USD', lastChargedOn: '2026-10-01', active: true, verified: true, note: '+1 seat', isCredit: false },
@@ -3667,7 +3667,7 @@ test('the export route sends the list as CSV text with a dated file name, and re
   assert.match(r.body.error, /would leave some out/);
 });
 
-// Renewal totals for the next week, month and quarter (2026-10-03).
+// Renewal totals for the next week, month and quarter.
 test('a monthly bill is every charge inside the window, so three in the next 90 days', () => {
   const today = MONTH.todayYmd;
   const in10 = moneyHub.__test.addMonthsYmd(today, 0);
@@ -3686,7 +3686,7 @@ test('a monthly bill is every charge inside the window, so three in the next 90 
   assert.strictEqual(by[90].bills, 1, 'the euro bill has no dollar figure to add');
 });
 
-// The price sheet (2026-10-03).
+// The price sheet.
 test('the price sheet lists every bill and rate card once, never checked and oldest first', () => {
   const cm = require('../services/costModel');
   const ps = moneyHub.buildPriceSheet({
@@ -3717,7 +3717,7 @@ test('the price sheet lists every bill and rate card once, never checked and old
   for (let i = 1; i < dated.length; i += 1) assert.ok(dated[i - 1].checkedOn <= dated[i].checkedOn, 'oldest check first');
 });
 
-// Bills that jumped on the last one (2026-10-03).
+// Bills that jumped on the last one.
 test('a reconciled bill more than a quarter above the last one is flagged, a smaller one is not', () => {
   const railway = (usdPerMonth, previous) => ({ lines: [{ id: 'railway', label: 'Railway (backend and Postgres)', usdPerMonth, asOf: '2026-10-07', previous }] });
   // The reading of 2026-10-07 against the receipt before it: $45.73
@@ -3741,7 +3741,7 @@ test('a reconciled bill more than a quarter above the last one is flagged, a sma
   assert.deepStrictEqual(pic.jumps.map((j) => j.id), expected);
 });
 
-// Review of the new hub features (2026-10-03).
+// Review of the new hub features.
 test('renewal totals step from the bill\'s own date, so the 31st is not pulled to the 30th', () => {
   const totals = (today, x) => Object.fromEntries(moneyHub.buildCostPicture({ expenses: [x], month: moneyHub.monthOf(today) }).upcomingTotals.map((t) => [t.days, t]));
   const m = totals('2026-04-30', expense({ id: 1, vendor: 'A', kind: 'tooling', cadence: 'monthly', amountCents: 10000, renewsOn: '2026-03-31' }));
@@ -3774,7 +3774,7 @@ test('the price sheet keeps a euro amount and leaves out a line an expense stand
   assert.ok(ps.rows.some((r) => r.id === 'expense-2'));
 });
 
-// Hardening review of the afternoon's money work (2026-10-03, an earlier change).
+// Hardening review of the afternoon's money work.
 test('a bill charged today is not due again this week', () => {
   const pic = moneyHub.buildCostPicture({
     expenses: [expense({ id: 1, vendor: 'Tool', kind: 'tooling', cadence: 'monthly', amountCents: 10000, lastChargedOn: MONTH.todayYmd })],
@@ -4079,7 +4079,7 @@ test('set to end Jan 31, a usage bill\'s last bill on Feb 28 ends it: February c
   assert.deepStrictEqual(pictureOn('2026-05-05', [{ ...flex, endsOn: '2026-03-31', lastChargedOn: '2026-05-01' }]).chargedPastEnd.map((x) => x.lastBillBy), ['2026-04-30']);
 });
 
-// Review of the forecast (2026-10-06): the burn after a bill ends is worked
+// Review of the forecast: the burn after a bill ends is worked
 // out by the burn's own rules on that day, not as the burn less the bill.
 test('a bill that stood in for a code line gives it back the day it ends, and the forecast counts it', () => {
   const cm = require('../services/costModel');
@@ -4277,7 +4277,7 @@ test('the hub says where each row stands against its end date, and carries the b
   assert.deepStrictEqual(r.body.costs.chargedPastEnd.map((x) => [x.cadence, x.lastBillBy]), [['monthly', null], ['usage', lastBillBy]]);
 });
 
-// The renewal totals count only the bills the hub can date (2026-10-06).
+// The renewal totals count only the bills the hub can date.
 test('the renewal totals name the monthly bills they cannot date, with what they come to', () => {
   const cm = require('../services/costModel');
   const base = moneyHub.buildCostPicture({ expenses: [], month: MONTH });
@@ -4311,7 +4311,7 @@ test('the renewal totals name the monthly bills they cannot date, with what they
   assert.strictEqual(pic.undatedMonthly.perMonthCents, codeMonthly - railwayCents + 1500 + 700);
 });
 
-// Where the money goes, largest first (2026-10-06).
+// Where the money goes, largest first.
 test('the biggest bills are every dollar charge in the burn, largest first, with its share', () => {
   // Both rows are larger than any code line, so they rank first whatever the
   // code's own figures are re-read as.
@@ -4349,7 +4349,7 @@ test('the biggest bills are every dollar charge in the burn, largest first, with
   assert.strictEqual(withCredit.chargesPerMonthCents, moneyHub.buildCostPicture({ expenses: [expense({ id: 1, vendor: 'Big tool', kind: 'tooling', amountCents: 20000 })], month: MONTH }).totals.perMonthCents);
 });
 
-// Review of the ranking (2026-10-06): each figure rounded on its own drifted
+// Review of the ranking: each figure rounded on its own drifted
 // from the burn the summary shows.
 test('the biggest bills and the rest add up to the burn to the cent', () => {
   // Five yearly bills of $2,400.04 are $200.0033 a month each: rounded one by

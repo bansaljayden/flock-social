@@ -262,7 +262,7 @@ def main():
     if is_delta:
         logger.info('Detected delta-label training. Will reconstruct absolute predictions via baseline + clamp(delta, -30, 30).')
 
-    # Per-row diagnostic keys travel INSIDE the pickle (audit finding 10). This
+    # Per-row diagnostic keys travel INSIDE the pickle. This
     # script used to re-read the raw 3.57M-row CSV and slice it to the length of
     # the 2.07M-row filtered feature matrix — `train_df['hour'].values[:len(y)]`
     # — which pairs each prediction with an unrelated row's hour. The MAE-by-hour
@@ -528,7 +528,7 @@ def main():
     if baseline_metrics is not None:
         mae_delta = baseline_metrics['mae'] - val_metrics['mae']
         r2_delta = val_metrics['r2'] - baseline_metrics['r2']
-        # this used to be written as metadata['ship_gate'], in a third
+        # This used to be written as metadata['ship_gate'], in a third
         # incompatible shape ({mae_improvement, r2_improvement, pass}) and
         # measured on the VALIDATION split rather than the holdout. Running this
         # script after quick_eval.py therefore clobbered the real verdict — and

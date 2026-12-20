@@ -58,7 +58,7 @@ test('storeReading writes the three columns, and the collector declares them bef
 
 test('the collector alters only a column the table lacks, so no run queues for its exclusive lock', () => {
   // ADD COLUMN IF NOT EXISTS takes the lock before it looks, and readers queue
-  // behind the waiting ALTER (2026-11-19: about 3 min 40 s at 18:07 UTC).
+  // behind the waiting ALTER (about 3 min 40 s at 18:07 UTC).
   const ensure = COLLECTOR_SRC.replace(/\r\n/g, '\n').slice(COLLECTOR_SRC.replace(/\r\n/g, '\n').indexOf('async function ensureHolidayColumns('));
   const ensureBody = ensure.slice(0, ensure.indexOf('\n}\n'));
   assert.match(ensureBody, /FROM pg_attribute\n\s+WHERE attrelid = to_regclass\('ml_training_data'\) AND attnum > 0 AND NOT attisdropped/);

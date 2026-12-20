@@ -404,8 +404,7 @@ function alertWorthy(written) {
   return written.filter((r) => r.prior_state != null && r.prior_state !== r.state && ALERT_STATES.has(r.state));
 }
 
-// Whether a reading is recent enough to alert from (ONLY FROM A RECENT READING
-// above). A stamp a little ahead of this clock is recent.
+// Whether a reading is recent enough to alert from. A stamp a little ahead of this clock is recent.
 function recentEnoughToAlert(recordedAt, now = Date.now()) {
   return now - new Date(recordedAt).getTime() <= TABLE_ALERT_MAX_AGE_MS;
 }

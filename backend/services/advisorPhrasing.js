@@ -663,8 +663,8 @@ function templateLine(f) {
   return `${sentenceCase(name)}: ${formatFactValue(f)}.`;
 }
 
-// THE TWIN ANSWERS THE QUESTION FIRST, IN NO MORE LINES THAN A PHRASED ANSWER
-// (2026-10-28). It printed every fact in the order the builder made them, so
+// The twin answers the question first, in no more lines than a phrased answer. It printed every fact
+// in the order the builder made them, so
 // "When do we peak this week?" opened on Monday and ran seven lines, one per
 // day, with the answer on line six, and the week recap could run fourteen.
 const { HOUR_ORDERING_MIN_GAP } = require('./crowdEngine');
@@ -882,7 +882,7 @@ function shapeWeek(which) {
       ? (days.every((f) => weekendMarks().isNextWeekendDay(f)) ? 'next weekend' : 'this weekend')
       : 'this week';
     const coming = which === 'weekend' && days.every((f) => weekendMarks().isComingWeekendDay(f)) ? days[0].comingWeekend : null;
-    // A LEVEL WEEK HAS NO BUSIEST DAY. Below the measured ordering floor the
+    // A level week has no busiest day. Below the measured ordering floor the
     // gap is noise, and naming a winner inside it reads as advice to staff it.
     if (Number(top.value.peakScore) - Number(low.value.peakScore) < HOUR_ORDERING_MIN_GAP) {
       return {

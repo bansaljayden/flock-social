@@ -83,7 +83,7 @@ const PEAK_SCORE = 75;
 //     It never names Flock Pro, an upgrade, a price, an offer, or anything
 //     else with a seller behind it.
 
-// The forecast's first entry is the hour ALREADY IN PROGRESS.
+// The forecast's first entry is the hour already in progress.
 function pickPeak(forecast) {
   const upcoming = (forecast || []).slice(1);
   if (!upcoming.length) return null;

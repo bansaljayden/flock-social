@@ -337,7 +337,7 @@ test('picking exactly one person turns Create flock into a message, and says so 
   await typeInto(host.page.getByLabel(/search people by name/i), mate.surname);
   await host.page.getByRole('button', { name: new RegExp(`${mate.name}[\\s\\S]*Add`) }).click({ timeout: 20_000 });
 
-  // SAID BEFORE THE TAP. One person is a DM, not a flock, and the footer and
+  // Said before the tap. One person is a DM, not a flock, and the footer and
   // the button both have to name that before anything happens.
   await expect(host.page.getByText(`Just ${mate.name}`)).toBeVisible();
   await expect(host.page.getByRole('button', { name: new RegExp(`message ${mate.firstName}`, 'i') })).toBeVisible();
@@ -357,14 +357,14 @@ test('picking exactly one person turns Create flock into a message, and says so 
   await expect(host.page.getByLabel(/what.s the plan/i)).toHaveValue(`Solo ${host.surname}`);
   await expect(host.page.getByText(`Just ${mate.name}`)).toBeVisible();
 
-  // THE SAME PLAN, TAPPED AGAIN, IS STILL ONE PLAN, waiting where it was.
+  // The same plan, tapped again, is still one plan, waiting where it was.
   await messageMate.click();
   await expect(host.page.getByRole('textbox', { name: /^Message / })).toBeVisible({ timeout: 25_000 });
   await host.page.waitForTimeout(2_000);
   await expect(said).toHaveCount(1);
   await expect(waiting).toBeVisible();
 
-  // THEY READ IT BESIDE ACCEPT, AND ACCEPTING DELIVERS IT. Nothing is left for
+  // They read it beside accept, and accepting delivers it. Nothing is left for
   // the host to do, and the form, untouched all this while, is done.
   await goTab(mate.page, 'Nest');
   await mate.page.getByRole('button', { name: /add friends/i }).first().click();
@@ -574,7 +574,7 @@ test('accepting puts the guest on the roster and the headcount agrees everywhere
   await expectToast(mate.page, new RegExp(`joined ${name}`, 'i'));
   await expect(mate.page.getByText(/pending invites/i)).toHaveCount(0);
 
-  // ── THE HEADCOUNT, IN ALL THREE PLACES IT APPEARS ───────────────────────
+  // ── the headcount, in all three places it appears ───────────────────────
   await host.page.reload();
 
   // 1. The Messages list, which prints a number beside a people icon.
@@ -740,7 +740,7 @@ test('a stranger who is not signed in can open the share link and answer', async
   const url = await copyInviteLink(host.page);
   expect(url).toMatch(new RegExp(`^${WEB}/i/[A-Za-z0-9_-]+$`));
 
-  // A COMPLETE STRANGER. No account, no session, nothing.
+  // A complete stranger. No account, no session, nothing.
   const strangerCtx = await phoneContext(browser);
   const stranger = await strangerCtx.newPage();
   const strangerErrors = [];

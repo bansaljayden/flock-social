@@ -1,6 +1,6 @@
 # Demonstration video, person side. Congressional App Challenge, Oct 2026.
 #
-# THIS IS NOT THE APPLE 2.1 FLOW AND SHOULD NOT BECOME IT. That flow was a
+# This is not the Apple 2.1 flow and should not become it. That flow was a
 # compliance checklist: it spends most of its length on report, block, unblock
 # and account deletion because App Review needed those behaviours proven on
 # camera. A product demonstration that dwells on moderation reads as a product
@@ -27,7 +27,7 @@
 # the visible text for matching on iOS. Every selector below is quoted against
 # the source line it comes from, same as the Apple flow.
 #
-# PACING IS AN EDIT DECISION, NOT A FLOW DECISION. Do not add artificial waits
+# Pacing is an edit decision, not a flow decision. Do not add artificial waits
 # to make the video breathe. Maestro drives the app; the editor holds the frame.
 # A flow padded with waits is slower to run, costs more per Codemagic take, and
 # still gives the editor the wrong pauses.
@@ -38,7 +38,7 @@ appId: com.flockcorp.flock
     permissions:
       all: unset
       contacts: allow
-      # LOCATION IS GRANTED UP FRONT, and `all: unset` above is why it has to
+      # Location is granted up front, and `all: unset` above is why it has to
       # be said here. Maestro applies these AFTER its clear-state reinstall,
       # so `unset` wipes the grant the build script gives the Simulator and the
       # app is back to asking. In build 40 it asked and no prompt was ever
@@ -63,7 +63,7 @@ appId: com.flockcorp.flock
       location: inuse
 # Cold start: the WKWebView has to load the bundle before anything paints.
 # Apple run 24 asserted with no wait and died in the first seconds.
-# THE FIRST SCREEN ON A FRESH SIMULATOR IS SIGNUP, NOT LOGIN (2026-09-08).
+# The first screen on a fresh simulator is signup, not login.
 #
 # Build 6a9fedb7 lost both flows here, each waiting the full 90 seconds for
 # "Welcome back" and then failing the run. App.js:21052 decides the opening
@@ -77,7 +77,7 @@ appId: com.flockcorp.flock
 # came from; apple-2-1.yaml still carries it in a comment that says a fresh
 # launch shows LoginScreen.
 #
-# AND THE LOGIN HEADING IS NO LONGER ALWAYS "Welcome back" (2026-09-21).
+# And the login heading is no longer always "Welcome back".
 #
 # Build 61 lost both flows on the very first assertion, 90 seconds in, waiting
 # for a heading that cannot appear. The App Store 2.1 fix made "Welcome back"
@@ -127,7 +127,7 @@ appId: com.flockcorp.flock
 - runFlow:
     file: parts/choose-mode.yaml
     env:
-      # EXACT TEXT, NO WILDCARDS. Build 42 matched the wildcard form and the
+      # Exact text, no wildcards. Build 42 matched the wildcard form and the
       # tap did nothing: a pattern that swallows the whole string also matches
       # the chooser's CONTAINER, whose text includes every button, and the
       # container's centre is the blank space between them. The run still
@@ -149,7 +149,7 @@ appId: com.flockcorp.flock
 - assertVisible: "Nest"
 
 # ---------------------------------------------------------------------------
-# SHOT 2 - open a flock and vote on a venue. THIS IS THE MODEL SHOT.
+# SHOT 2 - open a flock and vote on a venue. This is the model shot.
 #
 # The crowd number and its word come from services/mlPredictor.js by way of
 # crowdEngine.publishedLabel. Read the note in VIDEO-PLAN.md before filming
@@ -172,7 +172,7 @@ appId: com.flockcorp.flock
 # "create, invite, RSVP", so the demonstration should show a plan being made
 # rather than open one that happened to be lying around. The name carries
 # DEMO_RUN so a leftover from a failed take cannot be picked up by mistake.
-# DISCOVER FIRST, AND NOT ONLY BECAUSE IT IS BEAT 5. It is where userLocation
+# Discover first, and not only because it is beat 5. It is where userLocation
 # comes from, and without it App.js:8270 loadPopularVenues returns immediately,
 # leaving the vote panel's "Popular Chains Nearby" empty and the required tap
 # under it with nothing to hit. apple-2-1.yaml has always taken the location at
@@ -190,14 +190,14 @@ appId: com.flockcorp.flock
 - runFlow:
     file: parts/open-chat.yaml
 
-# THE HEADER RAIL IS GONE AND "Features" NEVER EXISTED HERE. ChatDetail.js:577
+# The header rail is gone and "Features" Never existed here. ChatDetail.js:577
 # says it plainly: `chatNavOpen, // unused: the header rail it opened is gone;
 # the plus holds those five`. The five tiles moved into ComposerPlusSheet, which
 # the composer's plus button opens (ChatInputBar.js:475, aria-label
 # "More to send"). There is an aria-label="Features" in App.js:15681, but that is
 # the DISCOVER header, not this screen, which is how the wrong selector looked
 # right in a grep. A required tap on it would have ended the run here.
-# THE INVITE SHEET, ON CAMERA. Beat 4 of the narration is "invite your friends
+# The invite sheet, on camera. Beat 4 of the narration is "invite your friends
 # ... everyone RSVPs in one place ... guests can join from a link without the
 # app", and until this take nothing on screen showed any of it: the words ran
 # over the create form. The empty state's own Invite friends button
@@ -237,7 +237,7 @@ appId: com.flockcorp.flock
 - tapOn:
     text: "Vote on a venue"                     # ComposerPlusSheet.js:96/108 tile label
     optional: true
-# THE SECOND DOOR TO THE SAME PANEL, because a tap that lands on nothing still
+# The second door to the same panel, because a tap that lands on nothing still
 # reports COMPLETED. Build 39 died here with the composer sitting UNDER the
 # keyboard: the plus was at y=796, the keyboard began at y=539, and Maestro
 # taps coordinates without knowing what is over them. The composer bug itself
@@ -261,7 +261,7 @@ appId: com.flockcorp.flock
 - extendedWaitUntil:
     visible: "Vote for a venue"                 # ChatDetail.js:1727 <h2>
     timeout: 20000
-# EITHER HEADING IS A PASS, and which one appears says where the list came
+# Either heading is a pass, and which one appears says where the list came
 # from. "Popular Chains Nearby" means a real coordinate fed it. "Popular in
 # Philadelphia" means the device gave nothing and the app fell back to the city
 # it falls back to everywhere else, which is the state a Simulator has been in
@@ -270,7 +270,7 @@ appId: com.flockcorp.flock
 - extendedWaitUntil:
     visible: '[\s\S]*Popular Chains Nearby[\s\S]*|[\s\S]*Popular in [\s\S]*'
     timeout: 20000
-# NO TRAILING WILDCARD ON THIS ONE, EVER. apple-2-1.yaml:316-322 records why:
+# No trailing wildcard on this one, ever. apple-2-1.yaml:316-322 records why:
 # Maestro's text match is case-INSENSITIVE as well as whole-string, so anything
 # that lets the pattern end early matches the panel's own header, which reads
 # "0 votes cast" and later "... You voted for X". Run 26 cast no vote at all and
@@ -281,7 +281,7 @@ appId: com.flockcorp.flock
 # earlier today for newline tolerance and quietly undid that; the prefix alone
 # gives the tolerance.
 #
-# KOTLIN'S `.` DOES NOT MATCH A NEWLINE, and Maestro anchors the whole string
+# KOTLIN'S `.` does not match a newline, and Maestro anchors the whole string
 # (Filters.textMatches -> regex.matches). A row's accessible text is assembled
 # from JSX and carries newlines and trailing space, so `.{12,}Vote` can fail on
 # an element that plainly reads "... Vote" on screen. parts/open-chat.yaml
@@ -294,7 +294,7 @@ appId: com.flockcorp.flock
 - extendedWaitUntil:
     visible: '[\s\S]*You voted for[\s\S]*'
     timeout: 20000
-# LOCK THE PLAN IN. Two reasons, and the second one is the one that would have
+# Lock the plan in. Two reasons, and the second one is the one that would have
 # quietly cost beat 8.
 #
 # It is a real step in the story: the vote decides the venue and somebody has
@@ -308,7 +308,7 @@ appId: com.flockcorp.flock
 # budget on. So with the budget enabled and the flock still in `voting`,
 # NEITHER bill-split button exists, and the tap further down would have missed
 # silently and dropped beat 8 from the footage without failing the run.
-# THE BUTTON HAS A NAME NOW, AND THE NAME IS THE SELECTOR. Build 43 stopped
+# The button has a name now, and the name is the selector. Build 43 stopped
 # here with the button on screen: the vote row was role="button" with Confirm
 # nested inside it, WebKit collapsed the two into one accessible element
 # reading "The Dandelion Leading You 1 Confirm", and nothing matched. The row is
@@ -319,7 +319,7 @@ appId: com.flockcorp.flock
     text: 'Confirm [\s\S]+|Lock in [\s\S]+'   # ChatDetail.js vote row, aria-label
     index: 0
 - waitForAnimationToEnd
-# OPTIONAL, BECAUSE THE PANEL HAS USUALLY CLOSED ITSELF BY NOW.
+# Optional, because the panel has usually closed itself by now.
 # handleConfirmVenue calls setShowVotePanel(false) before it even sends the
 # update (ChatDetail.js:1622), so the Close button this used to tap is gone the
 # moment the lock lands. A required tap on it would have ended the run here --
@@ -329,7 +329,7 @@ appId: com.flockcorp.flock
     optional: true
 
 # ---------------------------------------------------------------------------
-# SHOT 3 - THE ANONYMOUS BUDGET MATCH. Never filmed before this flow.
+# SHOT 3 - The anonymous budget match. Never filmed before this flow.
 #
 # This is the most distinctive thing Flock does and the hardest to explain in
 # words, which is exactly why it belongs on camera. The privacy property is the
@@ -388,7 +388,7 @@ appId: com.flockcorp.flock
 # ---------------------------------------------------------------------------
 # SHOT 4 - the bill split, reached from the same sheet.
 #
-# THE SHEET IS SHUT BY NOW. Submitting a budget ends with setShowChatPool(false)
+# The sheet is shut by now. Submitting a budget ends with setShowChatPool(false)
 # (ChatDetail.js, the submit handler), so by the time the run gets here the
 # money sheet has closed itself and "Split the Bill" is not on screen. The tap
 # below is optional, so it would have missed in silence and beat 8 would have
@@ -424,7 +424,7 @@ appId: com.flockcorp.flock
     text: "Create a bill split after your hangout|Split the Bill"   # ChatDetail.js:2946
     optional: true
 
-# FILL THE BILL IN. The take used to open this form and close it again, so the
+# Fill the bill in. The take used to open this form and close it again, so the
 # only frames that existed showed "$ 0.00" with Create Split greyed out, under a
 # line about everyone getting a link to settle up. An empty form is the one
 # thing this shot must not be.

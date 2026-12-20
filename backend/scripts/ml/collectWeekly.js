@@ -494,7 +494,7 @@ async function collectWeekly() {
       let duplicateCells = 0;
       for (const day of forecast.days) {
         const jsDayOfWeek = bestTimeDayToJsDay(day.dayInt);
-        // `slot` is BestTime's array index, NOT an hour. See THE HOUR AXIS above.
+        // `slot` is BestTime's array index, NOT an hour. See "The hour axis" above.
         for (let slot = 0; slot < day.hours.length && slot < 24; slot++) {
           const busyness = day.hours[slot];
           if (busyness == null) continue;
@@ -536,7 +536,7 @@ async function collectWeekly() {
           // existed for it to hit — so every re-run stacked another full copy of
           // the venue's week and the log line still said "168 rows inserted".
           //
-          // UNDER THE CORPUS WRITE LOCK, WITH THE VENUE RE-RESOLVED FIRST. The
+          // Under the corpus write lock, with the venue re-resolved first. The
           // venue list was read once at the top of this run and a run is
           // minutes to hours. scripts/ml/repairBestTimeDiscoveredVenues.js may
           // since have deleted this row (a `bt_` twin, whose ml_training_data

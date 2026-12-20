@@ -1070,7 +1070,7 @@ test('claimDecision separates the upgrade, the squat and the address switch', ()
   assert.strictEqual(claimDecision(switched, 'victim@gmail.com'), 'refuse');
   assert.strictEqual(claimDecision(unverifiedAfterProof, 'victim@gmail.com'), 'refuse');
   // A row read by a harness that never selected the column reads as verified,
-  // which is the pre-round-16 behaviour rather than a mass lockout.
+  // which is the old behaviour rather than a mass lockout.
   assert.strictEqual(claimDecision({}, 'anyone@gmail.com'), 'claim');
 });
 

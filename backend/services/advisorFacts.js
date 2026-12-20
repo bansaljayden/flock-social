@@ -19,7 +19,7 @@ const FACT_SOURCES = new Set([
   'intake', 'owner_report', 'votes', 'events', 'weather',
   'served_prediction', 'google_baseline', 'arithmetic',
   // The opening hours on the venue's Google listing, as the dashboard's card
-  // reads them: a day the listing has the venue shut (2026-11-06).
+  // reads them: a day the listing has the venue shut.
   'google_listing',
   // 'corpus' is the FROZEN BestTime/Google corpus quoted as a distribution rather than as
   // a curve for one venue, and every fact carrying it also carries CORPUS_AS_OF.
@@ -976,8 +976,8 @@ function pastForecastFact({ card, weekdays, from, through, asOf, day = null }) {
   });
 }
 
-// A DAY OF THE WEEK AHEAD SAID BY ANOTHER NAME THAN ITS WEEKDAY (seventh
-// recheck, 2026-11-07). At 12:30 AM on a Saturday the night still running is
+// A day of the week ahead said by another name than its weekday. At 12:30 AM on a Saturday the night
+// still running is
 // Friday's and next Friday is in the seven days, so an answer that holds both
 // says "tonight" of the one and "next Friday" of the other (routes/advisor.js
 // sayApart): `sayAs` is the name the template says it by, the label leads with
@@ -996,7 +996,7 @@ function saidAs(fact, name) {
   };
 }
 
-// A DAY PAST THE WEEK AHEAD IS SAID TO BE (review, 2026-11-06). "How busy will
+// A day past the week ahead is said to be. "How busy will
 // next Monday be?" asked on a Monday, "Friday next week" asked on a Monday and
 // "the Friday after next" ask about a day the seven days of the forecast do
 // not hold. The week's answer used to stand in for it, with the week's day of

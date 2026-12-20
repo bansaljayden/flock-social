@@ -712,7 +712,6 @@ test('a completed reset does NOT mark the address verified', async () => {
 
 test('a reset hands the row over without the payment handles it was holding', async () => {
   reset();
-  // The reset twin of the Google claim's R5-H3.
   const squat = addPasswordUser({
     email: 'owner@example.com', verified_email: 'owner@example.com',
     venmo_username: 'squatter-venmo', cashapp_cashtag: '$squatter', zelle_identifier: 'squatter@example.net',

@@ -1,5 +1,5 @@
 /**
- * ROOST IS SOLD ON THE WEBSITE, NEVER INSIDE THE APP, WHATEVER THE BUILD SELLS.
+ * Roost is sold on the website, never inside the app, whatever the build sells.
  *
  * The App Store build is made with REACT_APP_PURCHASES=iap: it sells Flock Pro
  * through Apple, and compiles every Roost price, upgrade button, the plans

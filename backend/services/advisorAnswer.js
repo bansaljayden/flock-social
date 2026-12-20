@@ -333,7 +333,7 @@ function numbersIn(text, { owner = false } = {}) {
     out.push({ index: m.index, length: m[0].length, value: h, alt: [], kind: 'clock', dim: 'clock', word: true });
     mark(m.index, m[0].length);
   }
-  // Numbers written as words (third round, 2026-11-03), shares first so "two
+  // Numbers written as words (third round), shares first so "two
   // thirds" is one number.
   FRACTION_WORDS.lastIndex = 0;
   while ((m = FRACTION_WORDS.exec(src)) !== null) {
@@ -714,7 +714,7 @@ function isReadingSlot(text, num, all = numbersIn(text), alone = false) {
   const tail = prefix.trim().split(/\s+/).slice(-LAST_WORDS).join(' ');
   if (CLAIM_VERB.test(tail)) return true;
   // The doer and its verb in the past ("your guests complained 40 times",
-  // "you comped 25 drinks") or in the base form (third round, 2026-11-03).
+  // "you comped 25 drinks") or in the base form (third round).
   if (DOER_IN_THE_PAST.test(prefix)) return true;
   if (DOER_THEN_BASE.test(prefix) && !DOER_AIMED.test(prefix) && !DOER_SPENDS.test(tail)
     && !(num.dim === 'money' && COMMAND_OPENS.test(text) && AND_THE_DOER.test(prefix))

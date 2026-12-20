@@ -4,12 +4,12 @@ const pool = require('../config/database');
 const { getUsedToday, nextUtcMidnightISO, PREMIUM_DAILY_LIMIT, FREE_DAILY_LIMIT } = require('./birdieUsage');
 const { FREE_MONTHLY_FORECASTS, getUsedThisMonth } = require('./forecastUsage');
 
-// THE FIRST WEEK IS NOT METERED. An account younger than this many days gets
+// The first week is not metered. An account younger than this many days gets
 // the forecast allowance and the Birdie daily cap that Pro gets, and nothing
 // else Pro gets: crowd alerts read users.is_premium directly and stay Pro-only,
 // is_premium is never written, and the Pro page never calls it Pro.
 //
-// WHO GETS IT (2026-09-24, after a review). Only an account whose
+// Who gets it. Only an account whose
 // email is verified (a password signup that clicked its link; Google and Apple
 // accounts are verified at creation), and only once per identity: a new
 // account whose address or Apple/Google identity already had a Flock account is
@@ -132,7 +132,7 @@ async function isPremium(userId) {
   return (await getPremiumState(userId)).premium;
 }
 
-// THE REVIEW ACCOUNT. The switch is global, and the build that first sells Pro
+// The review account. The switch is global, and the build that first sells Pro
 // has to be reviewed while it is still off: App Review must find the
 // subscription, buy it in sandbox and see what it lifts, but turning the wall on
 // for that review would meter every live user on a build that cannot sell
@@ -142,8 +142,8 @@ async function isPremium(userId) {
 // everyone. A caller with no signed-in account (the public demo, web
 // checkout's availability check) passes no id and gets the global answer.
 //
-// THE PUBLIC DEMO IS NOT METERED WHILE ONLY THE REVIEW LIST IS, AND THAT IS ON
-// PURPOSE. routes/publicCrowd.js calls paywallEnabled() with no id, so with
+// The public demo is not metered while only the review list is, and that is on
+// purpose. routes/publicCrowd.js calls paywallEnabled() with no id, so with
 // PAYWALL_ENABLED off and a review account listed, flockcorp.com's live demo
 // still shows the full forecast and every crowd level. That is not a way
 // round the wall: with the global switch off, every account except the listed
@@ -158,7 +158,7 @@ function previewUserIds() {
   return new Set(raw.split(',').map((s) => s.trim()).filter((s) => /^[1-9][0-9]{0,9}$/.test(s)));
 }
 
-// A WALL WITH NO DOOR IN IT. users.is_premium has exactly one writer in this
+// A wall with no door in it. users.is_premium has exactly one writer in this
 // repo, the RevenueCat webhook, and that route answers 503 to everything when
 // REVENUECAT_WEBHOOK_SECRET is unset. So turning the paywall on without the
 // secret meters every account down to the free tier and makes it impossible for
@@ -180,7 +180,7 @@ function paywallEnabled(userId) {
   }
   // The webhook's other half. Without RevenueCat's API key it cannot re-read a
   // subscriber, so it writes from each event's type in ARRIVAL order (see
-  // REPLAY AND ORDERING in routes/revenuecat.js): a retried or late event can
+  // "Replay and ordering" in routes/revenuecat.js): a retried or late event can
   // leave the wrong Pro state, and an App Store event cannot see a paid web
   // subscription, or the reverse.
   if (on && secretConfigured && !require('./proBilling').revenueCatApiConfigured()) {

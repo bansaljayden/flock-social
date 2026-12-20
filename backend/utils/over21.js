@@ -71,7 +71,7 @@ function mentionsOver21(...texts) {
   return hasListWord(folded) || (hasPricedDrinks(folded) && !namesSoftDrink(folded));
 }
 
-// ONLY THE DEAL ITSELF CAN SAY ITS DRINKS ARE SOFT. The title and the
+// Only the deal itself can say its drinks are soft. The title and the
 // description are where an owner says what the deal is ("2-for-1 drinks",
 // "any iced latte or cold brew"), so a soft drink named there excuses the
 // price on the drinks. The time slot and the days hold a schedule. A soft

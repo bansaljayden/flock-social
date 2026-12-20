@@ -1255,7 +1255,7 @@ test('an older build\'s chase is held from the alert it follows, even when a lat
 });
 
 // The app decides which alarm an all-clear calls off by their two `at` stamps
-// (routes/safety.js, WHICH ALARM A STAND-DOWN CALLS OFF).
+// (routes/safety.js).
 
 const msOf = (iso) => Date.parse(iso);
 
@@ -1624,7 +1624,7 @@ test('a rebuilt alarm is stamped when it is rebuilt, so an app that heard the st
 });
 
 // An all-clear calls off the alarms raised before its stand-down, and the app closes
-// nothing newer (WHICH ALARM A STAND-DOWN CALLS OFF, routes/safety.js).
+// nothing newer (which alarm a stand-down calls off, routes/safety.js).
 
 test('an older all-clear landing last does not stand in for a newer one, nor take its queued retry', async () => {
   const sen = await mkUser('Sen');

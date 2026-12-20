@@ -1,4 +1,4 @@
-// RULE (b) OF THE HARVEST-INCLUSIVE CANDIDATE (scripts/ml/train/compareCandidates.js).
+// RULE (b) Of the harvest-inclusive candidate (scripts/ml/train/compareCandidates.js).
 
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');

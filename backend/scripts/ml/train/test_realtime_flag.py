@@ -38,7 +38,7 @@ def test_the_key_wins_over_a_stale_column_of_the_same_name():
 
 
 def test_a_pickle_from_before_the_key_is_read_by_position():
-    # models/incumbent/features_holdout.pkl (2026-08-18) has the flag as a feature only.
+    # models/incumbent/features_holdout.pkl has the flag as a feature only.
     data = {'X': np.array([[3.0, 1.0], [4.0, 0.0], [5.0, 1.0]], dtype=np.float32),
             'feature_cols': ['hour', 'is_realtime']}
     assert realtime_flags(data).tolist() == [1, 0, 1]

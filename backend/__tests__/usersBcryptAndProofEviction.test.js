@@ -194,8 +194,6 @@ test('the hash this file WRITES is readable by the rollback library', async () =
 });
 
 test('the native library does NOT read $2y or $2x, and nothing here can write one', () => {
-  // RECORDED, because SECURITY-AUDIT-auth.md's round-5 parity table lists all four
-  // prefixes as verifying under both libraries and that is not what this machine does.
   const relabel = (prefix, hash) => prefix + hash.slice(4);
   const base = bcryptjs.hashSync(PASSWORD, 4);
 
@@ -247,7 +245,7 @@ async function turnsDuring(work) {
 }
 
 test('eight concurrent password proofs no longer take the only thread with them', async () => {
-  // A5-1's exact request: an account the attacker owns, the password they know, PUT
+  // The exact request: an account the attacker owns, the password they know, PUT
   // /profile with nothing else in the body, repeated.
   const hash = bcryptjs.hashSync(PASSWORD, SALT_ROUNDS);
   const CONCURRENT = 8;

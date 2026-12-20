@@ -1,4 +1,4 @@
-// WHAT WENT WRONG. BestTime's venue search answers with a BestTime venue id and
+// What went wrong. BestTime's venue search answers with a BestTime venue id and
 // no Google place id, so scripts/ml/discoverBestTime.js built one —
 // `bt_${venue.venue_id}` — and upserted `ON CONFLICT (google_place_id)`.
 //

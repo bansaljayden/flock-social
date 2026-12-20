@@ -502,7 +502,7 @@ function groundVenueDetails(text, facts) {
     let rebuilt = sOrig;
     if (drop.size) {
       rebuilt = rebuild(sOrig, segs, drop);
-      // What is left is a sentence or it goes whole (NEVER A FRAGMENT).
+      // What is left is a sentence or it goes whole.
       if (leftHanging(sOrig, segs, drop, rebuilt)) rebuilt = '';
       // Another venue named only in a removed clause goes with it.
       const lead = firstNamed;
@@ -599,7 +599,7 @@ function withoutClauses(text, facts, offLimits) {
 }
 
 // A sentence with segments `drop` taken out, put back together as a plain
-// sentence (see WHAT IS REMOVED in the header).
+// sentence (see "What is removed" in the header).
 function rebuild(sOrig, segs, drop) {
   const kept = segs.map((g, i) => ({ ...g, i })).filter((g) => !drop.has(g.i));
   if (!kept.length) return '';

@@ -1,7 +1,7 @@
 const express = require('express');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
-// the venue half of the same idea. Both room names are defined in
+// The venue half of the same idea. Both room names are defined in
 // sockets/handlers.js and neither is built by string interpolation here — a
 // route that spells a room name itself is how the two halves drift.
 const { emitToFlockMembers, emitToVenueContentViewers } = require('../sockets/handlers');
@@ -31,7 +31,7 @@ function serialId(raw) {
   return n >= 1 && n <= INT4_MAX ? n : null;
 }
 
-// pagination bounds for the queue. Digits-only for the same reason
+// Pagination bounds for the queue. Digits-only for the same reason
 // serialId is — anything else is refused rather than coerced, because these two
 // numbers are INTERPOLATED into LIMIT/OFFSET rather than bound. Interpolation
 // is deliberate, not an oversight: __tests__/adminEvidence.test.js pins a
@@ -309,10 +309,8 @@ const CONTENT_TEXT_SQL = {
   // The reply reported on its own (migration 114): the owner's words first,
   // since they are what the report is about, then the review they answer.
   venue_reply: (t) => `NULLIF(CONCAT_WS(chr(10), ('Owner reply: ' || NULLIF(${t}.venue_reply, '')), ('In answer to: ' || NULLIF(${t}.text, ''))), '')`,
-  // time_slot and days are not decoration. GET /public-promotions serves all
-  // FOUR of these columns to every user who opens the venue card — an earlier change's
-  // own note in routes/venueDashboard.js records "Fri <slur>" being published
-  // from the days field — and a wordlist screen is not a substitute for a
+  // GET /public-promotions serves all
+  // FOUR of these columns to every user who opens the venue card, and a wordlist screen is not a substitute for a
   // moderator being able to READ the field, because it catches slurs and not
   // "text me at 555-0100".
   venue_promotion: (t) => `NULLIF(CONCAT_WS(chr(10), NULLIF(CONCAT_WS(': ', ${t}.title, ${t}.description), ''), NULLIF(CONCAT_WS(' · ', ${t}.time_slot, ${t}.days), '')), '')`,
@@ -529,7 +527,7 @@ router.get('/reports', async (req, res) => {
       params.push(status);
       where = 'WHERE r.status = $1';
     }
-    // the queue returned the report row and two names, never the
+    // The queue returned the report row and two names, never the
     // content being reported, so moderators were asked to hide or ban with no
     // evidence in front of them. The lateral pulls the ONE reported item per
     // report (nothing else from the thread) and the excerpt is capped so a
@@ -753,7 +751,7 @@ router.get('/reports', async (req, res) => {
     const reports = result.rows;
     const hasMore = reports.length > limit;
     if (hasMore) reports.length = limit;
-    // WHICH ROWS CARRY A REPORTING DUTY, decided by the same function that
+    // Which rows carry a reporting duty, decided by the same function that
     // decides which alert email says CHILD SAFETY in its subject line. Derived
     // here rather than in the console for the reason every other map on this
     // router is: a second copy of the rule in a different build is a copy that
@@ -1134,7 +1132,7 @@ router.put('/reports/:id', async (req, res) => {
       }
     }
 
-    // the mutation, the report resolution and the audit row were
+    // The mutation, the report resolution and the audit row were
     // three independent pool.query calls. A failure between them could ban a
     // user or hide content with NO audit record, or resolve a report that was
     // never acted on. All three commit together or none of them do.
@@ -1233,7 +1231,7 @@ router.put('/reports/:id', async (req, res) => {
               // Nullable on purpose: messages.sender_id is ON DELETE SET NULL,
               // and a guest RSVP has no account behind it at all.
               userIds: [row.notify_a, row.notify_b].filter((id) => id != null),
-              // `typeof` rather than `?? null` is BELT AND BRACES, and worth
+              // `typeof` rather than `?? null` is belt and braces, and worth
               // saying so rather than letting it read as a tested guard: every
               // non-string google_place_id is refused a second time by
               // emitToVenueContentViewers, so swapping this for `?? null`
@@ -1424,7 +1422,7 @@ router.put('/reports/:id', async (req, res) => {
       }
     }
 
-    // A TAKEDOWN RETIRES THE PIN TOO (migration 068). Every pin read drops a
+    // A takedown retires the pin too (migration 068). Every pin read drops a
     // hidden message, so its pin row stayed where nobody could see it to
     // unpin it, holding one of the flock's three seats, and the members'
     // pinned bar was never told it had changed. The row goes and the list is
@@ -1478,7 +1476,7 @@ router.get('/venues/unverified', async (req, res) => {
 });
 
 
-// WHAT THE DECLINE EMAIL DOES NOT SAY: the admin's `reason`. That field lands
+// What the decline email does not say: the admin's `reason`. That field lands
 // in moderation_actions and is written for the next moderator, not for the
 // person it is about. It can hold an internal note, and a reason for refusing a
 // claim is also a description of what a second attempt would need to defeat.
@@ -1559,7 +1557,7 @@ router.put('/venues/:profileId/verify', async (req, res) => {
       return res.status(400).json({ error: 'verified must be true or false' });
     }
     const verified = payload.verified !== false;
-    // A VERIFY NAMES THE LISTING THAT WAS CHECKED. The decision used to carry
+    // A verify names the listing that was checked. The decision used to carry
     // only the profile id, and an owner can re-point their claim at any
     // unverified place id whenever they like (PUT /api/venue-profile resets
     // verified and the pending request, and a fresh request is one press). So
@@ -1592,7 +1590,7 @@ router.put('/venues/:profileId/verify', async (req, res) => {
         return res.status(400).json({ error: 'reason is too long (max 1000 characters)' });
       }
     }
-    // the `audit` CTE. This route flips the gate on who may speak as
+    // The `audit` CTE. This route flips the gate on who may speak as
     // a business (the public badge, promotions, review replies all key off
     // `verified`) and until now recorded nothing in either direction — the only
     // state-changing admin route with no moderation_actions row. The INSERT
@@ -1791,7 +1789,7 @@ function monthsFromNow(months) {
 // (VENUE-BILLING.md Phase 0: tier is server-written only; this is the manual
 // path for demos and hand-sold venues until Stripe self-serve exists).
 //
-// ONE STATEMENT WRITES THREE THINGS, and that is load-bearing: the cache
+// One statement writes three things, and that is load-bearing: the cache
 // (venue_profiles.tier), the grant the gate actually reads (venue_subscriptions,
 // migration 040) and the durable audit row. A tier that exists in one of those
 // and not the others is the bug this route is most likely to grow, so they must
@@ -1995,7 +1993,7 @@ router.get('/moderation-actions', async (req, res) => {
 
 // GET /api/admin/costs — what Flock costs, in three clearly separated kinds
 //
-// WHAT THE NUMBERS ARE WORTH, said here as well as in the payload, because
+// What the numbers are worth, said here as well as in the payload, because
 // somebody will read this route before they read the panel:
 //   * The Postgres ledgers (advisor_spend, advisor_venue_spend,
 //     venue_digest_sends) are durable. They survive deploys and replicas and

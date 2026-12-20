@@ -1,4 +1,4 @@
-//   2. THE SPEND LEDGER — allowGeminiCall(). Counts TOKENS, per Gemini API
+//   2. The spend ledger — allowGeminiCall(). Counts TOKENS, per Gemini API
 //      call. This is the FINANCIAL control, the direct equivalent of
 //      utils/placesBudget.js, and it exists because the turn meter is not one.
 
@@ -257,7 +257,7 @@ function __hydrate(row) {
 
 /** Charge the Gemini spend ledger for ONE call, BEFORE the call is made. */
 function allowGeminiCall(userId, tokens) {
-  // `tokens` is DERIVED FROM USER INPUT here, which is the one place this module
+  // `tokens` is derived from user input here, which is the one place this module
   // deliberately parts company with utils/placesBudget.js.
   if (!Number.isInteger(tokens) || tokens < 1) {
     throw new Error(`birdieUsage: tokens must be a positive integer, got ${String(tokens)}`);

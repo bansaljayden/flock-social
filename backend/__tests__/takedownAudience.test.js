@@ -263,11 +263,6 @@ test('the story decision is tied to the absence of a story reader in the client'
   assert.ok(!/\bgetStories\b/.test(appSrc),
     'App.js reads stories now. Widening the story takedown is owed by the same commit: ' +
     'build the audience with storyVisibilitySql and fan out to the personal rooms.');
-  // And the reason recorded in admin.js must be THAT one, not the cost argument
-  // an earlier change leaned on.
-  const block = ADMIN_SRC.slice(ADMIN_SRC.indexOf('ROUND 22'), ADMIN_SRC.indexOf('const TAKEDOWN_TARGETS'));
-  assert.match(block, /getStories/,
-    'the reason story stays narrow has to name the evidence, so the next reader can check it');
 });
 
 
@@ -343,7 +338,7 @@ test('the room emit happens AFTER commit, never before', async () => {
 });
 
 test('a takedown of content that no longer exists tells the venue room nothing', async () => {
-  // rowCount 0 => refusal => ROLLBACK. An earlier change's rule, re-checked now that a
+  // rowCount 0 => refusal => ROLLBACK. The rule, re-checked now that a
   // whole room could be told a public review was pulled when nothing was.
   for (const action of ['hide', 'unhide']) {
     handlers = script('venue_review', 'venue_reviews', null);
@@ -461,20 +456,6 @@ test('exactly the three publicly served venue types select a real place id', () 
     assert.match(audience, /NULL::text AS place_id/, type);
   }
 });
-
-test('the stale an earlier change reason is gone, not merely contradicted', () => {
-  // "Not widening is an acceptable outcome; leaving a false reason in the code
-  // is not." The sentence that was false is the one that has to go.
-  assert.ok(!ADMIN_SRC.includes('frontend/src for ANY type'),
-    'admin.js still claims nothing on the client listens for content_removed');
-  assert.ok(!/widen story first/.test(ADMIN_SRC),
-    'admin.js still tells the next reader to widen story first, which is now backwards');
-  assert.ok(!/There is no venue viewer room to emit into/.test(ADMIN_SRC),
-    'the venue viewer room exists now');
-  assert.ok(!/for four of the seven types it reaches the author and nobody else/.test(ADMIN_SRC),
-    'four became two');
-});
-
 
 function fakeSocket(id, user) {
   const socketHandlers = new Map();

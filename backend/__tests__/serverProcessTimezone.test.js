@@ -46,9 +46,9 @@ process.stdout.write(JSON.stringify({
 
 test('without the pin, a backend started in New York reads every plan late by its offset', () => {
   const r = readUnderNewYork({ pinned: false });
-  // A 7 PM EDT plan is stored as 2026-07-10 23:00 and comes back at 11 PM.
+  // A 7 PM edt plan is stored as 2026-07-10 23:00 and comes back at 11 PM.
   assert.strictEqual(r.summerPlan, '2026-07-11T03:00:00.000Z');
-  // A 7 PM EST plan is stored as 2026-11-06 00:00 and comes back at midnight.
+  // A 7 PM est plan is stored as 2026-11-06 00:00 and comes back at midnight.
   assert.strictEqual(r.winterPlan, '2026-11-06T05:00:00.000Z');
   // 9:30 PM on Friday the 10th by local getters, Saturday the 11th by toISOString.
   assert.notStrictEqual(r.dayFromGetters, r.dayFromIso);

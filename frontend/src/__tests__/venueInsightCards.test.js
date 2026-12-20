@@ -244,8 +244,7 @@ describe('Roost: a no-history venue\'s Week ahead is the dashboard\'s, said whos
     expect(screen.getByText(KIND_WEEK[3].label)).toBeInTheDocument();
     expect(screen.getByText(KIND_WEEK[3].label).textContent).toMatch(/around 8 PM, at 45 on our 0 to 100 index/);
     expect(saidOnCard()).toBe(1);
-    // A small-hours peak's label names its night ("night projects busiest
-    // around 1 AM"); the note under it went with the rest.
+    // A small-hours peak's label names its night; the note under it went with the rest.
     fireEvent.click(chips.find((c) => c.textContent.includes('21')));
     expect(screen.getByText(KIND_WEEK[1].label).textContent).toMatch(/ night projects busiest around 1 AM/);
     expect(screen.queryByText(NIGHT_NOTE)).toBeNull();
@@ -362,7 +361,7 @@ describe('Roost: the daypart-aware lead card', () => {
     // A lunch spot at 9 PM: closed now, next open tomorrow morning.
     mount({ now: NOW, operatingHours: [{ days: 'Mon-Fri', open: '7am', close: '2 PM' }] });
     // The day it leads with is in the title (the line under it went with the
-    // fine print, 2026-11-28).
+    // fine print).
     expect(await screen.findByRole('heading', { name: `When you open next: ${wd(20)}` })).toBeInTheDocument();
     expect(screen.queryByText(/Closed right now/)).toBeNull();
     // And it leads with that day's outlook, not tonight's.
@@ -389,13 +388,13 @@ describe('Roost: the slider reflects instantly', () => {
     const rows = await screen.findAllByText('Users currently see 62% full, set by you.');
     expect(rows.length).toBeGreaterThan(0);
     // The row says whose number it is itself; the chip under it went with
-    // the fine print (2026-11-28).
+    // the fine print.
     expect(screen.queryByText('your reading, showing now.')).toBeNull();
   });
 });
 
 // The first-run note on why some cards decline, and its Got it, went with the
-// fine print (2026-11-28): each refusal says what is missing in its own words.
+// fine print: each refusal says what is missing in its own words.
 describe('Roost: no first-run note', () => {
   test('a payload with refusals draws no explainer and no dismissal', async () => {
     mount();

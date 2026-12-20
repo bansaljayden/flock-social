@@ -1,4 +1,4 @@
-// is_realtime IS CARRIED, NOT A FEATURE, UNDER node --test.
+// is_realtime is carried, not a feature, under node --test.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

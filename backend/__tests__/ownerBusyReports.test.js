@@ -264,7 +264,7 @@ test('an owner reading the reporters roughly agree with is not stamped', async (
   assert.strictEqual(queryLog.filter((q) => /SET diverged/.test(q.sql)).length, 0);
 });
 
-// ── only people who were in the room may cost a venue a strike ────
+// ── Only people who were in the room may cost a venue a strike ────
 
 test('three-week-old reports cannot strike tonight\'s reading', async () => {
   handlers = [[/UPDATE venue_owner_reports SET diverged = true/, () => ({ rows: [], rowCount: 1 })]];

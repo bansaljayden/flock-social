@@ -16,7 +16,7 @@
          13-year-old audience floor, and until this tag it had no policy of
          any kind. A meta CSP is the only form that travels with the bundle.
 
-         THIS TAG APPLIES ON THE WEB TOO, and that is the constraint that
+         This tag applies on the web too, and that is the constraint that
          shapes it. When a document carries both a header policy and a meta
          policy, BOTH are enforced and the effective policy is their
          INTERSECTION — the narrower of the two wins for every directive. So
@@ -31,7 +31,7 @@
          app as well. Native-only tightening belongs in a separate file, or
          nowhere.
 
-         WHAT WAS DROPPED, and why it is not a loss:
+         What was dropped, and why it is not a loss:
            frame-ancestors — IGNORED in a meta policy by every browser
              (HTML-delivered policies cannot govern who frames the document).
              vercel.json still sends `frame-ancestors 'self'` for the web,
@@ -43,7 +43,7 @@
          Those three are why the header is NOT redundant with this tag. The
          two are complementary and both have to stay.
 
-         WHY capacitor://localhost AND ionic://localhost ARE SPELLED OUT.
+         WHY capacitor://localhost AND ionic://localhost are spelled out.
          On native, 'self' resolves to the custom-scheme origin the WebView
          was loaded from, which is capacitor://localhost for this config
          (`ios` block in capacitor.config.ts, no `server` override, so the
@@ -55,13 +55,13 @@
          Capacitor has shipped as a default; it is here for the same reason.
          They are added, never substituted, so the web behaviour is untouched.
 
-         THE TWO ENTRIES THAT LOOK REMOVABLE ON NATIVE AND ARE NOT REMOVABLE
-         HERE. Native does not need https://accounts.google.com in script-src
+         The two entries that look removable on native and are not removable
+         here. Native does not need https://accounts.google.com in script-src
          (useGoogleAuth.js guards the GSI web script behind isNativeIos() and
          the native path is the plugin) and it does not need
          https://www.gstatic.com (there is no service worker under
          capacitor://; push is @capacitor-firebase/messaging). Both stay
-         because THE WEB NEEDS THEM: gstatic is load-bearing for
+         because the web needs them: gstatic is load-bearing for
          firebase-messaging-sw.js's importScripts — dropping it does not lose
          a script tag, it makes serviceWorker.register() reject and web push
          silently stops registering anyone. Removing either from this tag
@@ -195,7 +195,7 @@
          open in it as universal links. -->
     <meta name="apple-itunes-app" content="app-id=6781442127" />
 
-    <!-- WHICH BUILD THIS IS. scripts/build.js names the build (the short
+    <!-- Which build this is. scripts/build.js names the build (the short
          commit it came from, or the build date) and the build writes that
          name here; the foot of the web's You screen reads it off this tag
          (src/lib/appVersion.js). It is in the HTML, which is fetched fresh on
@@ -207,7 +207,7 @@
          for an id. -->
     <meta name="flock-build" content="%REACT_APP_BUILD_ID%" />
 
-    <!-- THE API HANDSHAKE, MOVED OFF THE CRITICAL PATH.
+    <!-- The API handshake, moved off the critical path.
          The first call to the backend (getCurrentUser, and the landing page's
          /api/pro-offer read) cannot start until the app chunk has downloaded
          AND executed, and only then does it pay DNS + TCP + TLS to a second
@@ -445,7 +445,7 @@
          against Vercel's own schema and rejects unknown keys, so it can carry
          no comments of its own; this block is its documentation. -->
 
-    <!-- THE LANDING PAGE HERO SCREENSHOT IS PRELOADED, BUT NOT FROM HERE.
+    <!-- The landing page hero screenshot is preloaded, but not from here.
          It is a per-route HTTP Link header on "/" in frontend/vercel.json
          (beside the canonical), because this one file is also the response for
          /app, /signup, /about, /privacy, /i/<token>, /admin and the Capacitor

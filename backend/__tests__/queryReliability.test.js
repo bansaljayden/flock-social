@@ -553,7 +553,7 @@ test('attendance: the pool client is released when the transaction throws', asyn
 
 const BIG_AVATAR = 'data:image/png;base64,' + 'A'.repeat(13000);
 
-// It INTERPRETS THE SQL rather than replaying the behaviour the route wants.
+// It interprets the SQL rather than replaying the behaviour the route wants.
 function scriptDm(corpus, { avatars = new Map() } = {}) {
   on(/blocked_id AS id FROM user_blocks/, () => ({ rows: [], rowCount: 0 }));
   on(/DISTINCT ON \(other_id\)/, (p, sql) => {

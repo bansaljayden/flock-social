@@ -127,7 +127,7 @@ appId: com.flockcorp.flock
                 index: 0
                 optional: true
             - waitForAnimationToEnd
-            # Run 5 (2026-09-02): the first "Delete account" match on the You screen is
+            # Run 5: the first "Delete account" match on the You screen is
             # not always the row, and the dialog never opened. Try the next matches
             # until the dialog heading is on screen.
             - runFlow:

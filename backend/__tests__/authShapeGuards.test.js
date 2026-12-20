@@ -478,7 +478,7 @@ test('an empty payment handle clears the column instead of being refused', async
 });
 
 // ── One definition, not thirteen ────────────────────────────────────────────
-test('the round-20 routers import the shared predicate rather than copying it', async () => {
+test('the routers import the shared predicate rather than copying it', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const shape = require('../validators/shape');

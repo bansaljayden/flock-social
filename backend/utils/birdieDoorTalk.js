@@ -1,5 +1,5 @@
 // Asked from inside a flock whose plan is locked in, Birdie answers about the group's
-// venue (routes/ai.js THE GROUP'S PLAN).
+// venue (routes/ai.js the group's plan).
 
 'use strict';
 

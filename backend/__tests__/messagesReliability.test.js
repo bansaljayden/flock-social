@@ -119,7 +119,7 @@ function scriptFlockHistory(corpus, { invisibleIds = [] } = {}) {
       if (filtersBlocks) {
         if (m.sender_id == null) {
           // Postgres three-valued logic: NOT (NULL = ANY(nonempty)) is NULL,
-          // and WHERE drops NULL. Empty array compares FALSE; NOT FALSE keeps.
+          // and WHERE drops NULL. Empty array compares FALSE; not FALSE keeps.
           if (!nullGuard && inv.length > 0) return false;
         } else if (inv.includes(m.sender_id)) {
           return false;

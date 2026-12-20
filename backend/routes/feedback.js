@@ -310,14 +310,14 @@ router.post('/',
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock($1, $2)', [FEEDBACK_LOCK_NAMESPACE, req.user.id]);
 
-        // THE COST OF TIGHTENING IS ZERO, and that is checkable rather than a
+        // The cost of tightening is zero, and that is checkable rather than a
         // judgement call. There is no 'maybe', no 'attended', no intermediate
         // value in that CHECK constraint — accepting is the only way to become
         // part of a flock (routes/flocks.js writes 'accepted' on join and
         // nowhere else). Anyone who was actually at the hangout has an
         // 'accepted' row. No honest submitter loses anything.
         //
-        // WHY IT MATTERS EVEN THOUGH THE ROW IS INERT TODAY. Nothing reads
+        // Why it matters even though the row is inert today. Nothing reads
         // venue_feedback.flock_id — not routes/crowd.js, not
         // services/mlPredictor.js, not routes/venueDashboard.js, not
         // scripts/ml/train/export_training_data.js — and every one of those
@@ -423,7 +423,7 @@ router.post('/',
   }
 );
 
-// VERIFIED ROWS ONLY. This endpoint is the public-facing number for a venue,
+// Verified rows only. This endpoint is the public-facing number for a venue,
 // and it was the one reader that did not filter: routes/crowd.js,
 // services/mlPredictor.js and the training export all restrict to
 // verified = true, while this aggregated everything. So the flag was doing its

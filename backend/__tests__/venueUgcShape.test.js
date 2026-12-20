@@ -161,7 +161,7 @@ test('an array cannot smuggle markup past a screen on any public venue field', a
 // The same trick aimed at the columns rather than the screens.
 test('an array cannot turn a bad request into a 500 from Postgres', async () => {
   const cases = [
-    // rating is INTEGER behind CHECK (rating BETWEEN 1 AND 5) -> 22P02
+    // rating is INTEGER behind CHECK (rating between 1 and 5) -> 22P02
     ['POST', '/api/venue-dashboard/submit-review', { googlePlaceId: 'PLACE_A', rating: [4] }],
     // google_place_id is VARCHAR(255), and it is also a WHERE operand in the
     // presence query, so this one reached pg twice.
@@ -549,7 +549,7 @@ test('out-of-range readings are still refused', async () => {
   }
 });
 
-// ── An earlier pass: what the shape guard did not cover ──────────────
+// ── what the shape guard did not cover ──────────────
 
 // The route's own comment claimed the opposite.
 test('a reading inside the live window is throttled however it is stamped', async () => {

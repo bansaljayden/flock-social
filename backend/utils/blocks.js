@@ -26,7 +26,7 @@ function participantId(value, which) {
 }
 
 /**
- * True if A blocked B OR B blocked A (mutual invisibility).
+ * True if A blocked B or B blocked A (mutual invisibility).
  *
  * `db` is an optional pg client. A caller that is ALREADY inside a transaction
  * must pass the client it is holding: without it this checks a second

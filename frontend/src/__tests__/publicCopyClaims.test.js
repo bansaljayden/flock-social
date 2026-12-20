@@ -37,8 +37,6 @@ test('the privacy policy describes the export delivery and the push bookkeeping 
 test('the about page keeps to one contrast pivot', () => {
   const s = read('website/AboutPage.js');
   expect(s).not.toMatch(/not trying to be a feed/);
-  // "What Flock holds to", which carried "There is nothing to scroll and nobody
-  // to follow.", came off on 2026-11-28.
   expect(s).not.toMatch(/What Flock holds to/);
 });
 

@@ -111,7 +111,7 @@ async function flushRsvpWindow(key) {
   }
 }
 
-// TWO ROUTES CALL THIS, not one. Accepting an invite (POST /api/flocks/:id/join)
+// Two routes call this, not one. Accepting an invite (POST /api/flocks/:id/join)
 // and joining through a shared link (POST /api/guest/:token/join) are the same
 // event to the host: somebody is now going. The link path used to push
 // directly, so a group arriving through one shared link was one notification
@@ -246,7 +246,7 @@ async function hasMembershipRow(flockId, userId) {
 
 // GET /api/flocks - Get all flocks the user belongs to
 
-// NOR DOES A QUARANTINED BILL (migration 089, routes/billing.js). It can no
+// Nor does a quarantined bill (migration 089, routes/billing.js). It can no
 // longer be settled, so counting it would make the plan undeletable for good,
 // and the refusal would be the one place its settled flags still showed.
 //
@@ -1189,7 +1189,7 @@ router.put('/:id',
       // window existed, so a plan that never had one costs nothing here.
       const leftConfirmed = status !== undefined && status !== null && status !== 'confirmed' && status !== 'completed';
       const mayCloseWindow = (event_time !== undefined && event_time !== null) || leftConfirmed;
-      // A NEW VENUE IS ONE BLOCK. Every venue column was COALESCEd on its
+      // A new venue is one block. Every venue column was COALESCEd on its
       // own, so a PUT naming a different venue without coordinates, a photo
       // or a rating kept the old venue's: the host confirms Joe's Bar from a
       // vote whose card carried no lat/lng, and every member gets a plan
@@ -1478,7 +1478,7 @@ router.delete('/:id', param('id').isInt({ min: 1, max: INT4_MAX }).withMessage('
       return res.status(403).json({ error: 'Only the creator can delete this flock' });
     }
 
-    // THE GUARD AND THE DELETE ARE ONE TRANSACTION, under the flock row lock
+    // The guard and the delete are one transaction, under the flock row lock
     // POST /api/billing/:flockId/create holds for the whole of its own write.
     const io = req.app.get('io');
     const client = await pool.connect();
@@ -1744,7 +1744,7 @@ router.post('/:id/join', requireVerified, param('id').isInt({ min: 1, max: INT4_
       return res.status(409).json({ error: 'This plan is no longer open', code: 'FLOCK_CLOSED' });
     }
 
-    // AND UNDER THE FLOCK ROW LOCK, on one connection. POST /api/billing/
+    // And under the flock row lock, on one connection. POST /api/billing/
     // :flockId/create takes `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`
     // and then reads the accepted roster inside that transaction, and the
     // bill it commits is divided across the roster it read. This UPDATE is
@@ -2013,8 +2013,7 @@ async function inviteUsersToFlock({ io, inviter, flockId, flockName, userIds, re
 
     if (!names.has(uid)) continue;
 
-    // Blocked pairs never invite each other (filtering only the
-    // socket notification still created the membership row)
+    // Blocked pairs never invite each other
     if (blocked.has(uid)) continue;
 
     seatsLeft -= 1;
@@ -2192,7 +2191,7 @@ async function pushInvitesToOffline({ io, inviter, flockId, flockName, invited }
 // scoring, mutual-flock friend suggestions, crowd alerts, stories audience. An
 // `invited` row buys none of them. What it buys is the invite card — the flock
 // name, venue, time and host name — plus a notification, which is precisely the
-// "READ AND BE REACHED" half the gate deliberately allows.
+// "READ and be reached" half the gate deliberately allows.
 //
 // This is the same shape routes/friends.js already has: a verified user may
 // send a friend request TO an unverified account (a `pending` row), and the
@@ -2568,7 +2567,7 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
       return undefined;
     }
 
-    // AND UNDER THE FLOCK ROW LOCK, on one connection. POST /api/billing/
+    // And under the flock row lock, on one connection. POST /api/billing/
     // :flockId/create takes `SELECT id FROM flocks WHERE id = $1 FOR UPDATE`
     // and then reads the accepted roster and the payer's eligibility inside
     // that transaction. This statement is atomic on its own, but it ran on
@@ -2616,7 +2615,7 @@ router.post('/:id/leave', param('id').isInt({ min: 1, max: INT4_MAX }).withMessa
          RETURNING f.id`,
         [flockId, req.user.id]
       );
-      // THE SHARE IS MARKED ENDED BEFORE THE DELETE COMMITS. A position the
+      // The share is marked ended before the delete commits. A position the
       // leaver's app sent while this request was in flight reads the mark
       // when it arrives and again after its membership and roster reads, and
       // is dropped when the mark moved (sockets/handlers.js markShareEnded).
@@ -2810,7 +2809,7 @@ router.post('/:id/attendance',
           .filter(id => Number.isInteger(id) && id > 0 && id <= INT4_MAX && !memberSet.has(id)))];
 
         if (affectedUserIds.length > 0) {
-          // ── SOLO FLOCKS EARN NOTHING (self-credit audit) ──────────────────
+          // ── solo flocks earn nothing (self-credit audit) ──────────────────
           // Both counts additionally require the flock to have at least TWO
           // accepted members (mc.accepted_count >= 2). Without that bar the
           // score was self-serviceable at zero social cost, two ways:

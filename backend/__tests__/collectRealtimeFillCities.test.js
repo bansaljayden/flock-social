@@ -288,7 +288,7 @@ test('with no baseline rebuild in the tail, the fill stops three minutes early i
     + '3 minutes before the budget); the rest of the fill is left for the next run.');
 });
 
-// THE BUDGET RUNS FROM :12: Railway starts the :07 trigger's container up to
+// The budget runs from :12: Railway starts the :07 trigger's container up to
 // five minutes late, and the fifty minutes are sized for the latest start.
 test('a sweep started between :07 and :12 gets the minutes it started before :12, and no other does', () => {
   const at = (m, s = 0) => Date.UTC(2026, 9, 31, 8, m, s);
@@ -324,7 +324,7 @@ test('a sweep started at :08 stops its fill four minutes later, where one starte
   assert.ok(!onTheHour.lines.some((l) => /Time budget \d/.test(l.text)), 'a start on the hour reported an extended budget');
 });
 
-// ALREADY RECORDED THIS HOUR: a venue whose row for this local hour is in the
+// Already recorded this hour: a venue whose row for this local hour is in the
 // table is not called, since the unique key would drop its answer.
 test('venues already recorded this local hour are not called; the rest of the block is', async () => {
   const main = venuesFor('philly', 10, 1);
@@ -381,8 +381,8 @@ test('run() asks per block, reports the skips, and counts them before refusing a
   assert.match(src, /if \(recorded && recorded\.has\(venue\.id\) && sameSlot\(obs\)\) \{\n {10}recordedSkips\+\+;\n {10}continue;/);
 });
 
-// THE TARGETED REBUILD RUNS BEFORE THE SWEEP, AND ITS MINUTES COME OFF THE
-// SWEEP: the sweep ends where it would have ended had the rebuild not run.
+// The targeted rebuild runs before the sweep, and its minutes come off the
+// sweep: the sweep ends where it would have ended had the rebuild not run.
 test('minutes spent on a baseline rebuild before the sweep come off its budget, so it ends where it would have', async () => {
   assert.strictEqual(TARGETED_REBUILD_BUDGET_MS, 4 * MINUTE);
   const main = venuesFor('philly', 100, 1);
@@ -418,7 +418,7 @@ test('run() stops the fill later only when the stamps say no rebuild is due, and
   const src = SRC.replace(/\r\n/g, '\n');
   assert.match(src, /let fillEarlyStopMs = FILL_EARLY_STOP_MS;/);
   // Only a FULL rebuild keeps the minutes: the targeted one runs before the
-  // sweep (2026-11-19).
+  // sweep.
   assert.match(src, /const rebuildAtTail = await collectedBaselinesDue\(pool\);\n\s+if \(!\(rebuildAtTail\.due && rebuildAtTail\.full === true\)\) fillEarlyStopMs = FILL_EARLY_STOP_NO_REBUILD_MS;/);
   // Stamps that cannot be read keep the early stop: the tail will rebuild.
   assert.match(src, /Baseline stamps could not be read \(\$\{describeDbError\(err\)\}\); `\n\s+\+ 'the fill stops early for a rebuild\.'/);

@@ -10,8 +10,8 @@
 #
 # Env:
 #   DEMO_VENUE_EMAIL, DEMO_VENUE_PASSWORD
-#       An account whose `role` is 'venue_owner' (or 'admin'). THIS IS NOT AN
-#       ORDINARY ACCOUNT and the flow cannot create one: the row that opens the
+#       An account whose `role` is 'venue_owner' (or 'admin'). This is not an
+#       ordinary account and the flow cannot create one: the row that opens the
 #       dashboard is rendered only for those roles
 #       (ProfileSettings.js:680), and role is set server-side. If this account
 #       is a plain user the You tab simply will not have the row, and the flow
@@ -26,7 +26,7 @@ appId: com.flockcorp.flock
     permissions:
       all: unset
       contacts: allow
-      # LOCATION IS GRANTED UP FRONT, and `all: unset` above is why it has to
+      # Location is granted up front, and `all: unset` above is why it has to
       # be said here. Maestro applies these AFTER its clear-state reinstall,
       # so `unset` wipes the grant the build script gives the Simulator and the
       # app is back to asking. In build 40 it asked and no prompt was ever
@@ -49,7 +49,7 @@ appId: com.flockcorp.flock
       # exactly what the app asks for. An explicit entry beats `all: unset`
       # above whatever order they appear in.
       location: inuse
-# THE FIRST SCREEN ON A FRESH SIMULATOR IS SIGNUP, NOT LOGIN (2026-09-08).
+# The first screen on a fresh simulator is signup, not login.
 #
 # Build 6a9fedb7 lost both flows here, each waiting the full 90 seconds for
 # "Welcome back" and then failing the run. App.js:21052 decides the opening
@@ -96,7 +96,7 @@ appId: com.flockcorp.flock
 # then failed its wait for "Nest" because Nest sits behind this screen. Guarded,
 # so a plain user passes straight through.
 #
-# AND IT PICKS THE PERSON SIDE, NOT THE DASHBOARD. Build 39 chose "Venue
+# And it picks the person side, not the dashboard. Build 39 chose "Venue
 # Dashboard" here and failed the same wait for a second reason: the chooser had
 # already taken the account where shot 1 was supposed to walk it. Shot 1 is the
 # crossover -- the same login going from Nest, through You, into the dashboard
@@ -107,7 +107,7 @@ appId: com.flockcorp.flock
 - runFlow:
     file: parts/choose-mode.yaml
     env:
-      # EXACT TEXT, NO WILDCARDS. Build 42 matched the wildcard form and the
+      # Exact text, no wildcards. Build 42 matched the wildcard form and the
       # tap did nothing: a pattern that swallows the whole string also matches
       # the chooser's CONTAINER, whose text includes every button, and the
       # container's centre is the blank space between them. The run still
@@ -148,14 +148,14 @@ appId: com.flockcorp.flock
     timeout: 30000
 
 # ---------------------------------------------------------------------------
-# SHOT 2 - THE LIVE CAPACITY CONTROL. The strongest venue shot in the product.
+# SHOT 2 - The live capacity control. The strongest venue shot in the product.
 #
 # This is the owner overriding the model in real time: they set how full the
 # room actually is, and users see that number instead of the forecast, labelled
 # as the venue's own. It expires by itself so nobody has to remember to turn it
 # off. Film the slider moving.
 #
-# NOTE FOR THE EDIT: the forecast card BELOW this one will read "The forecast
+# Note for the edit: the forecast card BELOW this one will read "The forecast
 # couldn't load". That is not a defect. routes/venueDashboard.js does a live
 # Google Places Details lookup on the venue's google_place_id, and a demo venue
 # that is not a real Google listing can never resolve. Frame the shot on the
@@ -163,7 +163,7 @@ appId: com.flockcorp.flock
 # ---------------------------------------------------------------------------
 - assertVisible:
     text: "How full are you compared to your capacity?"   # VenueDashboard.js:263
-# DRAG THE THUMB, DO NOT TAP IT. The note above says to film the slider moving,
+# Drag the thumb, do not tap it. The note above says to film the slider moving,
 # and a tap does not move an iOS range thumb, so the shot would have been a
 # still control and a number that changed by itself. A swipe from the element
 # drags it, which is both the shot and the thing that sets venueBusyDraft.
@@ -174,7 +174,7 @@ appId: com.flockcorp.flock
 # the 50 on screen is already postable and the button is enabled either way,
 # which is why this stays optional: if the drag ever misses, the take still
 # gets the post rather than ending the run.
-# SWIPE LEFT, NOT RIGHT, AND THIS IS WHY THE SHOT WAS DEAD.
+# Swipe left, not right, and this is why the shot was dead.
 #
 # The take filmed on build 60 shows the thumb pinned at the far right, 98%,
 # with "Update live number" greyed for the whole beat: the slider never moves

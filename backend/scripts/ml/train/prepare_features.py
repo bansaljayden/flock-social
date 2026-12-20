@@ -20,8 +20,8 @@ model_metadata.json so an artifact can never hide which one was used:
 `require` means "the corpus must carry this signal"; `drop` means "we know it is
 absent, so remove the dead feature slots instead of shipping constants".
 
-NO VALUE REACHES THE MATRIX THAT NOBODY MEASURED
-------------------------------------------------------------------------
+No value reaches the matrix that nobody measured
+------------------------------------------------
 The weekly rows stopped carrying weather, the collectors stopped writing event
 defaults, and this file had to stop turning the resulting NULLs back into
 numbers. Four things changed, each argued at its own function:
@@ -78,14 +78,14 @@ class CorpusContractError(RuntimeError):
 
 # ---------------------------------------------------------------------------
 # Corpus contract — the exact column list export_training_data.js writes.
-# Audit finding 1: the checked-in CSVs were a 40-column pre-round-10 export
+# The checked-in CSVs were a 40-column old export
 # (no venue_id, no label_provenance) and this script silently accepted them.
 #
 # An earlier change grew it from 42 to 44: label_source and vendor_forecast_pct, both
 # APPENDED so no existing column changed position. They are CARRIED COLUMNS —
 # read, validated, written into the pickles, and deliberately kept out of the
 # feature set (get_feature_columns excludes both; see the reasoning there and in
-# export_training_data.js's header). A pre-round-20 CSV now fails
+# export_training_data.js's header). An older CSV now fails
 # require_export_columns by name, which is the point: silently training without
 # them is exactly the class of failure this contract exists to stop.
 #
@@ -124,7 +124,7 @@ EXPORT_COLUMNS: List[str] = [
     'live_hour_start', 'live_venue_open', 'live_local_time',
 ]
 
-# The last three (2026-09-26, migration 094) are what BestTime's live answer
+# The last three (migration 094) are what BestTime's live answer
 # says about itself: analysis.hour_start, the hour the live value is measured
 # for; venue_info.venue_open, Open or Closed, stored as a boolean; and
 # venue_info.venue_current_localtime, the vendor clock at the call. CARRIED,
@@ -222,7 +222,7 @@ LIVE_MASK_COPIES_POLICY = _policy(LIVE_MASK_COPIES_ENV, 'off', {'off', 'on'})
 MIN_REALTIME_ROWS = int(os.environ.get('FLOCK_MIN_REALTIME_ROWS', '50000'))
 
 # ---------------------------------------------------------------------------
-# UNKNOWN PROVENANCE IS NOT A LIVE LABEL.
+# Unknown provenance is not a live label.
 #
 # 457,402 realtime rows were collected before label_source existed and
 # migration 025 proves they cannot be told apart: an unknown share of them are
@@ -244,7 +244,7 @@ MIN_REALTIME_ROWS = int(os.environ.get('FLOCK_MIN_REALTIME_ROWS', '50000'))
 # anyway, knowing what it contains"); what changed is that the default no
 # longer needs the whole corpus to be unknown before it says no.
 #
-# WHAT THIS COSTS TODAY, said plainly. The proven-live rows are all in philly
+# What this costs today, said plainly. The proven-live rows are all in philly
 # and lehigh, so under the default the holdout cities (miami, tokyo, barcelona)
 # have no realtime rows at all and the training frame has 4,577, below
 # MIN_REALTIME_ROWS. That is the true state of the corpus: there is no
@@ -304,7 +304,7 @@ def unknown_provenance_report(n_rt: int, n_unknown: int, label: str) -> Dict:
     return record
 
 # ---------------------------------------------------------------------------
-# THE LABEL QUARANTINE AND THE REPETITION CHECK (2026-11-27).
+# The label quarantine and the repetition check.
 #
 # From 23 October 2026 the provider's live endpoint answered with values made
 # from its own weekly forecast, still flagged live, and they sit in the corpus
@@ -504,11 +504,11 @@ def check_label_trust(paths: List[Path], windows: List[Dict] = None, env=os.envi
     return record
 
 # ---------------------------------------------------------------------------
-# THE TIME HOLDOUT (2026-09-25): the live readings the band gate scores.
+# The time holdout: the live readings the band gate scores.
 #
 # The band gate (bandEval.js --gate) scores the exported candidate the way the
 # admin Overview "Model" card scores the product: served forecasts against the
-# live reading of the same venue and hour, FORWARD IN TIME, in the cities the
+# live reading of the same venue and hour, forward in time, in the cities the
 # product serves. The city holdout cannot do that job. Miami is collected at
 # two named hours of the day (collectRealtime's --holdout-utc-hours), Tokyo and
 # Barcelona not at all since May, and Philadelphia and the Lehigh Valley, where
@@ -577,7 +577,7 @@ def time_holdout_from_last_live(last_live, env=os.environ) -> Dict:
 
 
 # ---------------------------------------------------------------------------
-# THE FINAL REFIT (2026-10-14).
+# The final refit.
 #
 # A gated run never sees its holdouts: three whole cities (Miami among them,
 # one of the three markets production serves) and the newest live days. Once
@@ -621,7 +621,7 @@ def resolve_final_refit(env=os.environ):
             'Only a run that passed may be refitted on everything.')
     if gated.get('final_refit'):
         raise CorpusContractError(f'{FINAL_REFIT_ENV}: {path} is itself a refit; refit the gated run.')
-    # The label quarantine (2026-11-27): a verdict measured before it, or with
+    # The label quarantine: a verdict measured before it, or with
     # quarantined or repeating labels admitted, is not one to refit on.
     trust_problems = features_io.gated_label_trust_problems(gated)
     if trust_problems:
@@ -663,7 +663,7 @@ def time_holdout_masks(df: pd.DataFrame, from_date: str) -> Tuple[np.ndarray, np
 
 
 # ---------------------------------------------------------------------------
-# THE WEEKLY ANCHOR WEIGHT (2026-09-25).
+# The weekly anchor weight.
 #
 # The v2.3.1 blend gives every weekly row weight 0.05, a number sized for a
 # corpus with 369,076 realtime rows: live rows were 82% of the loss. The corpus
@@ -711,7 +711,7 @@ def resolve_weekly_anchor_weight(realtime_weight_sum: float, weekly_rows: int, e
 
 
 # ---------------------------------------------------------------------------
-# ONE WEIGHT PER VENDOR UPDATE, NOT PER HOUR (2026-09-25).
+# One weight per vendor update, not per hour.
 #
 # 81% of consecutive-hour live readings of a venue are identical, 82% even
 # where the venue's own weekly curve moves 10+ points between the two hours.
@@ -865,7 +865,7 @@ def drop_features(names: List[str], reason: str) -> None:
 # The population production actually scores with the model.
 #
 # mlPredictor routes any venue whose baseline is 0 to the rule engine, so a row
-# with baseline == 0 is a row the model never serves. Audit finding 6: training
+# with baseline == 0 is a row the model never serves. Training
 # filtered on this and the SHIP GATE did not, so the gate was decided on rows
 # production refuses to serve. This predicate is the single definition of that
 # population — prepare_features filters the training frame with it and
@@ -877,9 +877,9 @@ def serving_population_mask(baseline) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# is_realtime IS CARRIED, NOT A FEATURE (2026-09-25).
+# is_realtime is carried, not a feature.
 #
-# PRE-RETRAIN-AUDIT finding 18, confirmed: mlPredictor.buildFeatureMap sets
+# mlPredictor.buildFeatureMap sets
 # is_realtime to 1 on every prediction, so as a feature it could only ever
 # tell the model which label regime a TRAINING row came from, weekly anchor or
 # live reading: a provenance flag, the class sample_weight and
@@ -911,7 +911,7 @@ def realtime_flags(data: Dict) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# Vendor provenance (2026-08-18, poisoning preconditions).
+# Vendor provenance (poisoning preconditions).
 #
 # Three fits in this file compute means that later become FEATURES for other
 # rows: the category/refined baseline maps, the per-fold cell aggregates that
@@ -982,7 +982,7 @@ def group_weather_code(code: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# weather_condition_code recovery (audit finding 4)
+# weather_condition_code recovery
 #
 # No collector has ever written weather_condition_code — it is NULL on 100% of
 # the corpus, which made all ten weather_* one-hots constant (weather_unknown
@@ -1389,7 +1389,7 @@ def enforce_dead_slot_contract(constant_cols: List[str],
 
 
 # ---------------------------------------------------------------------------
-# the two CARRIED columns, and why they are carried rather than fed
+# The two CARRIED columns, and why they are carried rather than fed
 # to the model.
 #
 # label_source is the raw column collectRealtime.js writes; label_provenance is
@@ -1397,7 +1397,7 @@ def enforce_dead_slot_contract(constant_cols: List[str],
 # forecast for the row's moment, which the vendor hands over in the same
 # response as the live reading at no extra API call.
 #
-# NEITHER IS A FEATURE. Two reasons, and only the first is about today:
+# Neither is a feature. Two reasons, and only the first is about today:
 #
 #   1. Both are empty on 100% of the corpus (457,402 realtime rows collected
 #      2026-03-10..2026-05-18, every one NULL, unrecoverably so — migration
@@ -1641,10 +1641,9 @@ def enforce_label_contract(stats: Dict, label: str) -> None:
         )
 
 
-# A 0/1 column made from a comparison is held a byte a row from the start
-# (2026-11-21). A frame carries every one of them at once until finish_frame,
-# and at eight bytes a row those sixty-odd columns were a quarter of the
-# script's peak: on the 2026-10-08 export it fell from 5.1 GB to 3.75 GB, both
+# A 0/1 column made from a comparison is held a byte a row from the start. A frame carries every one
+# of them at once until finish_frame, and at eight bytes a row those sixty-odd columns were a
+# quarter of the script's peak: on the 2026-10-08 export it fell from 5.1 GB to 3.75 GB, both
 # pickles and model_metadata.json identical. The values are the same 0s and 1s;
 # X reads them as float32 and every step in between only sums, multiplies or
 # compares them. A column whose values come from the export (is_raining,
@@ -1710,7 +1709,7 @@ def add_astronomy_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# WEATHER ON A ROW THAT HAS NONE.
+# Weather on a row that has none.
 #
 # Weekly rows carry no weather, and never truthfully did: collectWeekly stamped
 # each venue's 168 typical-week rows with the one reading taken at the moment of
@@ -1720,7 +1719,7 @@ def add_astronomy_features(df: pd.DataFrame) -> pd.DataFrame:
 # every weekly row, on the 99 realtime rows whose reading failed, and on nothing
 # else.
 #
-# WHAT THIS FILE USED TO DO WITH THE GAP, and why it was wrong twice over.
+# What this file used to do with the gap, and why it was wrong twice over.
 # add_weather_features filled a missing temperature with the (city, month)
 # MEDIAN of the frame, then the global median, then a literal 20.0, and
 # add_climate_anomaly fitted the (latitude band, month) norms from the FILLED
@@ -1910,7 +1909,7 @@ def add_climate_anomaly(df: pd.DataFrame, norms: pd.DataFrame = None) -> Tuple[p
 
 
 # ---------------------------------------------------------------------------
-# NEIGHBOUR ACTIVITY IS SERVING'S ARITHMETIC (2026-09-25).
+# Neighbour activity is serving's arithmetic.
 #
 # log_neighbor_count and neighbor_baseline_same_hour are what
 # mlPredictor.getNeighborActivity returns, and serving is the reference. Its
@@ -1939,7 +1938,7 @@ def add_climate_anomaly(df: pd.DataFrame, norms: pd.DataFrame = None) -> Tuple[p
 # disagrees on none. __tests__/mlNeighborParity.test.js runs it and the real
 # getNeighborActivity over one random grid and requires equality on every row.
 #
-# THE TABLE IS BUILT FROM THE RAW FRAMES, before any row is dropped. Serving's
+# The table is built from the raw frames, before any row is dropped. Serving's
 # range scan sees every venue that has a weekly row: the always-zero venues
 # main() drops from training, and the other frame's cities, are still somebody's
 # neighbours. Only weekly rows build it, as only weekly rows build
@@ -2150,7 +2149,7 @@ def add_neighbor_features(df: pd.DataFrame, table: Dict = None) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# THE LIVE FEATURES (2026-09-26): the venue's own recent readings as inputs.
+# The live features: the venue's own recent readings as inputs.
 #
 # Production serves curve + 0.85 x the strictly-past trailing offset, plus the
 # newest earlier-hour live reading blended in by its lag (the two serving
@@ -2173,7 +2172,7 @@ def add_neighbor_features(df: pd.DataFrame, table: Dict = None) -> pd.DataFrame:
 #   curve_prev_hour  the served curve one clock hour earlier
 #                    (blendBaselineRows at the previous slot); 0 with no row
 #
-# NO LEAK, BY CONSTRUCTION AND BY TEST. Every reading a row sees has a slot
+# No leak, by construction and by test. Every reading a row sees has a slot
 # strictly before the row's own; the row's label, and anything at or after its
 # hour, cannot reach it (test_live_features.py perturbs exactly those and
 # requires nothing to move). The readings are the population
@@ -2391,7 +2390,7 @@ def add_holiday_features(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# Sports game-night features (2026-08-30, TheSportsDB). The scope doc in
+# Sports game-night features (TheSportsDB). The scope doc in
 # ../RETRAIN.md is the contract: the flag is "is a tracked team playing at
 # all tonight", home or away, because sports bars fill for road games on TV;
 # home-ness and arena distance are separate features layered on top, and the
@@ -2586,7 +2585,7 @@ def fit_venue_features(df: pd.DataFrame) -> Dict:
     # Migration 060 drops the DEFAULT and clears the fabricated zeros, so an
     # unknown now arrives here as NULL -> NaN and is imputed like any other.
     #
-    # THE SERVING SIDE MUST MATCH BEFORE THE NEXT MODEL SHIPS.
+    # The serving side must match before the next model ships.
     # services/mlPredictor.js buildFeatureMap reads
     #   const reviewCount = venue.user_ratings_total || venue.review_count || 0;
     # while rating one line above it already falls back to
@@ -2671,7 +2670,7 @@ def add_weather_features(df: pd.DataFrame, norms: pd.DataFrame = None) -> pd.Dat
     # Interaction features
     df['rain_x_weekend'] = df['is_raining'] * df['is_weekend']
     df['rain_x_dinner'] = df['is_raining'] * df['is_dinner_hour']
-    # cold_outdoor: THE THRESHOLD WAS IN CELSIUS AND THE COLUMN IS FAHRENHEIT.
+    # cold_outdoor: The threshold was in celsius and the column is fahrenheit.
     # services/weatherService.js fetches OpenWeatherMap with units=imperial (both
     # call sites, lines 303 and 400) and every row in the corpus was collected
     # through that same function, so `temperature < 5` asks for -15C. The corpus
@@ -2692,7 +2691,7 @@ def add_weather_features(df: pd.DataFrame, norms: pd.DataFrame = None) -> pd.Dat
     # are also clear, so the slot becomes a rare live level on the order of
     # weather_snow (1,605 rows) instead of a constant.
     #
-    # CHANGE BOTH SIDES IN THE SAME COMMIT. mlPredictor.js's cold_outdoor must
+    # Change both sides in the same commit. mlPredictor.js's cold_outdoor must
     # use the same number or training and serving disagree about what cold means,
     # and that disagreement is invisible to every test in the repo.
     # (COLD_OUTDOOR_MAX_TEMP_F is defined above this function: the streamed
@@ -2722,7 +2721,7 @@ def _slice_keys(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# THE COLUMNS THE CELL FITS READ (2026-11-19). The three functions below used
+# The columns the cell fits read. The three functions below used
 # to copy the whole frame (every export column and every feature built so far)
 # to read these six: on the 2026-10-08 export that copy was most of this
 # script's 14.9 GB peak (build_category_cell_aggregates alone rose 10.4 GB),
@@ -2829,12 +2828,12 @@ def build_category_baseline_maps(df: pd.DataFrame) -> Dict:
 # these maps, which is why the holdout path passes cat_maps in rather than
 # refitting.
 #
-# THE OBVIOUS CHEAP FIX IS WRONG, AND IT IS WRONG IN THE DANGEROUS DIRECTION.
+# The obvious cheap fix is wrong, and it is wrong in the dangerous direction.
 # The tempting formulation is a leave-one-city-out map computed once — replace
 # each cell mean with (cell_sum - own_city_sum) / (cell_n - own_city_n), the
 # same subtraction trick an earlier change used for the leave-one-out anchor in
 # export_training_data.js. It looks equivalent to a per-fold refit and it is
-# not. Under it the feature VARIES BY CITY inside a fold, and its deviation
+# not. Under it the feature varies by city inside a fold, and its deviation
 # from the cell's typical value is a deterministic, invertible function of the
 # held-out city's own labels: a tree that splits on (category, dow, hour) to
 # identify the cell and then on category_baseline inside it is reading that
@@ -2856,7 +2855,7 @@ def build_category_baseline_maps(df: pd.DataFrame) -> Dict:
 #     K-fold "block" encoding, K = 2 / 3 / 5   MAE -0.05..0.80 low, no ordering in K
 #     per-fold refit (the reference)           0 by construction
 #
-# So the cheap formulation understates the reported error by FIVE TO SEVEN TIMES
+# So the cheap formulation understates the reported error by five to seven times
 # what the leak it claims to remove does, and inflates within-10 — the number
 # mlPredictor.js publishes as the venue card's confidence — by 10 to 20 points.
 # Block encoding is not even monotone in K; at K=3 on one draw it is worse than
@@ -2865,7 +2864,7 @@ def build_category_baseline_maps(df: pd.DataFrame) -> Dict:
 # fold's training and validation rows alike, so there is no city-varying
 # residual left to invert.
 #
-# THEREFORE IT BELONGS IN train_model.py, NOT HERE. Being constant within a fold
+# Therefore it belongs in train_model.py, NOT HERE. Being constant within a fold
 # is the property that makes it correct, and this script has no folds — it emits
 # one feature matrix. What legitimately belongs here is the label arithmetic,
 # because this is the only step that still holds the labels in a frame: the
@@ -2873,8 +2872,8 @@ def build_category_baseline_maps(df: pd.DataFrame) -> Dict:
 # with one subtraction and no second pass over the CSV. RETRAIN.md tracks the
 # consuming half as next lever 2.
 #
-# THE STATISTICS MUST BE FITTED ON THE SAME POPULATION AS THE FEATURE
-# THEY REPLACE, AND FOR ONE ROUND THEY WERE NOT. These aggregates used to be
+# The statistics must be fitted on the same population as the feature
+# they replace, and for one round they were not. These aggregates used to be
 # built after the serving-population filter, because row_cell / row_group are
 # positional indexes into X and X is the filtered matrix. But the map they stand
 # in for is fitted by build_category_baseline_maps BEFORE that filter, on all
@@ -2943,7 +2942,7 @@ def build_category_cell_aggregates(fit_df: pd.DataFrame,
             'the group train_model.py holds one out of per fold, and without it a '
             'per-fold refit of the category baselines is not expressible.'
         )
-    # Vendor provenance only (2026-08-18) — the SAME predicate
+    # Vendor provenance only — the SAME predicate
     # build_category_baseline_maps fits under, and for the same reason: these
     # sums/counts rebuild that map per fold, so if a non-vendor row entered
     # here but not there, verify_reproduces_shipped would fail — and if it
@@ -3321,7 +3320,7 @@ def add_user_feedback_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# THE EVENT-TYPE VOCABULARY, AND THE TWO WORDS THAT WERE WRITTEN OUTSIDE IT.
+# The event-type vocabulary, and the two words that were written outside it.
 #
 # The etype_* one-hots are built over exactly these five levels, and
 # mlPredictor.buildFeatureMap emits exactly these five, so a nearest_event_type
@@ -3470,17 +3469,17 @@ def get_feature_columns(df: pd.DataFrame) -> List[str]:
         # function of the labels, and absent at serving: a weight, never a feature.
         'live_run_length',
         'lat_band', 'temp_norm', 'neighbor_count',  # v2.4 intermediates (log_neighbor_count is the feature)
-        # An earlier change CARRIED COLUMN. Whether the row's weather is a reading or the
+        # Carried column. Whether the row's weather is a reading or the
         # outage vector. As a feature it would be a perfect proxy for weekly
         # versus realtime, i.e. the label regime, which is why sample_weight
         # and label_provenance are excluded; the marker the model may see is
         # weather_unknown, which serving emits on an outage too.
         'weather_observed',
         'observed_date',  # raw date string — v2.5 holiday features are derived from it
-        # An earlier change additions:
+        # Added later:
         'venue_id',  # identifier — a feature here is pure venue memorization
         'label_provenance',  # raw string; encodes label regime like sample_weight
-        # An earlier change CARRIED COLUMNS — exported, validated, pickled, never fed to
+        # Carried columnS — exported, validated, pickled, never fed to
         # the model. label_source is the raw form of label_provenance and is
         # excluded for the same reason (it encodes the label regime). And
         # vendor_forecast_pct must not become a feature by accident: it is NULL
@@ -3490,7 +3489,7 @@ def get_feature_columns(df: pd.DataFrame) -> List[str]:
         # See the block above derive_label_provenance.
         'label_source',
         'vendor_forecast_pct',
-        # An earlier change CARRIED COLUMN. events_observed records whether the event
+        # Carried column. events_observed records whether the event
         # columns on a row are a measurement or migration 006's defaults. A
         # feature here would be strictly worse than useless: it is EMPTY on all
         # 3,912,357 pre-045 rows, so it is a dead slot today, and on the day it
@@ -3510,7 +3509,7 @@ def get_feature_columns(df: pd.DataFrame) -> List[str]:
         'live_hour_start', 'live_venue_open', 'live_local_time',
     }
     # The sports game-night family. It was ABLATION-ONLY until mlPredictor.js
-    # computed it at serving time (code review, 2026-09-01). Since 2026-09-26
+    # computed it at serving time. Since 2026-09-26
     # serving does (mlPredictor.sportsFeatureValues over ml_sports_events,
     # __tests__/mlSportsParity.test.js), so it is a feature whenever the
     # schedule export is present: sports_features_enabled() below.
@@ -3521,7 +3520,7 @@ def get_feature_columns(df: pd.DataFrame) -> List[str]:
     return sorted(feature_cols)
 
 
-# WHAT A BUILT FRAME KEEPS (2026-11-19). Once a frame's last feature is built,
+# What a built frame keeps. Once a frame's last feature is built,
 # what follows reads its feature columns (into X, the NaN refusal and the
 # constant-slot check) and, by name, only the columns below: the cell fits, the
 # label and weight steps, and the keys both pickles carry. Everything else is
@@ -3619,7 +3618,7 @@ def refuse_missing_feature_values(missing: pd.Series, label: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# THE STEPS BOTH PREPARATIONS SHARE (2026-11-25). main() holds the training
+# The steps both preparations share. main() holds the training
 # export in one frame; main_streamed() (below main) holds it a slice at a time.
 # Everything that does not depend on which, from the holdout's whole treatment
 # to the metadata record, is one function called from both.
@@ -3728,7 +3727,7 @@ def add_training_features(train_df: pd.DataFrame, neighbor_table: Dict, live_rea
     """
     train_df = add_temporal_features(train_df)
     train_df, venue_metadata = add_venue_features(train_df, fits.get('venue_metadata'))
-    # the climate table is fitted ONCE, from the training rows that
+    # The climate table is fitted ONCE, from the training rows that
     # carry a reading, and handed to every weather step on both frames. It is
     # the table serving imputes from, so it is fitted before anything is filled.
     temp_norms = fits.get('temp_norms')
@@ -3858,7 +3857,7 @@ def check_realtime_labels(train_df: pd.DataFrame, n_rt: int, unknown_train: Dict
     needs is_realtime and label_provenance)."""
     known_prov = sorted(train_df['label_provenance'].dropna().unique().tolist())
     logger.info(f'label_provenance levels present: {known_prov}')
-    # ON THE REALTIME ROWS, because those are the only rows the weighting ladder
+    # On the realtime rows, because those are the only rows the weighting ladder
     # can act on and the only rows the check is about.
     #
     # This tested the WHOLE frame against exactly ['unknown'], and weekly rows
@@ -3878,7 +3877,7 @@ def check_realtime_labels(train_df: pd.DataFrame, n_rt: int, unknown_train: Dict
         .dropna().unique().tolist()
     )
     logger.info(f'label_provenance levels on realtime rows: {rt_prov}')
-    # the old check here raised only when EVERY realtime row was
+    # The old check here raised only when EVERY realtime row was
     # 'unknown', which stopped being true on 2026-09-01 and left 457,402
     # unprovable rows at the live weight beside 4,577 proven ones with nothing
     # said. exclude_unknown_provenance above now decides row by row; what is
@@ -3928,7 +3927,7 @@ def align_holdout(holdout_df: pd.DataFrame, feature_cols: List[str]) -> pd.DataF
     # labels in the realtime gate slice measure agreement with BestTime's
     # model, not with reality. hour/venue_category ride along so
     # evaluate_model.py's per-hour and per-category diagnostics are aligned to
-    # the SAME rows as the predictions (audit finding 10) instead of being
+    # the SAME rows as the predictions instead of being
     # positionally truncated against the raw CSV.
     # label_source and vendor_forecast_pct ride along too, so the
     # vendor-distance question becomes answerable from the pickles the moment
@@ -4016,7 +4015,7 @@ def train_pickle_columns(train_df: pd.DataFrame) -> Dict:
         'hour': train_df['hour'].values.astype(np.int16),
         'venue_category': train_df['venue_category'].astype(str).values,
         'label_provenance': train_df['label_provenance'].astype(str).values,
-        # An earlier change carried columns. float32 with NaN PRESERVED — a row with no
+        # Carried columns. float32 with NaN PRESERVED — a row with no
         # vendor forecast must stay unmeasurable rather than become a 0 that
         # would read as "the vendor predicted an empty venue".
         'label_source': train_df['label_source'].astype('string').fillna('').values.astype(str),
@@ -4028,11 +4027,10 @@ def train_pickle_columns(train_df: pd.DataFrame) -> Dict:
         # market-gated sports features are all zero by design; the holdout
         # has carried this key since GATE-B for the same class of reason.
         'observed_date': train_df['observed_date'].astype('string').fillna('').values.astype(str),
-        # An earlier change carried columns. weather_observed: 1 where the six weather
+        # Carried columns. weather_observed: 1 where the six weather
         # slots are a reading, 0 where they are the outage vector. is_realtime
-        # is the ONLY copy of that flag since 2026-09-25: PRE-RETRAIN-AUDIT finding 18
-        # named it a provenance feature kept for itself, hardcoded to 1 at
-        # serving, so it left feature_cols and every reader takes it from here
+        # is the only copy of that flag. It is hardcoded to 1 at serving, so it is not
+        # in feature_cols, and every reader takes it from here
         # through realtime_flags.
         'weather_observed': train_df['weather_observed'].values.astype(np.int8),
         'is_realtime': train_df['is_realtime'].values.astype(np.int8),
@@ -4062,7 +4060,7 @@ def train_pickle_dict(cols: Dict, x_entry: Dict, sample_weight: np.ndarray, run_
         'vendor_forecast_pct': cols['vendor_forecast_pct'],
         'label_type': 'delta',
         'observed_date': cols['observed_date'],
-        # raw material for a per-fold refit of the two category
+        # Raw material for a per-fold refit of the two category
         # label-means. Not features, not applied to any row here.
         'category_cell_stats': cell_stats,
         'weather_observed': cols['weather_observed'],
@@ -4074,7 +4072,7 @@ def train_pickle_dict(cols: Dict, x_entry: Dict, sample_weight: np.ndarray, run_
 
 
 # ---------------------------------------------------------------------------
-# MASKED COPIES OF THE REALTIME ROWS (2026-11-27): FLOCK_LIVE_MASK_COPIES=on.
+# Masked copies of the realtime rows: FLOCK_LIVE_MASK_COPIES=on.
 #
 # Four of the five live features are built from the venue's past live
 # readings. With no reading, serving sends their missing values
@@ -4104,12 +4102,12 @@ def train_pickle_dict(cols: Dict, x_entry: Dict, sample_weight: np.ndarray, run_
 # then every copy B, then every copy C, each in source-row order, and
 # `masked_copy` (int8, one per row) carries the code, 0 for an original row.
 #
-# THE WEIGHTS ARE THE SOURCE ROWS', so the realtime share of the loss rises
+# The weights are the source rows', so the realtime share of the loss rises
 # above the share sample_weight_policy solved on the original rows. The record
 # written to corpus_contract.live_mask_copies carries the share the matrix
 # trains with (realtime_loss_share), beside the two copy counts.
 #
-# WHAT A READER MUST KNOW. A copy is one more row of its source's city and
+# What a reader must know. A copy is one more row of its source's city and
 # category cell. category_cell_stats grows with it (row_group, row_cell, and
 # rows_sums / rows_counts recounted over the grown rows), while the fitted sums
 # and counts stay the pre-filter frame's: a cell may now hold more matrix rows
@@ -4119,7 +4117,7 @@ def train_pickle_dict(cols: Dict, x_entry: Dict, sample_weight: np.ndarray, run_
 # on original rows, with the two copy populations reported beside them.
 # training_rows in model_metadata.json stays the count of original rows.
 #
-# OFF WRITES NOTHING NEW: no masked_copy key, no record. A pickle or metadata
+# Off writes nothing new: no masked_copy key, no record. A pickle or metadata
 # without them was prepared with the switch off, which is every one written
 # before the switch existed; masked_copy_flags reads such a pickle as all
 # original rows, and final_refit_gate.py reads a missing record as 'off'.
@@ -4433,7 +4431,7 @@ def write_model_metadata(*, time_holdout: Dict, final_refit, weekly_weight_polic
     without corpus_contract.live_mask_copies is a build with the switch off.
     """
     # Category/refined baseline lookups shipped to Node for inference.
-    # these are now the EXACT maps used to build the training
+    # These are now the EXACT maps used to build the training
     # features (see build_category_baseline_maps) instead of a second,
     # independently-computed set. The old code recomputed raw group means here
     # while training used a smoothed lookup, so mlPredictor served
@@ -4454,8 +4452,8 @@ def write_model_metadata(*, time_holdout: Dict, final_refit, weekly_weight_polic
     # ship_gate, label_type, delta_clamp_range, onnx_input_name, model_version
     # and feature_types — so re-running feature prep after an export put
     # production on the rule engine (mlPredictor.evaluateShipGate fails closed on
-    # a missing gate). Now: merge, and explicitly evict the keys that DESCRIBE A
-    # MODEL, because a new feature set invalidates them. Which keys were evicted
+    # a missing gate). Now: merge, and explicitly evict the keys that describe a
+    # model, because a new feature set invalidates them. Which keys were evicted
     # is logged rather than implied.
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     meta_path = MODELS_DIR / 'model_metadata.json'
@@ -4495,7 +4493,7 @@ def write_model_metadata(*, time_holdout: Dict, final_refit, weekly_weight_polic
         'training_rows': training_rows,
         'holdout_rows': holdout_rows,
         # Provenance of THIS feature build — an artifact can never hide which
-        # policy produced it (audit findings 4 and 5).
+        # policy produced it.
         'corpus_contract': {
             'export_columns_required': len(EXPORT_COLUMNS),
             'weather_policy': WEATHER_POLICY,
@@ -4599,7 +4597,7 @@ def main():
     if LIVE_FEATURE_POLICY == 'off':
         drop_features(LIVE_FEATURE_NAMES, 'FLOCK_LIVE_FEATURES=off (ablation)')
 
-    # ── CORPUS CONTRACT (audit findings 4 and 5) ────────────────────────────
+    # ── CORPUS CONTRACT ────────────────────────────
     # Recover weather_condition_code from the description text, then decide the
     # weather and calendar policies ONCE, before any feature is built, so the
     # feature set that comes out of this run cannot contain a dead slot without
@@ -4612,21 +4610,21 @@ def main():
     holdout_calendar_stats = audit_calendar_coverage(holdout_df, 'holdout')
     enforce_calendar_contracts(calendar_stats, holdout_calendar_stats)
 
-    # the carried provenance columns check each other and the
+    # The carried provenance columns check each other and the
     # exporter, on BOTH frames, before a single feature is built. Nothing here
     # fills, coerces or repairs — see enforce_label_contract.
     label_stats = audit_label_columns(train_df, 'train')
     holdout_label_stats = audit_label_columns(holdout_df, 'holdout')
     enforce_label_contracts(label_stats, holdout_label_stats)
 
-    # the same treatment for event provenance, as a REPORT and never a
+    # The same treatment for event provenance, as a REPORT and never a
     # gate. It is empty on the entire pre-045 corpus, so a refusal would block
     # every retrain on a fact about the past that no run can change; what it can
     # do is make the size of the unverifiable slice impossible to overlook.
     report_event_provenance(train_df, 'train')
     report_event_provenance(holdout_df, 'holdout')
 
-    # the event-type vocabulary. The two legacy values are mapped by
+    # The event-type vocabulary. The two legacy values are mapped by
     # their exact reading and anything else stops the run here, before a
     # two-hour feature build, on BOTH frames.
     event_type_stats = event_type_record(normalise_event_types(train_df, 'train'),
@@ -4694,12 +4692,12 @@ def main():
     # baseline. The holdout FRAME is deliberately left unfiltered so overall
     # diagnostics still see every row — but the SHIP GATE slice is filtered with
     # the same serving_population_mask this filter uses (quick_eval.py imports
-    # it). Audit finding 6: it was not, so the gate was decided partly on rows
+    # it). It was not, so the gate was decided partly on rows
     # production routes to the rule engine.
     # The per-fold category aggregates are fitted HERE, on the frame
     # build_category_baseline_maps was fitted on, because the trainer's job is to
     # rebuild THAT map minus one city. Doing it after the filter below made the
-    # confound fifty-four times the leak — see the an earlier change paragraph above
+    # confound fifty-four times the leak — see the paragraph above
     # build_category_cell_aggregates. The positional row indexes are attached
     # further down, once the frame is the one X will be built from.
     cell_aggregates = build_category_cell_aggregates(train_df, LEAVE_OUT_COL)
@@ -4735,7 +4733,7 @@ def main():
     # label at 1.0 — the exact thing an earlier change added the column to stop, and the
     # regime the shipped v2.5 model was trained under without anyone noticing.
     train_df['label_provenance'] = train_df['label_provenance'].fillna('unknown')
-    # an unknown-provenance realtime row is not a live label. Excluded
+    # An unknown-provenance realtime row is not a live label. Excluded
     # from both frames unless ML_ALLOW_UNKNOWN_PROVENANCE=true admits it; see
     # the block above exclude_unknown_provenance for why there is no tier for it.
     # The holdout keeps its rows only under the same hatch: a gate scored on
@@ -4764,7 +4762,7 @@ def main():
     logger.info(f'  Std: {train_df["busyness_pct"].std():.1f}')
     logger.info(f'  Min: {train_df["busyness_pct"].min()}, Max: {train_df["busyness_pct"].max()}')
 
-    # no blanket fill. Every feature column arrives here populated by
+    # No blanket fill. Every feature column arrives here populated by
     # its own named fill, or the run stops and names the column. The
     # `fillna(0)` that stood here caught nothing on the last run and would have
     # turned the first forgotten fill into a measured zero.
@@ -4794,16 +4792,15 @@ def main():
     logger.info('\nSaving artifacts...')
 
     # Save feature matrix as pickle
-    # 'hour' and 'venue_category' are carried EXPLICITLY (audit finding 10):
+    # 'hour' and 'venue_category' are carried EXPLICITLY:
     # evaluate_model.py used to re-read the 3.57M-row raw CSV and truncate it to
     # the length of the 2.07M-row filtered matrix, aligning unrelated rows — the
     # MAE-by-hour plot, the one diagnostic that would have caught a six-hour
     # clock skew, was drawn on scrambled pairs.
     # Indexed HERE, after every row filter, so row_cell / row_group
-    # are positionally aligned with X — the same alignment mistake audit finding
-    # 10 found in evaluate_model.py is the one thing that would make these
-    # statistics silently wrong. The SUMS were fitted earlier, before the
-    # serving-population filter, for the reason an earlier change records; only the
+    # are positionally aligned with X — a misalignment would make these
+    # statistics silently wrong. The sums were fitted earlier, before the
+    # serving-population filter; only the
     # indexes belong here.
     cell_stats = index_category_cells(train_df, cell_aggregates)
     if (len(cell_stats['row_group']) != len(train_df)
@@ -4856,7 +4853,7 @@ def main():
 
 
 # ---------------------------------------------------------------------------
-# STREAMED PREPARATION (2026-11-25): a training export too large for one frame.
+# STREAMED PREPARATION: a training export too large for one frame.
 #
 # The November third candidate is about 94 million rows. Read whole, this
 # script needs about 0.97 GB per million weekly rows and 0.62 GB per million
@@ -4882,7 +4879,7 @@ def main():
 # holdout is read and featurised whole, by the functions main() uses, and
 # model_metadata.json is written by the same function.
 #
-# WHY THE NUMBERS ARE THE SAME. A slice can answer differently from the whole
+# Why the numbers are the same. A slice can answer differently from the whole
 # frame in three ways, and each is closed here:
 #   * types: pd.read_csv infers a type per parser chunk (16,384 rows for this
 #     export's 48 columns) and then joins the chunks, so review_count is int64
@@ -5624,7 +5621,7 @@ def _concat_parts(parts: List):
     return type(parts[0])._concat_same_type(parts)
 
 
-# STRINGS SHARE OBJECTS IN THE PICKLE (2026-11-25). pickle writes a str once per
+# Strings share objects in the pickle. pickle writes a str once per
 # object and refers back to it after, so a carried string column costs about 8 B
 # a row to load only while its rows share a handful of str objects. The whole
 # read gives them that: pandas' parser makes one object per distinct string per

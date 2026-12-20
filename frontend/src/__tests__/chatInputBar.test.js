@@ -119,7 +119,7 @@ describe('the field grows with the text and stops at five lines', () => {
     expect(field().style.overflowY).toBe('hidden');
   });
 
-  test('typing on the end never collapses the box to measure it; deleting does (2026-11-14)', () => {
+  test('typing on the end never collapses the box to measure it; deleting does', () => {
     /* Collapsing to auto lays the column out twice per character, so it is
        kept for the edits that can shrink the box. */
     const props = baseProps({ value: 'a' });

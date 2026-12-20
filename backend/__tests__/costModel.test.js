@@ -1087,7 +1087,7 @@ test('the inventory still arrives when every ledger is down', async () => {
   assert.strictEqual(res.body.googleQuotas.lines.length, 4);
 });
 
-// A ceiling is priced over the longest month (review 2026-10-03): the
+// A ceiling is priced over the longest month: the
 // average month put "at most" under what the same daily cap costs in October.
 test('the advisor ceiling is a 31-day month', () => {
   const v = cm.buildVenueUnitEconomics(VENUE_ARGS);

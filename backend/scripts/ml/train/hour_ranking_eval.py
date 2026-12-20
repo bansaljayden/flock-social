@@ -465,7 +465,7 @@ def quietest_hour(df, keys, pred_col, seed=RNG_SEED):
 
 
 # ---------------------------------------------------------------------------
-# THE SHIPPED SERVE CONFIGURATION (added 2026-08-20)
+# The shipped serve configuration
 #
 # Everything above measures two PREDICTORS. This measures two PRODUCTS, which
 # is a different thing: a served recommendation is a predictor plus a rule
@@ -475,7 +475,7 @@ def quietest_hour(df, keys, pred_col, seed=RNG_SEED):
 #               the quieter hour is more than TIE_MARGIN (5) below now.
 #   shipped   = rank hours on the smoothed popular-times curve, speak only when
 #               the quieter hour is more than HOUR_ORDERING_MIN_GAP (10) below
-#               now (services/crowdEngine.js, 2026-08-20).
+#               now (services/crowdEngine.js).
 #
 # The thresholds are PREDICTED separation, not true separation, because that is
 # all production can see. Comparisons use strict `>`, matching

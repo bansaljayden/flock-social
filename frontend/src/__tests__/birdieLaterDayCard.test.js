@@ -149,8 +149,8 @@ describe('the card', () => {
     expect(screen.getByText('Steady')).toBeTruthy();
   });
 
-  // The server sends a card about another day with no number for now (THE CARDS OF A
-  // LATER DAY, backend).
+  // The server sends a card about another day with no number for now (the cards of a
+  // later day, backend).
   test('a number for now on a card about another day says it is right now', () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 10, 5, 15, 44));
     try {

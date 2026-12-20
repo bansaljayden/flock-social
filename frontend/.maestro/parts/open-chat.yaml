@@ -4,7 +4,7 @@
 # so there is nothing to tap; the plan view's "Open Chat" is never on screen.
 appId: com.flockcorp.flock
 ---
-# Runs 7 and 8 (2026-09-02) tapped Create Flock and then never saw the
+# Runs 7 and 8 tapped Create Flock and then never saw the
 # composer, so first say which screen is on camera (every probe is optional
 # and only leaves a line in the log), then recover through the plan view's
 # Open Chat, or through Nest and the flock card, before the required wait.

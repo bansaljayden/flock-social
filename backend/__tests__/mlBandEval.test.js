@@ -1,4 +1,4 @@
-// The band evaluation (scripts/ml/train/bandEval.js) AND THE BAND GATE.
+// The band evaluation (scripts/ml/train/bandEval.js) And the band gate.
 
 process.env.TZ = 'UTC';
 delete process.env.TICKETMASTER_API_KEY;
@@ -529,7 +529,7 @@ test('the schedule loads when EITHER artifact reads the sports features, the inc
   assert.ok(!/if \(art\.I\.artifactReadsSportsFeatures\(art\.meta\)\) \{/.test(mainSrc), 'the candidate-only check is gone');
 });
 
-// ── --candidate-serve (2026-11-05) ─────────────────────────────────────────
+// ── --candidate-serve ─────────────────────────────────────────
 
 test('--candidate-serve names a configuration in which the model answers, and the model alone by default', () => {
   assert.deepEqual(B.parseCandidateServe(undefined), { serveMode: 'model', nowcast: false });

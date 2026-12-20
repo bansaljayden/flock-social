@@ -9,7 +9,7 @@ const CACHE_MAX_ENTRIES = 5000;
 const HARD_REASONS = new Set(['bounce', 'complaint']);
 const VALID_REASONS = new Set(['bounce', 'complaint', 'unsubscribe']);
 
-// THE SECOND CALLER, and the argument for it. POST /api/safety/alert/cancel,
+// The second caller, and the argument for it. POST /api/safety/alert/cancel,
 // the stand-down, mails an all-clear to exactly the contacts who were sent the
 // alert. It belongs here for a reason narrower than the first one rather than
 // broader: an address that bypassed this list to receive "your child needs

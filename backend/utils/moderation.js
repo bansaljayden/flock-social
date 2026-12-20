@@ -14,8 +14,8 @@ const { Filter } = require('content-checker');
 // OpenModerator, which no longer exists; images go through Cloud Vision below.
 const filter = new Filter();
 
-// TEXT A MAP PROVIDER WROTE IS NOT TEXT A PERSON TYPED (first-session audit,
-// 2026-09-05). The general list above refuses "Dick's Sporting Goods", "Cox
+// Text a map provider wrote is not text a person typed. The general list above refuses "Dick's
+// Sporting Goods", "Cox
 // Farms", "Wang's Kitchen", "Hell's Kitchen", "Sexy Fish", "Bloody Run Road"
 // and "Butt Rd", every one of them a real business or street that Google
 // Places hands the app verbatim, and the refusal told the person who picked
@@ -28,7 +28,7 @@ const PROVIDER_ALLOWED = [
 const providerFilter = new Filter();
 providerFilter.removeWords(...PROVIDER_ALLOWED);
 
-// CHAT IS NOT A NAME FIELD (2026-09-05). "fuck you" in a flock chat
+// Chat is not a name field. "fuck you" in a flock chat
 // or a DM was refused with "doesn't fit our community guidelines", which is
 // not true of ordinary swearing between friends, and a refused message is a
 // reason to leave the app. The everyday curse family comes off the list for
@@ -182,7 +182,7 @@ const LIKELIHOODS = new Set([
   'UNKNOWN', 'VERY_UNLIKELY', 'UNLIKELY', 'POSSIBLE', 'LIKELY', 'VERY_LIKELY',
 ]);
 
-// Cloud Vision SafeSearch screens an animated image by its FIRST FRAME ONLY.
+// Cloud Vision SafeSearch screens an animated image by its first frame only.
 
 // Every parser below walks length-prefixed structures under a step ceiling, so a hostile
 // file cannot spin the loop.

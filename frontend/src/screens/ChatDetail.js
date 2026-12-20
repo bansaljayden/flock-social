@@ -120,7 +120,7 @@ const NUDGE_ROW_ID = 'nudge-row';
 
 const OWN_RUN_COLOUR = 'var(--chat-accent)';
 const WHO_ROW_ID = 'who-is-here';
-/* THE FOUR OF THEM AS ONE LIST, because MessageList has to be able to tell
+/* The four of them as one list, because MessageList has to be able to tell
    them apart from messages.
 */
 const SYNTHETIC_ROW_IDS = [POLL_ROW_ID, BILL_ROW_ID, WHO_ROW_ID, NUDGE_ROW_ID];
@@ -590,7 +590,7 @@ export default function ChatDetail({
     /* Hooks must run in the same order on every render, and there is an early return a
        few lines down, so these cannot be declared next to the JSX that uses them. */
     const stableColourFor = useStableFn((run) => (run.isMine ? OWN_RUN_COLOUR : runColourFor(run.senderId)));
-    /* The two renderers MessageRow CALLS WHILE IT RENDERS, and why they are the one pair
+    /* The two renderers MessageRow calls while it renders, and why they are the one pair
        here that does not go through useStableFn. */
     const renderCardRef = React.useRef(null);
     const renderStatusRef = React.useRef(null);
@@ -625,7 +625,7 @@ export default function ChatDetail({
        the guard for the reason every hook here is. */
     const [reconfirmPending, setReconfirmPending] = React.useState(false);
 
-    /* "Create split" WHILE IT IS ON THE WIRE. */
+    /* "Create split" While it is on the wire. */
     const [billCreating, setBillCreating] = React.useState(false);
     const billCreatingRef = React.useRef(false);
 
@@ -1295,7 +1295,7 @@ export default function ChatDetail({
     };
 
     const renderCard = (m) => {
-      /* THE PLAN'S OWN EVENTS (migration 067). groupRows already collapses
+      /* The plan's own events (migration 067). groupRows already collapses
          consecutive system rows into one ownerless run and MessageGroup
          already routes them through this same door, so this branch is the
          last piece: the module has been ready for these rows since it was
@@ -1769,7 +1769,7 @@ export default function ChatDetail({
         {/*
            The momentum meter stood here, and it retired to the plan screen.
 
-            NOTHING WAS LOST WITH IT, and that is worth saying plainly because
+            Nothing was lost with it, and that is worth saying plainly because
             "it moved to the plan page" is the kind of claim that turns out to
             be a plan rather than a fact. screens/FlockDetail.js drew the same
             meter off the same `flock.momentum` until 2026-11-06, when it went
@@ -1977,8 +1977,8 @@ export default function ChatDetail({
           </div>
         )}
 
-        {/* THE GHOST COMMIT CARD (the "Ghost Mode Card") AND THE BILL BAR BOTH
-            STOOD HERE, and they are one card in the stream now.
+        {/* The ghost commit card (the "Ghost Mode Card") And the bill bar both
+            stood here, and they are one card in the stream now.
         */}
 
         {/* The rows, the venue card, the receipt, the scrollback, the two empty states,

@@ -492,7 +492,7 @@ test('the supplementary frozen typical is dated, hedged, and simply absent when 
     'a thin corpus cell drops the supplementary fact rather than refusing a card that answered');
 });
 
-// ═══ THE DIFFERENCING ATTACK ════════════════════════════════════════════════
+// ═══ the differencing attack ════════════════════════════════════════════════
 
 test('differencing: fifty-one different joiner values produce one identical payload', async () => {
   // The attacker knows the set before the join and watches the published number after it.
@@ -699,7 +699,7 @@ test('finding B: the five-tuple no longer partitions the honest reading into ele
   }
 });
 
-// ═══ FINDING C: THE "MEDIAN" WAS A MEAN ON AN EVEN COUNT ════════════════════
+// ═══ finding C: the "MEDIAN" Was a mean on an even count ════════════════════
 
 test('finding C: an even reporter count no longer interpolates between two real readings', async () => {
   // percentile_cont(0.5) over [0, 0, 62, 70, 72, 100] returns 66, the mean of the two
@@ -728,7 +728,7 @@ test('finding C: an even reporter count no longer interpolates between two real 
   assert.notStrictEqual(2 * f.value.medianReading - jaw, target);
 });
 
-// ═══ FINDING D: THE COUNT BAND DISCLOSED PARTICIPATION ══════════════════════
+// ═══ finding D: the count band disclosed participation ══════════════════════
 
 test('finding D: one named venue joining a coalition-supplied cohort changes nothing on the card', async () => {
   // Nine controlled owners clustered at 45, 50 and 55, which guarantees support whatever
@@ -788,7 +788,7 @@ test('the sandwich: the on/off transition tells the attacker nothing about parti
     'the refusal does not report which condition failed');
 });
 
-// ═══ THE PROMISE, SEARCHED RATHER THAN ARGUED ═══════════════════════════════
+// ═══ the promise, searched rather than argued ═══════════════════════════════
 
 test('no coalition configuration resolves an honest reading finer than half the grid', async () => {
   // The one property this module promises.
@@ -835,7 +835,7 @@ test('the search port agrees with the module it is standing in for', async () =>
   }
 });
 
-// ═══ THE HONEST SPARSE COHORT STILL ANSWERS, AND BY HOW OFTEN ═══════════════
+// ═══ the honest sparse cohort still answers, and by how often ═══════════════
 
 test('a genuine sparse cohort of six unrelated venues still gets its street number', async () => {
   // The point of the guards is to withhold a number that names somebody, not to withhold
@@ -878,7 +878,7 @@ test('the measured honest-night publish rate, so a future tightening cannot stra
   assert.ok(measure(10, 8, 777) > 0.9, 'a street whose venues move together answers almost every night');
 });
 
-// ═══ ONE OWNER IS NOT A COHORT ══════════════════════════════════════════════
+// ═══ one owner is not a cohort ══════════════════════════════════════════════
 
 test('one owner cannot constitute a cohort: their venues collapse to a single value', async () => {
   // venue_profiles.user_id is UNIQUE today, so this configuration is not reachable
@@ -921,7 +921,7 @@ test('the floor is higher than the house floor for people, and the reason is ven
   assert.strictEqual(advisorCohort.MIN_COHORT_REPORTERS, 5);
 });
 
-// ═══ NO NAMES, ANYWHERE ═════════════════════════════════════════════════════
+// ═══ no names, anywhere ═════════════════════════════════════════════════════
 
 test('no venue name reaches a payload, and no cohort query even selects one', async () => {
   scriptCohort({
@@ -1008,7 +1008,7 @@ test('cohort copy states covariation, never causation', async () => {
   }
 });
 
-// ═══ THE ROUTE AND THE REGISTRY ═════════════════════════════════════════════
+// ═══ the route and the registry ═════════════════════════════════════════════
 
 test('GET /cards carries the cohort card, with both halves on it', async () => {
   scriptCohort({

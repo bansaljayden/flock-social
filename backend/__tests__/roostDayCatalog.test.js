@@ -233,7 +233,7 @@ const A = (intentId = null) => ({ mode: 'advice', intentId });
 
 // [id, question, route, clock, venue, expect, extra]
 const CASES = [
-  // ── 1. TODAY'S WORDS BESIDE ANOTHER DAY OR THE WEEK ─────────────────────────
+  // ── 1. Today's words beside another day or the week ─────────────────────────
   [101, 'Will tomorrow be busier than tonight?', G('peak_hours'), 'FRI16', 'card', 'Saturday', { date: '2026-11-07', routers: ['model', 'offline'] }],
   [102, 'Is tomorrow going to be busier than today?', G('peak_hours'), 'FRI16', 'card', 'Saturday', { date: '2026-11-07' }],
   [103, 'How busy will tomorrow be compared to tonight?', G('peak_hours'), 'FRI16', 'card', 'Saturday', { date: '2026-11-07' }],
@@ -253,7 +253,7 @@ const CASES = [
   [117, 'How should I staff this week? We\'re short tonight', A('peak_hours'), 'FRI16', 'card', 'week', { allowNone: true }],
   [118, 'How do I fill the slow nights this week, starting tonight?', A('quiet_nights'), 'FRI16', 'card', 'week', { lead: '2026-11-08', allowNone: true }],
 
-  // ── 2. A WEEKDAY ON THE WEEKEND'S ROUTE, AND THE SMALL HOURS ────────────────
+  // ── 2. A weekday on the weekend's route, and the small hours ────────────────
   [201, 'How busy will Friday be?', G('weekend_outlook'), 'SAT16', 'card', 'Friday', { date: '2026-11-13' }],
   [202, 'How busy will Friday be?', G('weekend_outlook'), 'SAT16', 'own', 'Friday', { date: '2026-11-13' }],
   [203, 'How busy will Friday be?', G('weekend_outlook'), 'SUN16', 'card', 'Friday', { date: '2026-11-13' }],
@@ -276,7 +276,7 @@ const CASES = [
   [225, 'Weekends are our bread and butter. What does Saturday look like?', G('weekend_outlook'), 'SUN1122', 'card', 'Saturday', { date: '2026-11-28' }],
   [226, 'Will Saturday be busy? Big weekend for us.', G('weekend_outlook'), 'SUN16', 'card', 'Saturday', { date: '2026-11-14' }],
 
-  // ── 3. TWO DAYS COMPARED ────────────────────────────────────────────────────
+  // ── 3. Two days compared ────────────────────────────────────────────────────
   [301, 'How busy will Saturday be compared to Friday?', G('peak_hours'), 'FRI16', 'card', 'both', { dates: ['2026-11-06', '2026-11-07'] }],
   [302, 'Is Saturday busier than Friday?', G('peak_hours'), 'FRI16', 'card', 'both', { dates: ['2026-11-06', '2026-11-07'], routers: ['model', 'offline'] }],
   [303, 'Is Thursday busier than Friday?', G('peak_hours'), 'FRI16', 'card', 'both', { dates: ['2026-11-06', '2026-11-12'] }],
@@ -286,7 +286,7 @@ const CASES = [
   [307, 'How do I fill tuesdays when saturdays are packed?', A('quiet_nights'), 'SAT16', 'card', 'Tuesday', { date: '2026-11-10', allowNone: true, note: 'the day to fill is the subject of fill, not the day in the when-clause' }],
   [308, 'Will tonight be busier than Saturday?', G('peak_hours'), 'WED15', 'card', 'both', { dates: ['2026-11-11', '2026-11-14'] }],
 
-  // ── 4. THE QUIET DAYS, AND TODAY SHUT, ASKED BY NAME ────────────────────────
+  // ── 4. The quiet days, and today shut, asked by name ────────────────────────
   [401, 'Is tonight going to be quiet?', G('quiet_nights'), 'FRI16', 'own', 'Friday', { date: '2026-11-06' }],
   [402, 'How quiet will Friday be?', G('quiet_nights'), 'WED16', 'card', 'Friday', { date: '2026-11-13' }],
   [403, 'Is Saturday going to be slow?', G('quiet_nights'), 'FRI16', 'card', 'Saturday', { date: '2026-11-07' }],
@@ -295,7 +295,7 @@ const CASES = [
   [406, 'How busy will we be tonight?', G('peak_hours'), 'SUN16', 'cafeSun', 'closed'],
   [407, 'Is tonight going to be slow?', G('quiet_nights'), 'SUN16', 'cafeSun', 'closed'],
 
-  // ── 5. A DATE, A NAME OR NEXT WEEKEND BESIDE A WEEKDAY ──────────────────────
+  // ── 5. A date, a name or next weekend beside a weekday ──────────────────────
   [501, 'How busy will Saturday be next weekend?', G('peak_hours'), 'FRI16', 'card', 'past', { note: 'next weekend on a Friday is Nov 13-15; Saturday Nov 14 is today+8' }],
   [502, 'How busy will Saturday of next weekend be?', G('peak_hours'), 'FRI16', 'card', 'past'],
   [503, 'How busy will Saturday be next weekend?', G('peak_hours'), 'SAT16', 'own', 'past'],
@@ -306,7 +306,7 @@ const CASES = [
   [508, 'How busy will Black Friday be?', G('peak_hours'), 'FRI16', 'card', 'past'],
   [509, 'Ruby Tuesday next door is closing, how busy will we be tonight?', G('peak_hours'), 'WED16', 'card', 'Wednesday', { date: '2026-11-11' }],
 
-  // ── 6. TOMORROW IN PASSING, THE DAY AFTER, HABITS, LATER TODAY ──────────────
+  // ── 6. Tomorrow in passing, the day after, habits, later today ──────────────
   [601, 'After tonight\'s rush, will it stay busy?', G('peak_hours'), 'FRI16', 'card', 'Friday', { date: '2026-11-06' }],
   [602, 'after tonight\'s rush, how should I prep for tomorrow?', A('peak_hours'), 'FRI16', 'card', 'Saturday', { date: '2026-11-07', allowNone: true }],
   [603, 'How busy will tonight be? I\'m off tomorrow.', G('peak_hours'), 'FRI16', 'card', 'Friday', { date: '2026-11-06', routers: ['model', 'offline'] }],
@@ -371,7 +371,7 @@ const CASES = [
   [723, 'We got sun 10 minutes ago, how busy will the patio be tonight?', G('peak_hours'), 'WED16', 'card', 'Wednesday', { date: '2026-11-11' }],
   [724, 'We sat 30 by 7, so how should I staff tomorrow?', A('peak_hours'), 'WED16', 'card', 'Thursday', { date: '2026-11-12', allowNone: true }],
 
-  // ── 8. TOMORROW AS A REASON, A CONDITION OR "WHETHER"; NO QUESTION MARK ─────
+  // ── 8. Tomorrow as a reason, a condition or "WHETHER"; no question mark ─────
   [801, 'How busy will tonight be since tomorrow is a holiday?', G('peak_hours'), 'WED16', 'card', 'Wednesday', { date: '2026-11-11', routers: ['model', 'offline'] }],
   [802, 'How busy will tonight be if it rains tomorrow?', G('peak_hours'), 'WED16', 'card', 'Wednesday', { date: '2026-11-11' }],
   [803, 'Should I expect a crowd tonight since we\'re closed tomorrow?', G('peak_hours'), 'WED16', 'card', 'Wednesday', { date: '2026-11-11' }],
@@ -400,7 +400,7 @@ const CASES = [
   [826, 'What a slow week. Which day this week will be busiest', G('peak_hours'), 'WED16', 'card', 'week', { lead: '2026-11-14' }],
   [827, 'Is it me or is this week dead. tonight gonna be any better', G('peak_hours'), 'WED16', 'card', 'Wednesday', { date: '2026-11-11' }],
 
-  // ── 9. THE WEEKEND COLLAPSED TO ONE DAY, AND THIS BESIDE NEXT WEEKEND ───────
+  // ── 9. The weekend collapsed to one day, and this beside next weekend ───────
   [901, 'Happy Friday! How busy will this weekend be?', G('weekend_outlook'), 'FRI16', 'card', 'weekend', { dates: ['2026-11-06', '2026-11-07', '2026-11-08'], routers: ['model', 'offline'] }],
   [902, 'It\'s Friday, how\'s the weekend looking?', G('weekend_outlook'), 'FRI16', 'card', 'weekend', { dates: ['2026-11-06', '2026-11-07', '2026-11-08'] }],
   [903, 'Friday already. Is the weekend going to be busy?', G('weekend_outlook'), 'FRI16', 'card', 'weekend', { dates: ['2026-11-06', '2026-11-07', '2026-11-08'] }],
@@ -413,7 +413,7 @@ const CASES = [
   [913, 'Is next weekend going to be busier than this weekend?', G('weekend_outlook'), 'FRI16', 'card', 'weekend', { dates: ['2026-11-06', '2026-11-07', '2026-11-08'] }],
   [914, 'how busy will this weekend be compared to next weekend', G('weekend_outlook'), 'SAT0330', 'card', 'weekend', { dates: ['2026-11-07', '2026-11-08'], allowDates: ['2026-11-13'], note: 'next Friday may be added; this weekend may not be dropped' }],
 
-  // ── 10. WHAT THE WEEKEND WORK PUT RIGHT ─────────────────────────────────────
+  // ── 10. What the weekend work PUT right ─────────────────────────────────────
   [1001, 'How does this weekend look?', G('weekend_outlook'), 'FRI16', 'card', 'weekend', { dates: ['2026-11-06', '2026-11-07', '2026-11-08'], routers: ['model', 'offline'] }],
   [1002, 'How does this weekend look?', G('weekend_outlook'), 'SAT16', 'card', 'weekend', { dates: ['2026-11-07', '2026-11-08'] }],
   [1003, 'How does this weekend look?', G('weekend_outlook'), 'SUN16', 'card', 'weekend', { dates: ['2026-11-08'] }],

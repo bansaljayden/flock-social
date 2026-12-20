@@ -38,7 +38,7 @@ let lateBan;
 function reset() {
   USERS = {
     // verified_email matches email, so its address WAS proved and must be tombstoned on
-    // deletion (the legitimate HIGH 1 case).
+    // deletion (the legitimate case).
     10: {
       id: 10, email: 'proved@example.com', name: 'Proved', role: 'user',
       email_verified: true, verified_email: 'proved@example.com', is_banned: true,
@@ -61,7 +61,7 @@ function reset() {
       phone: null, oauth_provider: null, oauth_id: null, apple_refresh_token: null, interests: [],
     },
     // UNVERIFIED, NOT banned password account. Used to prove the phone gate
-    // (HIGH 2) and that name edits stay open to unverified accounts.
+    // and that name edits stay open to unverified accounts.
     13: {
       id: 13, email: 'unverified@example.com', name: 'Unverified', role: 'user',
       email_verified: false, verified_email: null, is_banned: false,
@@ -97,7 +97,7 @@ function handle(text, params = []) {
   const has = (s) => text.includes(s);
 
   // middleware/auth.js — the SELECT it dispatches on. Returns the full row, so
-  // req.user.email_verified reflects the fixture (which HIGH 2 reads).
+  // req.user.email_verified reflects the fixture .
   if (has('is_banned, token_version FROM users WHERE id = $1')) {
     const u = USERS[params[0]];
     return { rows: u ? [u] : [], rowCount: u ? 1 : 0 };
@@ -196,7 +196,7 @@ function handle(text, params = []) {
     return { rows: existed ? [{ id: params[0] }] : [], rowCount: existed ? 1 : 0 };
   }
 
-  // A revoke drops the device rows too (2026-09-04).
+  // A revoke drops the device rows too.
 
   if (/DELETE FROM device_tokens WHERE user_id = \$1/.test(String(text))) return { rows: [], rowCount: 0 };
 
@@ -351,7 +351,7 @@ test('an unverified account can still edit its display name', async () => {
 });
 
 test('a VERIFIED account can still set a fresh phone number', async () => {
-  // The positive control: the HIGH 2 fix must not break legitimate verified
+  // The positive control: the fix must not break legitimate verified
   // users setting a number for the first time.
   const res = await call('PUT', '/api/users/profile', tokenFor(14), {
     phone: '+12025550151', current_password: PASSWORD,

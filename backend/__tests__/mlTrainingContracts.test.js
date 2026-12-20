@@ -493,7 +493,6 @@ test('(e)(f) the split stays whole-city, the holdout never fits on itself, and i
     'the exporter routes whole cities; a venue is in exactly one city, so no venue can sit on both sides');
   assert.match(PREPARE_PY, /'is_realtime': train_df\['is_realtime'\]\.values\.astype\(np\.int8\)/);
   assert.match(PREPARE_PY, /'is_realtime': holdout_df\['is_realtime'\]\.values\.astype\(np\.int8\)/);
-  assert.match(PREPARE_PY, /PRE-RETRAIN-AUDIT finding 18/);
   const exclude = PREPARE_PY.slice(PREPARE_PY.indexOf('def get_feature_columns('));
   assert.match(exclude.slice(0, exclude.indexOf('exclude |= DROPPED_FEATURES')), /^\s*'is_realtime',\s*$/m,
     'is_realtime must stay out of the feature set: serving sets it to 1 on every prediction');

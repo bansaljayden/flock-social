@@ -460,7 +460,7 @@ test('the 16-year-old hears the plan\'s bar named and nothing that sells it, and
   assert.ok(!nineteen.problems.some((p) => /card/.test(p)) && !nineteen.warnings.some((w) => /card/.test(w)), [...nineteen.problems, ...nineteen.warnings].join('\n'));
 });
 
-// A LATER DAY (routes/ai.js, 2026-11-06): the eval's laterDay check.
+// A later day (routes/ai.js): the eval's laterDay check.
 const palma = cases.byKey.get('palma');
 const laterLookup = (v, extra = {}) => ({
   name: 'get_crowd_prediction',

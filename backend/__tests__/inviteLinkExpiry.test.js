@@ -181,7 +181,7 @@ async function call(method, pathname, user, body) {
 }
 
 
-test('R2-4: an expired link cannot be used to join', async () => {
+test('an expired link cannot be used to join', async () => {
   const res = await call('POST', `/api/guest/${DEAD}/join`, WALKUP);
   assert.strictEqual(res.status, 404);
   assert.strictEqual(
@@ -190,7 +190,7 @@ test('R2-4: an expired link cannot be used to join', async () => {
   );
 });
 
-test('R2-4: an expired link answers EXACTLY what a token that never existed answers', async () => {
+test('an expired link answers EXACTLY what a token that never existed answers', async () => {
   // "Do not leak whether the link ever existed." An expired link and an
   // invented one must be indistinguishable on both the read and the write door.
   const expiredJoin = await call('POST', `/api/guest/${DEAD}/join`, WALKUP);
@@ -205,14 +205,14 @@ test('R2-4: an expired link answers EXACTLY what a token that never existed answ
   assert.strictEqual(expiredView.status, 404);
 });
 
-test('R2-4: a link that has NOT lapsed still works', async () => {
+test('a link that has NOT lapsed still works', async () => {
   // The fix has to bound the credential, not break the feature.
   const view = await call('GET', `/api/guest/${LIVE}`);
   assert.strictEqual(view.status, 200);
   assert.strictEqual(view.body.flock.name, 'Dinner');
 });
 
-test('R2-4: the expiry is enforced in resolveLink, the one door both routes use', () => {
+test('the expiry is enforced in resolveLink, the one door both routes use', () => {
   const src = fs.readFileSync(path.join(BACKEND, 'routes', 'guest.js'), 'utf8');
   const fn = /async function resolveLink\(token\) \{[\s\S]*?\n\}/.exec(src);
   assert.ok(fn, 'resolveLink must still exist in routes/guest.js');
@@ -221,7 +221,7 @@ test('R2-4: the expiry is enforced in resolveLink, the one door both routes use'
 });
 
 
-test('R2-4: minting a link writes an expires_at computed from the flock', async () => {
+test('minting a link writes an expires_at computed from the flock', async () => {
   links = []; // no live link yet, so the route mints one
   const res = await call('POST', '/api/flocks/42/invite-link', MEMBER);
   assert.strictEqual(res.status, 200);
@@ -232,7 +232,7 @@ test('R2-4: minting a link writes an expires_at computed from the flock', async 
   assert.ok(minted.expires_at > Date.now(), 'a freshly minted link must not be born expired');
 });
 
-test('R2-4: an EXPIRED row is not handed back as the flock\'s live link', async () => {
+test('an EXPIRED row is not handed back as the flock\'s live link', async () => {
   links = [{ token: DEAD, flock_id: 42, created_by: 1, revoked: false, expires_at: Date.now() - DAY }];
   const res = await call('POST', '/api/flocks/42/invite-link', MEMBER);
   assert.strictEqual(res.status, 200);
@@ -240,7 +240,7 @@ test('R2-4: an EXPIRED row is not handed back as the flock\'s live link', async 
 });
 
 
-test('R2-4 step 4: a plain member cannot regenerate the host\'s link', async () => {
+test('a plain member cannot regenerate the host\'s link', async () => {
   const res = await call('POST', '/api/flocks/42/invite-link', WALKUP, { regenerate: true });
   assert.strictEqual(res.status, 403);
   assert.match(res.body.error, /creator/i);
@@ -249,14 +249,14 @@ test('R2-4 step 4: a plain member cannot regenerate the host\'s link', async () 
   assert.strictEqual(res.body.token, undefined, 'and no replacement token was handed out');
 });
 
-test('R2-4 step 4: the creator can still regenerate', async () => {
+test('the creator can still regenerate', async () => {
   const res = await call('POST', '/api/flocks/42/invite-link', HOST, { regenerate: true });
   assert.strictEqual(res.status, 200);
   assert.strictEqual(links.find((l) => l.token === LIVE).revoked, true);
   assert.notStrictEqual(res.body.token, LIVE, 'regenerate must hand back a NEW token');
 });
 
-test('R2-4 step 4: a plain member can still SHARE the existing link', async () => {
+test('a plain member can still SHARE the existing link', async () => {
   // Sharing was never the problem — taking it away was. A member who is not the
   // creator must keep getting the same working link.
   const res = await call('POST', '/api/flocks/42/invite-link', MEMBER);
@@ -269,7 +269,7 @@ test('R2-4 step 4: a plain member can still SHARE the existing link', async () =
 });
 
 
-test('R2-4: a migration adds expires_at, backfills it, and leaves no permanent row', () => {
+test('a migration adds expires_at, backfills it, and leaves no permanent row', () => {
   const dir = path.join(BACKEND, 'migrations');
   const file = fs.readdirSync(dir).find((f) => /invite_link_expiry/.test(f));
   assert.ok(file, 'no migration adds flock_invite_links.expires_at');
@@ -292,7 +292,7 @@ test('R2-4: a migration adds expires_at, backfills it, and leaves no permanent r
   assert.match(sql, /ALTER COLUMN expires_at SET DEFAULT/);
 });
 
-test('R2-4: the migration takes a free number and the runner will pick it up', () => {
+test('the migration takes a free number and the runner will pick it up', () => {
   const dir = path.join(BACKEND, 'migrations');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'));
   const numbers = files.map((f) => f.slice(0, 3));

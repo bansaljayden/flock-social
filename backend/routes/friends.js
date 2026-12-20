@@ -32,7 +32,7 @@ const router = express.Router();
 router.use(authenticate);
 
 // friendships table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments (see REVIEW-ROUND5).
+// migration runner on fresh deployments.
 
 // /request and /add-by-code both say whether somebody is behind an id, and push to them,
 // so the two share one budget.
@@ -80,7 +80,7 @@ const readClientId = (value) => require('../sockets/handlers').readClientId(valu
 // so it is rejected as one.
 const MAX_USER_ID = 2147483647;
 
-// SHAPE BEFORE CONTENT. `{"user_id": [5]}` satisfies
+// Shape before content. `{"user_id": [5]}` satisfies
 // isInt({ min, max }) — express-validator stringifies a one-element array
 // before testing it — and the value STAYS an array in req.body. On this route
 // parseInt() below flattened it back to a number, so it was merely untidy; on
@@ -476,7 +476,7 @@ router.post('/request',
       // leaves from answerPending instead, once the message is on the request.
       if (io && !firstMessage) io.to(`user:${user_id}`).emit('friend_request_received', { fromUserId: req.user.id, fromUserName: req.user.name, fromUserImage: await ownAvatar(req.user.id) });
 
-      // // FIRE AND FORGET, on purpose.
+      // // fire and forget, on purpose.
       pushIfOffline(io, user_id,
         'New friend request',
         `${req.user.name} wants to be friends`,
@@ -955,7 +955,7 @@ router.post('/add-by-code',
         return res.status(400).json({ error: errors.array()[0].msg });
       }
 
-      // Read in whatever shape it came (Add Friends rebuild, 2026-11-23): the
+      // Read in whatever shape it came: the
       // eight characters without FLOCK-, a space after the prefix, a full stop
       // after the code, a pasted invite, the QR's link or its old JSON all
       // used to be 'Invalid friend code format'. The format check stays as the
@@ -1003,7 +1003,7 @@ router.post('/add-by-code',
         return miss();
       }
 
-      // THE OTHER ACCOUNT, AS EVERY SUCCESS BELOW DESCRIBES IT: an id and a
+      // The other account, as every success below describes it: an id and a
       // name. The directory row also carries is_banned, which the miss above
       // needed and nobody on the other end of a friend code does. It went out
       // verbatim on every one of these responses, a moderation field about
@@ -1091,7 +1091,7 @@ router.post('/add-by-code',
 
       // With the sender's capped photo, as on POST /request.
       if (io) io.to(`user:${targetUserId}`).emit('friend_request_received', { fromUserId: req.user.id, fromUserName: req.user.name, fromUserImage: await ownAvatar(req.user.id) });
-      // // FIRE AND FORGET, on purpose.
+      // // fire and forget, on purpose.
       pushIfOffline(io, targetUserId,
         'New friend request',
         `${req.user.name} wants to be friends`,

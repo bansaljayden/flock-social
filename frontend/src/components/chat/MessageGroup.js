@@ -57,7 +57,7 @@ function MessageGroup({
   /*
      A failed send is not a receipt, and it is why the other rows are asked as well.
 
-     A FAILED SEND IS NOT A RECEIPT, and it is why the other rows are asked as
+     A failed send is not a receipt, and it is why the other rows are asked as
      well. The receipt does sit under the newest own message, which is always
      last. "Didn't send", with its Retry and Remove, sits under the message
      that did not send, and that one need not be last: send while offline so it

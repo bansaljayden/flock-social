@@ -82,7 +82,7 @@ test('a flock started from an event keeps the event\'s instant and name', () => 
   expect(create).toMatch(/const eventAt = fixedEventAt \|\| resolveEventTime\(flockDate, flockTime\);/);
   expect(create).toMatch(/const capturedEventTime = \(capturedFixedAt \|\| resolveEventTime\(flockDate, flockTime\)\)\.toISOString\(\);/);
   // The event's own time, said as the row's value (its "comes from the
-  // event listing" note went with the fine print, 2026-11-28).
+  // event listing" note went with the fine print).
   expect(create).toMatch(/>When the event is<\/p>\s*<p [^>]*>\{whenLong\}<\/p>/);
   expect(create).toMatch(/if \(eventName && !flockName\) setFlockName\(eventName\);/);
 });

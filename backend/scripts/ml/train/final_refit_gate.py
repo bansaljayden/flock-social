@@ -165,7 +165,7 @@ def problems_with(refit: dict, gated: dict, gated_blob: bytes) -> list:
         if rc.get(k) != gc.get(k):
             out.append(f'corpus_contract.{k} differs: refit {rc.get(k)!r} vs gated {gc.get(k)!r}')
     out.extend(unknown_provenance_problems(rc, gc))
-    # The label quarantine (2026-11-27): the verdict carried must have been
+    # The label quarantine: the verdict carried must have been
     # measured on labels that met it, and the refit it is carried onto must
     # have been prepared from labels that meet it too
     # (features_io.gated_label_trust_problems, the same rules for both).

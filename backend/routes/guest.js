@@ -264,7 +264,7 @@ async function resolveLink(token) {
 
 // The member + guest vote tally this surface shows, grouped by venue name. No
 // voter identities are exposed on the guest surface, only counts.
-// a hidden (taken-down) guest RSVP contributes nothing anywhere, votes
+// A hidden (taken-down) guest RSVP contributes nothing anywhere, votes
 // included, so a moderator action fully removes them from the public surface.
 //
 // The same weighting members see (routes/venues.js): guest votes for a venue
@@ -425,7 +425,7 @@ async function announceGuestRsvp(req, link, { guestId, name, status, isNew }) {
   }
 }
 
-// THE BUDGET, AS THE LINK SEES IT: coordination only. "3 of 6 answered", the
+// The budget, as the link sees it: coordination only. "3 of 6 answered", the
 // three-amount floor, whether it has settled. Never the ceiling on this
 // unauthenticated read: the band names nobody, but the page is reachable by
 // anyone holding the link, and the group's number is the group's. A guest who
@@ -612,8 +612,8 @@ router.post('/:token/rsvp',
           }
         }
 
-        // THE WRITE HOLDS THE PLAN'S ROW, AND READS THE ANSWER IT REPLACES
-        // UNDER IT. A guest's status is part of the budget: a present guest's
+        // The write holds the plan's row, and reads the answer it replaces
+        // under it. A guest's status is part of the budget: a present guest's
         // amount is in the minimum, and their answer counts toward "everyone
         // has answered" (routes/budget.js PRESENT_ANSWERS). The settle reads
         // those in separate statements, and under Read Committed each takes
@@ -646,7 +646,7 @@ router.post('/:token/rsvp',
               await client.query('ROLLBACK');
             } else {
               upd = await client.query(
-                /* $2 IS CAST IN BOTH PLACES, and it has to be. */
+                /* $2 is cast in both places, and it has to be. */
                 `UPDATE guest_rsvps SET name = $1, status = $2::text, updated_at = NOW(),
                         reconfirmed_at = CASE WHEN $2::text = 'in' AND status = 'in' THEN reconfirmed_at ELSE NULL END
                  WHERE guest_token = $3 AND flock_id = $4 AND COALESCE(is_hidden, false) = false
@@ -734,7 +734,7 @@ router.post('/:token/rsvp',
           }
           return res.json({ guestToken: replay.guest_token, status: replay.status });
         }
-        // THEN THE PLAN'S ROW, the order the vote below takes: this route's
+        // Then the plan's row, the order the vote below takes: this route's
         // own lock, the plan's key share, then the row it writes. The insert's
         // foreign key takes the same key share, but only once the row has been
         // written, so a plan deleted while the insert waited for it left the
@@ -855,7 +855,7 @@ router.post('/:token/vote',
       );
       if (!guest.rows.length) return res.status(403).json({ error: 'RSVP first, then vote' });
       const guestId = guest.rows[0].id;
-      // A VOTE IS FOR SOMEBODY WHO IS GOING. A member who declines cannot vote
+      // A vote is for somebody who is going. A member who declines cannot vote
       // (routes/venues.js reads accepted members only), and a guest who said
       // out used to vote anyway and be counted on both tallies, so the people
       // not coming could pick where the people coming went. Both tallies now
@@ -889,7 +889,7 @@ router.post('/:token/vote',
       if (!known.rows.length) return res.status(400).json({ error: 'That venue is not in this flock' });
 
       // One vote per guest per flock — the same model member voting follows in
-      // routes/venues.js. this was an INSERT ... DO NOTHING that
+      // routes/venues.js. This was an INSERT ... DO NOTHING that
       // never cleared the guest's previous pick, so a single guest could vote
       // for every venue in the flock one after another and inflate all of them.
       const current = await pool.query(
@@ -907,7 +907,7 @@ router.post('/:token/vote',
         try {
           await client.query('BEGIN');
           await client.query("SELECT pg_advisory_xact_lock(hashtext('guest_vote:' || $1::text))", [String(guestId)]);
-          // THEN THE PLAN'S ROW, BEFORE ANY VOTE ROW, the order the member
+          // Then the plan's row, before any vote row, the order the member
           // votes take (routes/venues.js VOTE_PLAN_LOCK_SQL has why). A plan
           // delete locks the plan's row and then cascades through its guest
           // votes. This switch deleted the guest's old vote first and reached
@@ -1279,7 +1279,7 @@ router.post('/:token/reconfirm',
   }
 );
 
-// WHAT IT COSTS THE FLOCK. Anyone holding the link can join, which is the same
+// What it costs the flock. Anyone holding the link can join, which is the same
 // trust model the link already had for RSVPs and votes: the token IS the
 // credential, and a host who leaked it revokes and re-shares (routes/flocks.js
 // { regenerate: true }). What is different is that a member is a real account,
@@ -1343,7 +1343,7 @@ router.post('/:token/join',
         ? rawGuestToken : null;
 
       // The block rule for a NEW membership is asked inside the join's transaction below,
-      // under the plan's row lock (BLOCKS HOLD ON THE LINK DOOR TOO).
+      // under the plan's row lock.
       if (existing.rows.length && existing.rows[0].status === 'accepted') {
         // A member without the app opens the link on a laptop, answers by name, then taps
         // "Sign in and join".
@@ -1615,7 +1615,7 @@ module.exports = {
   allowNewGuest,
   normalizeGuestName,
   newGuestLog,
-  // An earlier change — exposed for __tests__/guestSurfaceAbuse.test.js, which pins the
+  // Exposed for __tests__/guestSurfaceAbuse.test.js, which pins the
   // ceilings and the eviction order rather than trusting them.
   allowGuestAction,
   guestActionLog,

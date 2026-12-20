@@ -220,8 +220,7 @@ describe('App.js', () => {
     expect(APP).toMatch(/const launchChoseScreenRef = useRef\(\s*typeof window !== 'undefined' && \/\^\\\/checkin\\\/\[\^\/\?#\]\+\/\.test\(window\.location\?\.pathname \|\| ''\)\s*\);/);
     // Both venue routes check it before they move anyone.
     const saved = APP.slice(APP.indexOf('const venueBootRoutedRef = useRef(false);'), APP.indexOf('}, [userMode, authUser?.role, venueLoginFlag]);'));
-    // And each read answers only while no newer mode choice has been made
-    // (venueRouteGenRef, review 2026-10-04).
+    // And each read answers only while no newer mode choice has been made.
     const GUARD = 'if (launchChoseScreenRef.current || gen !== venueRouteGenRef.current) return;';
     expect(saved.indexOf(GUARD)).toBeGreaterThan(-1);
     expect(saved.indexOf(GUARD)).toBeLessThan(saved.indexOf("setCurrentScreen('venueDashboard');"));

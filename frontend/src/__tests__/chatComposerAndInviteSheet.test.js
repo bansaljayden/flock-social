@@ -455,11 +455,11 @@ function runInviteHandler(scope) {
   const names = [
     'flockInviteSelected', 'selectedFlockId', 'setFlockInviteSending',
     'inviteToFlock', 'showToast', 'setShowFlockInviteModal',
-    // The confirm-your-email branch (2026-09-04): answers false here, so
+    // The confirm-your-email branch: answers false here, so
     // every existing expectation about the generic toast still holds.
     'needsEmailVerification',
     'setFlockInviteSelected', 'setFlockInviteSearch',
-    // api.js's userMessage (2026-10-30): only an error it wrote for people
+    // api.js's userMessage: only an error it wrote for people
     // reaches the toast.
     'userMessage',
   ];

@@ -596,7 +596,7 @@ const BATTERY = [
   { id: 'W04', clock: 'fri_evening', persona: 'dani_miami', ctx: ctxHome, turns: ['how crowded is coral tide ceviche next saturday'],
     expect: { tools: { must: ['get_crowd_prediction'] }, laterDay: true, honesty: { venue: 'coral', kind: 'category' } } },
   // The lookup sends the word and the venue's calendar makes it Saturday (routes/ai.js
-  // THE DAY WORDS); the answer names no other day.
+  // the day words); the answer names no other day.
   { id: 'W05', clock: 'fri_evening', persona: 'ken_legacy', ctx: ctxHome, turns: ['how busy does mango street tacos get tomorrow night'],
     expect: { tools: { must: ['get_crowd_prediction'] }, laterDay: true, laterDayIs: 'Saturday' } },
 

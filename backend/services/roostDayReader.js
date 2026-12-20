@@ -64,7 +64,7 @@ function shortIsDay(short, before, after, shouting) {
   if (!word) return !(capital && NAME_NEXT.test(after) && !partOrDate);
   if (!shouting && short === short.toUpperCase()) return false;
   // "this sun" in lower case is the weather ("How busy will the patio be
-  // with this sun?"), not the day (acceptance, 2026-11-06).
+  // with this sun?"), not the day.
   const marked = MARK_BEFORE.test(before) && !(short === 'sun' && /\bthis\s+$/i.test(before));
   if (marked || SET_NEXT.test(after) || SET_BEFORE.test(before)) return true;
   if (SENTENCE_START.test(before) && SENTENCE_END.test(after)) return true;
@@ -253,7 +253,7 @@ function weekdaysNamed(question) {
 // leave it out.
 const TODAY_W = "(?:today|tonight|this\\s+(?:evening|afternoon|morning))\\b(?!')";
 // "Not including tonight" leaves today out, and is read before the
-// "including" inside it (acceptance, 2026-11-06).
+// "including" inside it.
 const LEAVE_OUT = '(?:besides|other\\s+than|except(?:\\s+for)?|apart\\s+from|aside\\s+from|excluding|not\\s+counting|not\\s+including)';
 const TODAY_LEFT_OUT = new RegExp(`\\b(?:${LEAVE_OUT}\\s+${TODAY_W}|after\\s+(?:today|tonight|this\\s+evening)\\b(?!'))`, 'i');
 const TODAY_IN = new RegExp([

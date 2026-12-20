@@ -38,7 +38,7 @@ if (!isLocal && process.env.SEED_REVIEW_CONFIRM !== '1') {
   process.exit(1);
 }
 
-// These defaults are LOCAL FIXTURES ONLY.
+// These defaults are local fixtures only.
 const REVIEWER_PASSWORD = process.env.SEED_REVIEWER_PASSWORD || 'ReviewPass123';
 const BUDDY_PASSWORD = process.env.SEED_BUDDY_PASSWORD || 'BuddyPass123';
 

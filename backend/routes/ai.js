@@ -1,6 +1,6 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
-// SHAPE BEFORE CONTENT. express-validator coerces before it tests, so
+// Shape before content. express-validator coerces before it tests, so
 // `{ lat: ["40.7"] }` satisfies isFloat and stays an array in req.body. One
 // definition of that rule for the whole codebase; see validators/shape.js.
 const { scalarOnly } = require('../validators/shape');
@@ -14,20 +14,20 @@ const {
   findBestTime,
   findPeakTime,
   // Which hours a time may be suggested at for someone under 18, and the structured best
-  // time that says which hour an answer names (THE EVENING, FOR SOMEONE UNDER 18).
+  // time that says which hour an answer names (the evening, for someone under 18).
   suggestableHour,
   recommendBestTime,
   getLabel,
   publishedLabel,
   describePredictionSupport,
   describePublishedArithmetic,
-  // venue-clock scoring, same as routes/crowd.js.
+  // Venue-clock scoring, same as routes/crowd.js.
   venueLocalNow,
   weekdayOffset,
   // The card's hours construction, so Birdie reads open and closed the way
   // the card does.
   venueHoursForDay,
-  // the verified-reporter blend, so the owner-vs-users precedence is
+  // The verified-reporter blend, so the owner-vs-users precedence is
   // decided by ONE function on every surface that publishes a number.
   buildCalibrationAdjustment,
   MIN_CALIBRATION_REPORTERS,
@@ -46,7 +46,7 @@ const { activeDealsForVenues, leadDeals } = require('../utils/venueDeals');
 const venueLabel = require('../utils/venueLabel');
 const mlPredictor = require('../services/mlPredictor');
 const { getPremiumState, paywallEnabled, EntitlementUnavailableError, warnOnce } = require('../services/entitlements');
-// Roost's breaker itself is read only by the stall retry (ONE RETRY AFTER A STALL below),
+// Roost's breaker itself is read only by the stall retry,
 // which is never sent into an outage either surface has seen.
 const {
   outageKindOf,
@@ -89,7 +89,7 @@ const {
 const { loadFlockPlan } = require('../services/birdiePlan');
 const birdieGrounding = require('../utils/birdieGrounding');
 // What an answer about a plan locked in at a bar never says to someone under
-// 21 (LOCKED IN AT A BAR, at the reply).
+// 21 (locked in at a bar, at the reply).
 const { DOOR_TALK, talksAboutDrinksIdOrDoor, raisesDrinksIdOrDoor } = require('../utils/birdieDoorTalk');
 
 const router = express.Router();
@@ -122,7 +122,7 @@ function getGenAI() {
   return genAIClient;
 }
 
-//   1. IT HANGS THE SUITE. posthog-node starts a background flush timer and
+//   1. It hangs the suite. posthog-node starts a background flush timer and
 //      holds an open connection. `node --test` waits for an empty event loop,
 //      so a single test that reaches the Birdie path leaves the whole run
 //      alive forever. Measured: the suite went from 24s to >10min and had to
@@ -261,7 +261,7 @@ function geminiTimedOut(e) {
   return e?.name === 'AbortError' || e?.name === 'TimeoutError' || /abort|timed? ?out/i.test(e?.message || '');
 }
 
-// Birdie's own Gemini calls are the one exception by design.
+// Birdie's own Gemini calls are the one exception.
 const BIRDIE_STALL_RETRY_CAP_MS = BIRDIE_TURN_BUDGET_MS;
 
 // A call that died on our own deadline: the abort, not a status from Google.
@@ -578,7 +578,7 @@ const toolDeclarations = [
         name: { type: 'STRING', description: 'Short plan name, e.g. "Friday tacos"' },
         event_time: { type: 'STRING', description: 'When the plan is, only if the user gave a time: their local date and time with no offset, like 2026-10-09T20:00. Their date, time and zone are at the end of your instructions.' },
         // No name, address, rating or price: the card takes those from the
-        // Places row the id names (VENUES THE HANDS MAY NAME, above).
+        // Places row the id names.
         venue_place_id: { type: 'STRING', description: 'place_id of the venue, only if the user picked one, from a search_venues result you got while answering this message. The card takes the venue\'s name and address from that result.' },
       },
       required: ['name'],
@@ -770,8 +770,8 @@ function searchAnchoredNowhere(args) {
   return !/,|\b(?:in|near|around)\s+(?!me\b|here\b|tonight\b|now\b|town\b|the area\b)[a-z0-9]/i.test(String(args.query || ''));
 }
 
-// PER CALLER, AFTER THE CACHE. A search result is shared by everyone asking the
-// same words in the same square for five minutes (BIRDIE'S VENUE SEARCH CACHE),
+// Per caller, after the cache. A search result is shared by everyone asking the
+// same words in the same square for five minutes,
 // so a distance on the stored copy would tell the next person in the square how
 // far the first one stood from every venue, which is the defect routes/events.js
 // describes for Ticketmaster's distance. It is written on the turn's own copy in
@@ -851,7 +851,7 @@ function hourOfLabel(label) {
   if (!m || Number(m[1]) < 1 || Number(m[1]) > 12) return null;
   return (Number(m[1]) % 12) + (/pm/i.test(m[2]) ? 12 : 0);
 }
-// A LOCKED VENUE CARRIES NO CROWD NUMBER, the same rule as the card
+// A locked venue carries no crowd number, the same rule as the card
 // (routes/crowd.js lockedCard): since 2026-09-24 a spent month covers the live
 // level as well as the forecast, for any venue not already opened this month.
 function gameNightResult(gameNight) {
@@ -886,8 +886,7 @@ function lockForecastResult(result, { salesOff = false } = {}) {
   // The UTC note qualifies hours and a number this result no longer carries.
   delete result.clock;
   delete result.clock_note;
-  // A later day's usual night is the same paid half, said another way (A
-  // LATER DAY, below), and so is the card's copy of it.
+  // A later day's usual night is the same paid half, said another way, and so is the card's copy of it.
   delete result.usual_for_day;
   delete result.day_note;
   delete result[BIRDIE_CARD_ONLY];
@@ -1177,7 +1176,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
         is_open: p.currentOpeningHours?.openNow ?? null,
         lat: p.location?.latitude,
         lng: p.location?.longitude,
-        // NO PHOTO CREDIT HERE, ON PURPOSE. Google requires the photographer's
+        // No photo credit here, on purpose. Google requires the photographer's
         // name beside a Places photo, and routes/venueSearch.js sends one
         // (utils/placePhotoCredit.js). This object is also the tool result the
         // model reads, and a Google display name is whatever its owner typed,
@@ -1219,7 +1218,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       // Google already said this id names nothing, within the last six hours.
       // Asking again buys the same answer, so it is answered from memory.
       if (isGonePlace(placeId)) return { error: 'Venue not found' };
-      // THE SAME PLACE DETAILS PAYLOAD THE CARD READS, from
+      // The same place details payload the card reads, from
       // services/placeDetailsCache.js, and charged only when a new upstream
       // call will actually be made. This bought its own Enterprise call on
       // every question, so asking Birdie about a venue whose card was open
@@ -1248,7 +1247,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       const p = details.place;
 
       // Same contract as /api/crowd: whenever anything knows the venue's wall
-      // clock, the venue is scored on it. this used the caller's
+      // clock, the venue is scored on it. This used the caller's
       // localHour with no offset and a raw `localDay - getDay()` day shift (the
       // signed-diff bug weekdayOffset fixes), so the holiday/event features
       // could land on the wrong date.
@@ -1279,7 +1278,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       const scoreTime = serverWallDate(wall.year, wall.month, wall.day, wall.hour);
       if (!scoreTime) return { error: NO_READING_THIS_HOUR };
 
-      // THE CARD'S HOURS, from the card's construction (crowdEngine
+      // The card's hours, from the card's construction (crowdEngine
       // venueHoursForDay, which routes/crowd.js fetchVenueFromGoogle reads).
       const hours = venueHoursForDay(p.currentOpeningHours?.periods, localDay);
 
@@ -1329,10 +1328,10 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
           date: asked.iso,
           day: WEEKDAY_NAMES[asked.weekday],
           // The venue's own date today, so a day worked out from a UTC Now
-          // line can be checked against it (THE DAY WORDS).
+          // line can be checked against it.
           today_there: `${wall.year}-${String(wall.month).padStart(2, '0')}-${String(wall.day).padStart(2, '0')} ${WEEKDAY_NAMES[wall.weekday]}`,
           // Google's posted hours, a fact like is_open, so a locked result keeps them;
-          // that date's own where Google gave them (THE HOURS OF THAT DATE).
+          // that date's own where Google gave them.
           hours_that_day: shutThatDay ? 'closed' : hoursThatDay(dayHours.periods, asked.weekday),
         };
         const laterDistance = venueDistance(opts.distanceFrom, lat, lon);
@@ -1466,8 +1465,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
         // Scored on UTC because nothing knew the time at the venue (WHOSE CLOCK, above).
         ...(onServerClock ? { clock: SERVER_CLOCK, clock_note: SERVER_CLOCK_NOTE } : {}),
       };
-      // How far it is from the person asking, when the turn may say (HOW FAR A VENUE IS,
-      // above).
+      // How far it is from the person asking, when the turn may say.
       const distance = venueDistance(opts.distanceFrom, lat, lon);
       if (distance) Object.assign(result, distance);
 
@@ -1485,8 +1483,8 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
           // live.
           currentScore: result.crowd_score,
         };
-        // Under 18 by their date of birth: the evening only (THE EVENING, FOR
-        // SOMEONE UNDER 18, above).
+        // Under 18 by their date of birth: the evening only (the evening, for
+        // someone under 18, above).
         const latestHour = opts.eveningOnly === true ? MINOR_LAST_SUGGESTED_HOUR : null;
         result.best_time = findBestTime(fullDay, venue, peakResult.startIdx, peakResult.endIdx, venue.isOpen,
           latestHour == null ? bestTimeOptions : { ...bestTimeOptions, latestHour });
@@ -1546,7 +1544,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
     }
 
     case 'get_user_flocks': {
-      // accepted flocks only (an invitee could pump the minimal
+      // Accepted flocks only (an invitee could pump the minimal
       // invite card for full data via Birdie), and member COUNT instead of
       // third parties' names — rosters stay out of the Gemini payload.
       const result = await pool.query(
@@ -1564,7 +1562,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       // A flock with no venue chosen yet carries NULL, and null is the honest answer to
       // "where".
       const orNull = (v, max) => (v == null ? null : promptSafe(v, max));
-      // Each plan's moment on the user's clock (WHOSE CLOCK BIRDIE PLANS ON, above).
+      // Each plan's moment on the user's clock.
       const zone = validTimeZone(opts.timeZone);
       const planTime = (v) => (v == null ? null : userClockText(v instanceof Date ? v.getTime() : Date.parse(v), zone));
       return {
@@ -1606,7 +1604,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
       // screen calls, under the person's own token, when and only when they tap.
       const rawName = typeof toolInput.name === 'string' ? toolInput.name.trim() : '';
       if (!rawName) return { error: 'A plan needs a name.' };
-      // The time, on the user's clock (WHOSE CLOCK BIRDIE PLANS ON, above).
+      // The time, on the user's clock.
       const zone = validTimeZone(opts.timeZone);
       let eventTime = null;
       let eventTimeLocal = null;
@@ -1626,7 +1624,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
         eventTimeLocal = userClockText(when.ms, zone);
       }
       // The venue is a Places row this turn's search returned, or the card is not staged
-      // and the model is told how to get one (VENUES THE HANDS MAY NAME).
+      // and the model is told how to get one.
       let venue = null;
       if (toolInput.venue_place_id != null && toolInput.venue_place_id !== '') {
         const picked = stagedVenue(toolInput.venue_place_id, opts);
@@ -1682,7 +1680,7 @@ async function executeTool(toolName, toolInput, userId, opts = {}) {
     }
 
     case 'navigate_app': {
-      // The `enum` on the tool declaration above is a REQUEST TO THE MODEL and not a
+      // The `enum` on the tool declaration above is a request to the model and not a
       // guarantee about its output.
       const pick = (value, allowed) => (allowed.includes(value) ? value : undefined);
       // 'chat', not 'chats': the app's real tab id.
@@ -1973,7 +1971,7 @@ router.get('/consent', async (req, res) => {
 
 // POST /api/ai/consent. Allow. A repeated Allow keeps the first time it was
 // given, which is the moment the record exists to show. `copy` is the number
-// of the question the client showed (WHICH QUESTION A YES ANSWERED). A fresh
+// of the question the client showed. A fresh
 // yes records exactly that, nothing when none was sent; a repeated one keeps
 // the highest given since the last withdrawal, because the earlier yes still
 // stands. Every value on the right reads the row as it was before this write.
@@ -2085,11 +2083,11 @@ router.post('/chat',
     scalarOnly(body('location.lat').optional({ values: 'null' }), 'location.lat').isFloat({ min: -90, max: 90 }),
     scalarOnly(body('location.lng').optional({ values: 'null' }), 'location.lng').isFloat({ min: -180, max: 180 }),
     // How old the device fix behind `location` is, in whole seconds, from a client that
-    // knows (HOW FAR A VENUE IS).
+    // knows.
     body('locationAgeSec').optional({ values: 'null' })
       .custom((v) => Number.isInteger(v) && v >= 0 && v <= 366 * 24 * 3600)
       .withMessage('locationAgeSec must be whole seconds'),
-    // EVERY ONE OF THESE IS NULLABLE, and until now none of them were. Same
+    // Every one of these is nullable, and until now none of them were. Same
     // express-validator 7 rule as `location` above, and here it was not a
     // hypothetical: frontend/src/App.js builds this context as
     // `venue: ctx.flock.venue || null`, `status: ctx.flock.status || null` and
@@ -2109,8 +2107,8 @@ router.post('/chat',
     scalarOnly(body('currentContext.flock.id').optional({ values: 'null' }), 'flock id'),
     scalarOnly(body('currentContext.venue.name').optional({ values: 'null' }), 'venue name').isString().isLength({ max: MAX_CONTEXT_NAME_WIRE_CHARS }),
     scalarOnly(body('currentContext.venue.place_id').optional({ values: 'null' }), 'venue place id').isString().isLength({ max: 200 }),
-    // The venues the most recent carded answer showed (CARDED_MAX above, THE CARDS
-    // ALREADY SHOWN in utils/birdieGrounding.js).
+    // The venues the most recent carded answer showed (CARDED_MAX above, the cards
+    // already shown in utils/birdieGrounding.js).
     body('currentContext.carded').optional({ values: 'null' }).isArray({ max: CARDED_MAX })
       .withMessage(`carded takes at most ${CARDED_MAX} venues`),
     body('currentContext.carded.*').isObject().withMessage('a carded venue is an object').bail()
@@ -2130,13 +2128,12 @@ router.post('/chat',
     scalarOnly(body('currentContext.carded.*.deal.days').optional({ values: 'null' }), 'carded deal days').isString().isLength({ max: CARDED_DEAL_WHEN_CHARS }),
     body('localHour').optional().isInt({ min: 0, max: 23 }),
     body('localDay').optional().isInt({ min: 0, max: 6 }),
-    // The device's IANA zone name (WHOSE CLOCK BIRDIE PLANS ON).
+    // The device's IANA zone name.
     scalarOnly(body('timeZone').optional({ values: 'null' }), 'time zone').isString().isLength({ max: 64 }),
     // Sent only by a client built to sell nothing (see SALES COPY OFF in
     // buildSystemPrompt). One accepted value.
     body('purchases').optional({ values: 'null' }).isIn(['off']),
-    // Sent by every client that asks before Birdie's first message (see WHO IS HELD TO IT
-    // above).
+    // Sent by every client that asks before Birdie's first message.
     body('consentFlow').optional({ values: 'null' }).isIn([BIRDIE_CONSENT_FLOW]),
   ],
   async (req, res) => {
@@ -2179,10 +2176,10 @@ router.post('/chat',
       const genAI = getGenAI();
       if (!genAI) {
         // A permanent outage, not a moment: no key means no Birdie until
-        // somebody sets one (chat audit, 2026-09-05).
+        // somebody sets one.
         return res.status(500).json({ error: "birdie's offline right now. try again in a bit" });
       }
-      // THE OUTAGE BREAKER (above): open means the key cannot answer, so this
+      // The outage breaker (above): open means the key cannot answer, so this
       // turn costs the user nothing and Google is not asked.
       if (birdieOutageOpen()) return birdieOutageRefusal(res);
 
@@ -2254,7 +2251,7 @@ router.post('/chat',
         ageBracket = age < 18 ? 'minor' : age < 21 ? 'under21' : 'adult';
       }
       // A minor, or an age we do not know: the prompt's under-18 rule, and no
-      // bar in a search result (A BAR NEVER REACHES SOMEONE TREATED AS UNDER 18).
+      // bar in a search result (a bar never reaches someone treated as under 18).
       const treatedAsMinor = ageBracket === 'minor' || ageBracket === null;
 
       // Asked from inside a flock, that flock's plan for a member of it
@@ -2268,7 +2265,7 @@ router.post('/chat',
         }
       }
 
-      // The user's clock (WHOSE CLOCK BIRDIE PLANS ON): the zone this client sent if ICU
+      // The user's clock: the zone this client sent if ICU
       // accepts it, else unknown.
       const userZone = zoneConsented ? sentZone : null;
       const clock = { nowMs: Date.now(), timeZone: userZone };
@@ -2299,9 +2296,9 @@ router.post('/chat',
         userText = `[My approximate location: ${(+location.lat).toFixed(2)},${(+location.lng).toFixed(2)}]\n${userText}`;
       }
       // Where venue distances are measured from on this turn: that same rounded point,
-      // and only from a fix the client says is fresh (HOW FAR A VENUE IS).
+      // and only from a fix the client says is fresh.
       const distanceFrom = distanceOrigin(location, req.body.locationAgeSec);
-      // The flock's plan, as data in the user turn (THE GROUP'S PLAN).
+      // The flock's plan, as data in the user turn.
       const planLine = buildPlanLine(plan);
       if (planLine) userText = `${planLine}\n${userText}`;
       // The flock or venue being viewed, as data in the user turn. See
@@ -2326,7 +2323,7 @@ router.post('/chat',
       // A fresh signal per call, because AbortSignal.timeout starts counting when it is
       // constructed.
       let promptChars = payloadChars(chatConfig) + payloadChars(history);
-      // ONE RETRY AFTER A STALL (above): one a turn, whichever call stalls.
+      // One retry after a stall (above): one a turn, whichever call stalls.
       let stallRetried = false;
       async function sendWithRetry(payload) {
         // Once per payload, not once per attempt: a retry re-sends the same
@@ -2394,8 +2391,7 @@ router.post('/chat',
       }
       let iterations = 0;
       const collectedVenues = []; // Track venues for card display
-      // What this turn's tools returned about each venue, for the check on the reply
-      // (WHAT BIRDIE MAY SAY ABOUT A VENUE).
+      // What this turn's tools returned about each venue, for the check on the reply.
       const venueFacts = birdieGrounding.createVenueFacts();
       birdieGrounding.notePlan(venueFacts, plan);
       venueFacts.add(currentContext?.venue?.name, null);
@@ -2450,8 +2446,8 @@ router.post('/chat',
               searchedPlaces,
               timeZone: userZone,
               distanceFrom,
-              // A known minor only, never an unknown age (THE EVENING, FOR
-              // SOMEONE UNDER 18).
+              // A known minor only, never an unknown age (the evening, for
+              // someone under 18).
               eveningOnly: ageBracket === 'minor',
             };
             // The exact string the tool fetches, so the meter and Google agree on which
@@ -2463,7 +2459,7 @@ router.post('/chat',
               toolOpts.includeForecast = !(await venueForecastAccess(meterVenue, false)).locked;
             }
             const toolStart = Date.now();
-            // A SEARCH ANCHORED NOWHERE (above) is refused before it is bought.
+            // A search anchored nowhere (above) is refused before it is bought.
             const result = name === 'search_venues' && !requestLocated && searchAnchoredNowhere(args || {})
               ? { error: UNANCHORED_SEARCH_ERROR }
               : await executeTool(name, args || {}, userId, toolOpts);
@@ -2476,8 +2472,8 @@ router.post('/chat',
               result.venues = result.venues.filter((v) => !isBarVenue(v && v.types)
                 || samePlanVenue(plan.locked, { name: v && v.name, placeId: v && v.place_id }));
             }
-            // Distances on this turn's own copy, never on the cached one (HOW
-            // FAR A VENUE IS), and only when the turn may carry them.
+            // Distances on this turn's own copy, never on the cached one, and only when the turn may
+            // carry them.
             if (name === 'search_venues' && distanceFrom && Array.isArray(result?.venues)) {
               for (const v of result.venues) {
                 const d = v ? venueDistance(distanceFrom, v.lat, v.lng) : null;
@@ -2630,8 +2626,7 @@ router.post('/chat',
       // Collect venue data from tool results to send as cards.
       const venueCards = [];
       if (collectedVenues.length > 0 && !plainNo) {
-        // Four cards at most, and the places the reply names are among them
-        // (THE CARDS THE REPLY NAMES), in the search's order.
+        // Four cards at most, and the places the reply names are among them, in the search's order.
         const carded = new Set(venuesByMention(planCardPool(collectedVenues, plan, responseText), responseText).slice(0, 4));
         for (const v of collectedVenues.filter((c) => carded.has(c))) {
           const cardDay = typeof v.asked_date === 'string' ? v.asked_date : turnAskedDate;
@@ -2720,7 +2715,7 @@ router.__resetBirdieOutage = () => {
   birdieOutage.until = 0;
   birdieOutage.kind = null;
 };
-// The stall retry's process totals (ONE RETRY AFTER A STALL), module scope for
+// The stall retry's process totals, module scope for
 // the same reason: a test reads them, and the next case starts from zero.
 router.__stallRetryCounts = () => ({ ...stallRetryCounts });
 router.__resetStallRetryCounts = () => {

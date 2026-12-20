@@ -295,7 +295,7 @@ test('B: Google on an unconfirmed account with a friend: warned once, nothing wr
   assert.equal(kept.password, old.password);
   assert.equal((await rowsFor(who.sub)).length, 0, 'no new account');
 
-  // The release half of R4-A1: the very same credential can come back.
+  // The release half: the very same credential can come back.
   const second = await call('/api/auth/google', { body: { credential } });
   assert.equal(second.status, 200, second.text);
   assert.equal(second.body.created, true);

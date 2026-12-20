@@ -227,7 +227,7 @@ test('the meter reads MAPTILER_SERVICE_TOKEN from the environment only, and its 
 });
 
 test("today's usage counts: MapTiler sends it as estimated_data, apart from the closed days", () => {
-  // The shape of a live answer on the first day of a period (2026-10-08).
+  // The shape of a live answer on the first day of a period.
   const first = mtu.parseTimeline({
     since: '2026-10-08', until: '2026-11-07',
     legend: [{ item_id: 'request.tile', label: 'Tiles', description: null }],

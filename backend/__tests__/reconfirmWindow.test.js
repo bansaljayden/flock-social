@@ -263,7 +263,7 @@ test('reconfirmBody names the start on the venue\'s clock, the device\'s without
     [{ where: 'Dinner', eventMs: at('2026-09-18T00:30:00Z'), venueZone: CHI, deviceZone: NY, nowMs: Date.parse('2026-09-17T01:00:00Z') },
       'Dinner starts Thursday at 7:30 PM CDT.'],
     // Just after midnight is tonight, said at 9:30 PM: the small hours belong
-    // to the night before (routes/advisor.js, THE SMALL HOURS).
+    // to the night before (routes/advisor.js).
     [{ where: 'Late one', eventMs: at('2026-09-17T04:30:00Z'), venueZone: NY, nowMs: Date.parse('2026-09-17T01:30:00Z') },
       'Late one starts tonight at 12:30 AM.'],
     [{ where: 'Late one', eventMs: at('2026-09-17T04:00:00Z'), venueZone: NY, nowMs: Date.parse('2026-09-17T01:00:00Z') },

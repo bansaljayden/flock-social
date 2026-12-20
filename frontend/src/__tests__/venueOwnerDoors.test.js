@@ -56,7 +56,7 @@ test('the analytics tab waits for the plan instead of opening on the paywall', (
   // venueTier is 'free' in App.js until GET /api/venue-profile answers, and the tab drew
   // the Premium lock on that default, then snapped to the real tab.
   const dash = read('screens/VenueDashboard.js');
-  // And the profile must have carried a tier (2026-10-03): with billing on, a
+  // And the profile must have carried a tier: with billing on, a
   // failed plan check sends none, and the 'free' default is not an answer.
   expect(dash).toMatch(/const tierKnown = venueProfile != null && venueTierKnown;/);
   const app = read('App.js');

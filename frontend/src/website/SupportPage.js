@@ -180,7 +180,7 @@ export default function SupportPage() {
       {/* The shared SiteFooter carries the legal links, the mailbox and the
           copyright; the lead line below keeps this page's brand row. The
           anchor is written out here, not defaulted inside SiteFooter, because
-          marketingSiteAccessibility.test.js pins BY SOURCE SCAN of this file
+          marketingSiteAccessibility.test.js pins by source scan of this file
           that every footer link carries the READABLE override; linkStyle
           threads the same override onto the links SiteFooter renders. */}
       <SiteFooter className="pp-footer" linkStyle={READABLE}>

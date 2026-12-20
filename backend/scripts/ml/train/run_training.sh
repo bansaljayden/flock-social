@@ -4,7 +4,7 @@
 # Run from: backend/scripts/ml/train/
 # =================================================================
 #
-# NOT THE PRE-REGISTERED NOVEMBER 2026 RUN. This script runs the pipeline with
+# Not the pre-registered november 2026 RUN. This script runs the pipeline with
 # every switch at its default. That run uses the command block in ../RETRAIN.md
 # ("The commands, in order"), which sets its policies, exports the game
 # schedule and gates against production as served (--incumbent-serve). Run
@@ -37,7 +37,7 @@ echo ""
 # property it checks — hold out no city and the rebuilt category columns equal
 # the shipped ones exactly — is what stops train_model.py reporting a
 # cross-validation number for a model it is not saving. Its negative control
-# rebuilds the statistics the pre-round-21 way and requires the suite to catch it.
+# rebuilds the statistics the old way and requires the suite to catch it.
 echo "[3/8] Per-fold category baseline contract..."
 python test_fold_category_baselines.py
 echo ""
@@ -53,7 +53,7 @@ python evaluate_model.py
 echo ""
 
 # Step 6: Ship gate
-# mlPredictor.init() refuses to promote an artifact whose ship_gate
+# MlPredictor.init() refuses to promote an artifact whose ship_gate
 # does not pass, so the gate has to be part of the pipeline — not an optional
 # follow-up step in RETRAIN.md. quick_eval.py must run AFTER evaluate_model.py.
 echo "[6/8] Ship gate (realtime-only holdout)..."

@@ -1,5 +1,5 @@
 // The plan (Pro Package 100) meters 100 NEW venue admissions a calendar month, and
-// 100,000 Venue Filter results a calendar month (THE RESULT BUDGET below).
+// 100,000 Venue Filter results a calendar month.
 
 // collectWeekly.js, addDemandVenues.js and discoverBestTime.js, required below, load it
 // only as their own commands too, and read no key when loaded.
@@ -65,12 +65,12 @@ const KM_PER_DEG_LAT = 111.32;
 // own footprint.
 const DEFAULT_RADIUS_KM = 20;
 
-// THE RESULT BUDGET (see the header): the month's allowance, and the share of
+// The result budget (see the header): the month's allowance, and the share of
 // it one run may spend unless told otherwise.
 const MONTHLY_RESULT_ALLOWANCE = 100000;
 const DEFAULT_RESULT_BUDGET = 60000;
 
-// The cities a run refuses by name, and why (EVERY TRAINING CITY).
+// The cities a run refuses by name, and why.
 const REFUSED_CITIES = Object.freeze({
   ...Object.fromEntries(HOLDOUT_CITIES.map((c) => [c, `${c} is a holdout city (train/export_training_data.js `
     + 'HOLDOUT_CITIES): its rows are the test set a retrain is scored on, and the harvest leaves them alone.'])),
@@ -312,7 +312,7 @@ function tileIntersects(tile, cities, radiusKm = DEFAULT_RADIUS_KM, centroids = 
 }
 
 // One grid for each set of cities whose centroids lie within MAX_KM of one
-// another (see EVERY TRAINING CITY), in the order the cities were asked for.
+// another, in the order the cities were asked for.
 function gridGroups(cities, centroids = CENTROIDS) {
   const groups = [];
   for (const key of cities) {
@@ -415,7 +415,7 @@ function readFilterVenue(raw) {
     lng: Number(raw.venue_lng ?? raw.venue_lon),
     type: typeof raw.venue_type === 'string' ? raw.venue_type.toUpperCase() : null,
     dayInt,
-    // The curve is day_raw_whole, AND ITS INDEX 0 IS 6 AM.
+    // The curve is day_raw_whole, and its index 0 is 6 AM.
     hours: readHours(raw.day_raw_whole),
     curveField: readHours(raw.day_raw_whole) ? 'day_raw_whole' : null,
     hoursAlt: readHours(raw.day_raw_whole) ? readHours(raw.day_raw) : null,
@@ -1244,7 +1244,7 @@ function mergeDay(ctx, venues, day, answers) {
   }
 }
 
-// One first-pass box, leaf first (THE RESULT BUDGET).
+// One first-pass box, leaf first.
 async function harvestBox(ctx, tile, venues) {
   const [first, ...rest] = ctx.opts.days;
   const { byVenue } = await harvestDay(ctx, [tile], first, async (leaf, own) => {
@@ -1627,7 +1627,7 @@ async function readAccount(key, label) {
 function emptyStats() {
   return {
     requests: 0, venuesReturned: 0, creditsReported: 0, creditsEstimated: 0, notFound: 0,
-    // THE RESULT BUDGET: a page held for each request that may have been
+    // The result budget: a page held for each request that may have been
     // billed without an answer, beside venuesReturned, counted from answers.
     resultsReserved: 0,
     splits: 0, truncatedTiles: 0, malformed: 0, unverifiable: 0,
@@ -1740,7 +1740,7 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
       }
       heldNames = fs.readdirSync(opts.cacheDir).filter((f) => /^[0-9a-f]{64}\.json$/.test(f));
     } catch (err) {
-      // A file system code (ENOENT, ENOTDIR, EACCES) says which; anything else
+      // A file system code says which; anything else
       // as besttime.errorCode reads it.
       const code = err && typeof err.code === 'string' && /^E[A-Z]{2,15}$/.test(err.code) ? err.code : besttime.errorCode(err);
       const reason = `--cache-dir could not be ${opts.offline ? 'read' : 'made or read'} (${code}).`;
@@ -1951,7 +1951,7 @@ async function harvest({ argv = process.argv, pool, sleep = realSleep } = {}) {
           + [...heads.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([h, n]) => `${h}.. ${n}`).join(', ') + '.');
       }
 
-      // THE AXIS PROOF, before a single row can be written.
+      // The axis proof, before a single row can be written.
       const knownBt = plan.filter((item) => item.kind === 'known_bt');
       const stored = await loadStoredWeeks(pool, knownBt.map((item) => Number(item.row.id)));
       const pairsFor = (daysKey) => knownBt

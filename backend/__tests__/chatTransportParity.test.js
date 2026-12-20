@@ -524,7 +524,7 @@ test('client sendImageMessage is now a spelling of sendMessage, and keeps a capt
       message_type: 'image',
       venue_data: null,
       image_url: SMALL_IMAGE,
-      // The chat-photo thumbnail (2026-08-27) rides both transports; null
+      // The chat-photo thumbnail rides both transports; null
       // here because this caller derived none.
       thumb_url: null,
       // Migration 066 added the flock reply, so the emit carries a reply target too.

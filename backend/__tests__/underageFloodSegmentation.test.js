@@ -34,7 +34,7 @@ function rotatingAddress(i) {
 }
 
 
-test('the round-23 eviction really does lose a victim email block at 18,009 rotating refusals', () => {
+test('the eviction really does lose a victim email block at 18,009 rotating refusals', () => {
   const MAX = 20000;
   const LOW = Math.floor(MAX * 0.9);
   const map = new Map();

@@ -142,7 +142,7 @@ async function captureOwnerReportContext(reportId, { placeId, userId, now, deps 
     // clock is both a stored column and the thing the serve now has to agree with.
     const clock = venue?.timezone ? localClock(at, venue.timezone) : null;
 
-    // The last number Flock actually published for this venue AT THIS HOUR.
+    // The last number Flock actually published for this venue at this hour.
     let served = null;
     if (clock) {
       try {

@@ -330,7 +330,7 @@ test('lockout TTLs: email holds for 24 hours, IP for 15 minutes, and both expire
   const day = 24 * 60 * 60 * 1000;
 
   // An ASSERTED address: the mailbox entry is scoped to the source IP, so the
-  // reader has to name that IP for it. An earlier change, R5-H1.
+  // reader has to name that IP for it.
   recordUnderageAttempt('kid@example.com', '203.0.113.9', t0);
 
   // Both keys live immediately.

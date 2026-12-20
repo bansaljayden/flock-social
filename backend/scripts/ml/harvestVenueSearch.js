@@ -252,7 +252,7 @@ async function harvestSearch({ argv, pool }) {
     + `google_place_id; ${agree.differs} to a different real one; ${agree.storedPseudo} are stored under a bt_ pseudo id; `
     + `${agree.filterUnusable} decode to no Google shape; ${agree.filterNone} are not of the encoded form.`);
 
-  // THE AXIS PROOF, before a single row can be written, against stored rows no
+  // The axis proof, before a single row can be written, against stored rows no
   // search produced (loadReferenceWeeks).
   const knownBt = plan.filter((item) => item.kind === 'known_bt');
   const reference = await loadReferenceWeeks(pool, knownBt.map((item) => Number(item.row.id)));

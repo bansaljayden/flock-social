@@ -16,7 +16,7 @@ test('a reading in the same hour adds its door count and moves the averages', ()
 });
 
 // The history sends each hour's exact [sum, non-null count] per averaged
-// figure, and the fold works from those (review 2026-10-03).
+// figure, and the fold works from those.
 test('a steady change is not rounded away one reading at a time', () => {
   // 60 readings averaging 100, then 60 readings of 120: the server says 110.
   let history = [{ recorded_at: HOUR, sample_count: 60, thermal_headcount: 100, totals: { thermal_headcount: [6000, 60] } }];

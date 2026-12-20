@@ -264,7 +264,7 @@ const MOVE_VERB = /^(?:discount|discounting|advertise|advertising|deliver|delive
 const OUTCOME = /^(?:losing|lose|hurting|hurt|killing|kill|scaring|upsetting|annoying|alienating|spending|breaking|going|making|getting|having|being|looking|seeming|feeling|raising|cutting|paying|wasting|giving)$/;
 const PAIRS = Object.freeze({ other: 'than', instead: 'of', rather: 'than', apart: 'from' });
 // Who refuses matters: "my staff refuse to upsell" is a staffing problem, not
-// the owner ruling upselling out (2026-10-28 second review).
+// the owner ruling upselling out.
 const OWNER = new Set(['i', 'we', "we're", 'were', "i'm", 'im']);
 function refusedFrom(tokens, i, asksElse) {
   const w = tokens[i];
@@ -273,7 +273,7 @@ function refusedFrom(tokens, i, asksElse) {
   if (w === 'without' || w === 'besides' || w === 'except') {
     if (!next || OUTCOME.test(next)) return null;
     // A limit, not a move: "without more staff", "without hiring", "without
-    // our regulars noticing" (2026-10-28 second review's probe).
+    // our regulars noticing".
     if (w === 'without' && LIMIT_START.test(next)) return null;
     for (let k = i + 1; k < Math.min(tokens.length, i + 6); k += 1) {
       if (NOTICING.test(tokens[k])) return null;
@@ -294,7 +294,7 @@ function refusedFrom(tokens, i, asksElse) {
   if (w === 'no' && next && !SPAN_STOP.has(next) && !interjection) {
     if (before === 'but' || before === 'with') return i + 1;
     // "No happy hour please" refuses too, the way "no happy hour, what else"
-    // does: a please or thanks before the clause ends (review, 2026-11-03).
+    // does: a please or thanks before the clause ends.
     if ((i === 0 || before === ',') && (asksElse || politeUntilClauseEnd(tokens, i + 1))) return i + 1;
     return null;
   }
@@ -677,7 +677,7 @@ function moneyLine(tactic, spend) {
   return null;
 }
 
-// THE DAY A QUESTION ASKS ABOUT (2026-11-06): roostDayReader
+// The day a question asks about: roostDayReader
 // reads the day words where the question asks, by a small grammar, and a
 // short form ("Fri night", "next sat", "Sun?") only where it is written as a
 // day, never where it is the word ("we sat 40 covers"). One word is
@@ -685,8 +685,7 @@ function moneyLine(tactic, spend) {
 // { dayAfterTomorrow }; two or more are { several } (the route reads them
 // against the venue's own today and answers both, routes/advisor.js
 // bothAnswer); a weekend or the week alone, or none, is null. "Saturdays are
-// packed, how do I fill Tuesdays?" asks in its own clause, about Tuesday
-// (2026-10-28 second review).
+// packed, how do I fill Tuesdays?" asks in its own clause, about Tuesday.
 function askedDay(question) {
   const words = dayWords(question);
   if (words.length > 1) return { several: words };
@@ -705,13 +704,13 @@ function namedWeekday(question) {
   return asked && asked.weekday ? asked.weekday : null;
 }
 
-// MAIN'S DAY READER, KEPT WHOLE (third recheck, 2026-11-06), for a question
+// MAIN'S DAY READER, KEPT WHOLE, for a question
 // whose day words roostDayReader is not sure of (dayConfidence), which is
 // answered exactly as main answers it (routes/advisor.js answerFor): the
 // weekday a question asks about, capitalised the way the forecast writes it,
 // or null. "How do I fill Thursdays" names Thursday. With 2 days named it is
 // the last: "Saturdays are packed, how do I fill Tuesdays" asks about
-// Tuesday, and the first one named is the setup (2026-10-28 second review).
+// Tuesday, and the first one named is the setup.
 const NAMED_DAY = /\b(mon|tues|wednes|thurs|fri|satur|sun)days?\b/g;
 function mainNamedWeekday(question) {
   const all = [...normalizeOwnerText(String(question || '')).matchAll(NAMED_DAY)];

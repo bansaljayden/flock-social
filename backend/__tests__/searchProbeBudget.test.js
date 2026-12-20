@@ -85,7 +85,7 @@ const assertModelled = () =>
 
 // ── 1. The ceiling exists, and it is the shared mechanism ───────────────────
 
-test('R4-I1: /search is metered by the shared per-user probe budget, not by nothing', () => {
+test('/search is metered by the shared per-user probe budget, not by nothing', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'routes', 'users.js'), 'utf8');
   assert.match(source, /createUserBudget\(\{\s*name: 'search-probe'/,
     'the search budget must be created through createUserBudget, not hand-rolled');
@@ -107,7 +107,7 @@ test('R4-I1: /search is metered by the shared per-user probe budget, not by noth
 
 // ── 2. The walk is refused ──────────────────────────────────────────────────
 
-test('R4-I1: the two-character substring walk is cut off at the ceiling', async () => {
+test('the two-character substring walk is cut off at the ceiling', async () => {
   const { hourly } = searchProbeBudget.limits;
   const letters = 'abcdefghijklmnopqrstuvwxyz';
   let served = 0;
@@ -139,7 +139,7 @@ test('R4-I1: the two-character substring walk is cut off at the ceiling', async 
   assertModelled();
 });
 
-test('R4-I1: past the ceiling the refusal is indistinguishable from "nobody matched"', async () => {
+test('past the ceiling the refusal is indistinguishable from "nobody matched"', async () => {
   // Spend the allowance through the very object the route holds, so the case
   // cannot pass by throttling a copy.
   const { hourly } = searchProbeBudget.limits;
@@ -171,7 +171,7 @@ test('R4-I1: past the ceiling the refusal is indistinguishable from "nobody matc
   assertModelled();
 });
 
-test('R4-I1: a refused search runs NO sequential scan', async () => {
+test('a refused search runs NO sequential scan', async () => {
   const { hourly } = searchProbeBudget.limits;
   for (let i = 0; i < hourly; i++) searchProbeBudget.allow(1);
 
@@ -187,7 +187,7 @@ test('R4-I1: a refused search runs NO sequential scan', async () => {
 
 // ── 3. Per account, and normal use is well inside it ────────────────────────
 
-test('R4-I1: one account spending its allowance does not throttle another', async () => {
+test('one account spending its allowance does not throttle another', async () => {
   const { hourly } = searchProbeBudget.limits;
   for (let i = 0; i < hourly; i++) searchProbeBudget.allow(1);
 
@@ -201,7 +201,7 @@ test('R4-I1: one account spending its allowance does not throttle another', asyn
   assertModelled();
 });
 
-test('R4-I1: a person typing a name character by character is nowhere near the ceiling', async () => {
+test('a person typing a name character by character is nowhere near the ceiling', async () => {
   // A debounced search box sends one request per settled prefix, so a six- character name
   // is up to six requests.
   const typed = ['P', 'Pe', 'Per', 'Pers', 'Perso', 'Person'];
@@ -221,7 +221,7 @@ test('R4-I1: a person typing a name character by character is nowhere near the c
 
 // ── 4. The class, not the instance ──────────────────────────────────────────
 
-test('R4-I1: every route in users.js that answers "who is this" carries a budget', () => {
+test('every route in users.js that answers "who is this" carries a budget', () => {
   const source = fs
     .readFileSync(path.join(__dirname, '..', 'routes', 'users.js'), 'utf8')
     .replace(/\r\n/g, '\n');

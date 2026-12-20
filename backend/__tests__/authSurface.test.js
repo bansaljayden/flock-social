@@ -126,7 +126,7 @@ pool.query = async (text, params = []) => {
     if (clause(sql, /token_version = token_version \+ 1/)) row.token_version += 1;
     return { rows: [row] };
   }
-  // ---- an earlier change: email verification ------------------------------------
+  // ---- email verification ------------------------------------
   if (sql.startsWith('UPDATE users SET email = $1, email_verified = FALSE')) {
     // The WHERE guard is read out of the statement too: it is the whole
     // protection against evicting a row that verified itself mid-request.
@@ -332,7 +332,7 @@ test('the socket handshake still refuses a revoked or banned session outright', 
   assert.match((await connect()).message, /Account suspended/);
 });
 
-// The round-8 account claim handed a BANNED row to the address's verified owner.
+// The account claim handed a BANNED row to the address's verified owner.
 test('Google will not claim a banned account, and will not silently unban it', async () => {
   reset();
   users.push({

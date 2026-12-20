@@ -236,7 +236,7 @@
   .tap-more { margin-top: 16px; }
 }
 
-/* Tier 2, under 700px tall: THE BIRD GOES. */
+/* Tier 2, under 700px tall: The bird goes. */
 @media (max-height: 700px) {
   .tap { padding-bottom: calc(32px + var(--safe-bottom, 0px)); }
   .tap-perch { display: none; }

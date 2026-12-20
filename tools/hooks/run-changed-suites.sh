@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# THE TEST SUITES, RUN BEFORE A PUSH LEAVES THIS MACHINE.
+# The test suites, run before a push leaves this machine.
 #
 # WHY THIS EXISTS. `.github/workflows/tests.yml` ran these three suites on
 # every push to main. This repository is PRIVATE, so those minutes are billed,
@@ -13,7 +13,7 @@
 # This is EARLIER feedback than CI, not later. A workflow tells you a bad push
 # already happened; this refuses to let it leave.
 #
-# WHAT IT DOES NOT REPLACE, and this is the honest cost of the move. The CI
+# What it does not replace, and this is the honest cost of the move. The CI
 # job ran Node 20 while this machine runs Node 25, and that gap is the whole
 # reason its header argues for keeping it: the first run found 52 backend
 # failures that were green locally, none of them regressions, and two were
@@ -23,7 +23,7 @@
 # installed alongside, point the backend suite below at it and the gap comes
 # back for nothing.
 #
-# SCOPED TO WHAT CHANGED, because a five thousand test backend suite on every
+# Scoped to what changed, because a five thousand test backend suite on every
 # frontend typo is a hook people learn to skip with --no-verify, and a hook
 # that is always skipped protects nothing.
 #
@@ -42,7 +42,7 @@ if [ -n "$UPSTREAM" ] && git rev-parse --verify --quiet "$UPSTREAM" >/dev/null; 
   CHANGED="$(git diff --name-only "$UPSTREAM"...HEAD)"
 else
   echo "pre-push: no upstream to compare against, running everything"
-  # ONE PER LINE. `touched()` greps with a start-of-line anchor, so a single
+  # One per line. `touched()` greps with a start-of-line anchor, so a single
   # space-separated line matched ^frontend/ and nothing else: the fallback that
   # exists to run EVERYTHING ran the frontend suite alone and printed a pass.
   # That is the worst possible place for it, because the case it fires on is
@@ -63,7 +63,7 @@ if touched "frontend/"; then
   echo "pre-push: frontend suite"
   ( cd frontend && CI=true npx react-scripts test --watchAll=false ) || FAILED="$FAILED frontend"
 
-  # THE BUILD IS A SEPARATE GATE FROM THE TESTS, and it has caught things the
+  # The build is a separate gate from the tests, and it has caught things the
   # tests cannot: Vercel builds with CI=true, which turns an eslint warning
   # into a failure, and `import/first` and `no-undef` are not gates Jest runs.
   # A build that fails leaves the previous deployment live and says nothing, so
@@ -82,7 +82,7 @@ if touched "backend/" || touched "tools/flock-admin/" || touched "frontend/src/l
   # contends with itself when anything else is using the machine's cores, which
   # shows up as a file-level failure with no failing test inside it.
   echo "pre-push: backend suite (this one is long)"
-  # RUN IT, AND IF IT FAILS RUN IT ONCE MORE.
+  # Run it, and if it fails run it once more.
   #
   # Not indulgence. The suite starts embedded PostgreSQL instances, and when
   # the machine is still busy it fails at the FILE level: the file never gets

@@ -419,7 +419,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
   const fittedKeyRef = useRef(null); // result set the viewport was last framed to
   const [mapReady, setMapReady] = useState(false);
   // A rejected tile key or a style that never loads used to be an endless
-  // spinner (Explore audit, 2026-09-05).
+  // spinner.
   const [mapFailed, setMapFailed] = useState(false);
   const [keyRefused, setKeyRefused] = useState(false);
   const keyRefusedRef = useRef(false);
@@ -1101,8 +1101,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
     if (!mapReady || !map) return;
     if (!userLocation) {
       // Location switched off: the dot and its ring go too, or the banner
-      // says the map does not show where you are while it plainly does
-      // (Explore audit, 2026-09-05).
+      // says the map does not show where you are while it plainly does.
       if (userMarkerRef.current) {
         userMarkerRef.current.remove();
         userMarkerRef.current = null;
@@ -1721,7 +1720,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
       `}</style>
       <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
 
-      {/* GOOGLE'S ATTRIBUTION FOR THE PINS. This map is MapLibre over
+      {/* Google's attribution for the pins. This map is MapLibre over
           MapTiler, not a Google map, and its pins draw Places data: names,
           ratings and photos. So while they show, one "Google Maps" mark sits
           in the bottom left corner (components/ui/GoogleCredit.js), stacked

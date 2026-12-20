@@ -77,7 +77,7 @@ const requestsTo = (fragment) => global.fetch.mock.calls
     body: opts.body ? JSON.parse(opts.body) : undefined,
   }));
 
-// The token's deletion is owed until one lands FIRST IN THE FILE ON PURPOSE.
+// The token's deletion is owed until one lands first in the file on purpose.
 describe('a sign-out with no network keeps owing the token deletion', () => {
   async function signOutOffline() {
     window.Capacitor = NATIVE();

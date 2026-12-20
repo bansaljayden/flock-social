@@ -188,7 +188,7 @@ test('legacy 12-char tokens still resolve, and both formats pass validation', as
   // links already pasted into group chats must keep working.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   // The weighted tally returns member and guest columns and combines them
-  // with the same cap members see (2026-09-04).
+  // with the same cap members see.
   on(/AS member_votes/, () => ({ rows: [{ venue_name: 'The Bar', member_votes: 3, guest_votes: 0 }] }));
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 3 }] }));
   on(/AS members/, () => ({ rows: [{ members: 2, guests: 1 }] }));
@@ -246,7 +246,7 @@ test('the preview answers with a fixed allowlist and nothing else', async () => 
   // No surnames, no emails, no phone numbers, no user ids, no guest row ids, no photos.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   // The weighted tally returns member and guest columns and combines them
-  // with the same cap members see (2026-09-04).
+  // with the same cap members see.
   on(/AS member_votes/, () => ({ rows: [{ venue_name: 'The Bar', member_votes: 3, guest_votes: 0 }] }));
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 3 }] }));
   on(/AS members/, () => ({ rows: [{ members: 2, guests: 1 }] }));
@@ -486,7 +486,7 @@ test('a finished plan leaks nothing through the link that a live one did not', a
   // is off through `status`.
   on(/FROM flock_invite_links/, () => ({ rows: [link()] }));
   // The weighted tally returns member and guest columns and combines them
-  // with the same cap members see (2026-09-04).
+  // with the same cap members see.
   on(/AS member_votes/, () => ({ rows: [{ venue_name: 'The Bar', member_votes: 3, guest_votes: 0 }] }));
   on(/COUNT\(\*\)::int AS n FROM venue_votes/, () => ({ rows: [{ n: 3 }] }));
   on(/AS members/, () => ({ rows: [{ members: 2, guests: 1 }] }));

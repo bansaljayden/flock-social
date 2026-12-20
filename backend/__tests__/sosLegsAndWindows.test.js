@@ -19,7 +19,7 @@ test('the flock is told before the email verdict can end the request, on the ala
   const sdLeg = safety.indexOf("notifyFlockStandDown(req.app.get('io'), req.user, hoursSinceAlert, flockIds, cover.stoodDownAt)");
   const sd502 = safety.indexOf('if (told.length === 0) {');
   assert.ok(sdLeg > 0 && sd502 > sdLeg, 'the stand-down flock leg runs before its 502');
-  // And before the contact refusal too (safety audit 2026-09-05): a person
+  // And before the contact refusal too: a person
   // whose contacts were all removed could not call off the flock alarm.
   const cancelRoute = safety.indexOf("router.post('/alert/cancel'");
   const sdNoContacts = safety.indexOf('unreachableContacts: true', cancelRoute);

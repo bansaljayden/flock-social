@@ -6,7 +6,7 @@ const path = require('path');
 const { Client, types } = require('pg');
 
 // node-pg turns `timestamp without time zone` into a JavaScript Date by reading the wall
-// clock the server sent AS LOCAL TIME on the dumping machine.
+// clock the server sent as local time on the dumping machine.
 const TEXT_ONLY_OIDS = new Set([
   1082, // date
   1114, // timestamp without time zone

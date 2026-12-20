@@ -94,7 +94,7 @@ function venueUserIdFrom(metadata) {
   return n >= 1 && n <= 2147483647 ? n : null;
 }
 
-// The listing a subscription is bought for (ONE VENUE PER PLAN above).
+// The listing a subscription is bought for.
 const MAX_PLACE_ID = 255;
 function venuePlaceIdFrom(metadata) {
   const raw = metadata && typeof metadata.flock_venue_place_id === 'string' ? metadata.flock_venue_place_id.trim() : '';
@@ -114,7 +114,7 @@ async function venueProfileFor(userId) {
   return rows[0] || null;
 }
 
-// ONE TRIAL PER VENUE (Terms 9.6: "14 days free, once per venue"). The trial
+// One trial per venue (Terms 9.6: "14 days free, once per venue"). The trial
 // used to be decided by asking the CURRENT Stripe customer whether it had
 // ever held a subscription, which is a question about a customer, not a
 // venue: another account claiming the same venue, or this account on a new
@@ -365,7 +365,7 @@ function blocksCheckout(s, userId, checkoutCustomer) {
   return owner === userId || (owner === null && checkoutCustomer);
 }
 
-// A PLAN LEFT WITH THE LISTING ITS CLAIM MOVED AWAY FROM. ROOST_LISTING_MSG
+// A plan left with the listing its claim moved away from. ROOST_LISTING_MSG
 // (routes/venueProfile.js) tells an owner to end the plan before moving the
 // claim; once it is set to end the claim can move, and the rest of its period
 // stays with the old listing. Stripe still calls that plan active until its
@@ -470,7 +470,7 @@ async function buildVenueCheckout(user, plan) {
   if (profile.verified !== true) {
     throw refusal(409, 'Your venue has to be verified before Roost can be bought. Settings has the request.', 'VENUE_NOT_VERIFIED');
   }
-  // A plan is bought for a listing (ONE VENUE PER PLAN), and a claim the
+  // A plan is bought for a listing, and a claim the
   // admin verified with no listing has none to bind it to. Roost's forecast
   // needs one anyway (routes/venueDashboard.js /intelligence).
   if (!profile.google_place_id) {
@@ -826,7 +826,7 @@ async function syncVenueSubscription(subscriptionId, { refuse = null } = {}) {
     const claimed = await client.query(PROFILE_FOR_UPDATE_SQL, [userId]);
     const profile = claimed && Array.isArray(claimed.rows) ? claimed.rows[0] || null : null;
     const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer && sub.customer.id;
-    // The listing this subscription pays for (ONE VENUE PER PLAN).
+    // The listing this subscription pays for.
     const metaPlace = venuePlaceIdFrom(sub.metadata);
     const decided = refuse ? await decideRefusal(client, refuse, sub, userId, customerId, metaPlace, profile) : null;
     const ended = await client.query(ENDED_SQL, [sub.id]);
@@ -1020,7 +1020,7 @@ async function revokeRefundedSubscription(obj) {
 
 const idOf = (ref) => (typeof ref === 'string' && ref ? ref : ref && typeof ref.id === 'string' ? ref.id : null);
 
-// WHEN A CLAIM IS REVOKED, ITS BILLING STOPS. Un-verifying a claim (routes/admin.js,
+// When a claim is revoked, its billing stops. Un-verifying a claim (routes/admin.js,
 // PUT /api/admin/venues/:profileId/verify with verified: false) refuses Roost
 // on the dashboard from that moment, and nothing told Stripe: an open checkout
 // stayed payable, the subscription renewed, and the writer only logged the
@@ -1028,7 +1028,7 @@ const idOf = (ref) => (typeof ref === 'string' && ref ? ref : ref && typeof ref.
 // every open Roost checkout of the account's, on every customer it has on
 // record, and cancels every Roost subscription of the account's.
 //
-// IMMEDIATELY, NOT AT THE PERIOD END. That is the fairer of the two for a
+// Immediately, not at the period end. That is the fairer of the two for a
 // revoked claim: the venue is served nothing from the moment of revocation,
 // and a subscription left to its period end is still a standing authority to
 // charge it, by a renewal, by a trial converting, or by Stripe retrying a
@@ -1333,7 +1333,7 @@ async function finishRefusal(session, refusal) {
   return { ...result, tier: 'free', refused: why.code };
 }
 
-// A PURCHASE FOR AN ACCOUNT THAT IS GONE. The deletion ended every Roost plan
+// A purchase for an account that is gone. The deletion ended every Roost plan
 // of the account's that Stripe listed, or was refused (closeVenueCustomer), so
 // a plan of its still billing now is one the deletion never saw: a checkout
 // that slipped past it on a customer it kept because another venue shares

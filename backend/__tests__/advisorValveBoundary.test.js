@@ -87,7 +87,7 @@ test('an hour or a day of the month is a claim at midnight, noon, 1 AM and the 1
   // The owner's own hour is theirs, and an hour said as a suggestion is not a claim.
   assert.ok(freeText.applyAdviceValve('Your crowd is gone by midnight, so put the headline set on at 11 PM.', [], { texts: ['people leave at midnight'] }));
   // But midnight is never noon: a "midnight" in the owner's words, a label or
-  // a vendor's event title vouches for midnight only (2026-11-03 review).
+  // a vendor's event title vouches for midnight only.
   const asked = { texts: ['should we stay open till midnight on fridays'] };
   for (const draft of ['Your Friday peaks at 12 PM.', 'Your Friday peaks at 12:00.', 'Your Friday peaks at noon.']) {
     assert.strictEqual(freeText.applyAdviceValve(draft, ADVICE_FACTS(), asked), null, draft);
@@ -185,7 +185,7 @@ test('an hour in words is an hour, and a share a gerund supposes for a cost is a
     'Your room sits half empty, which costs you $1,440.',
     'At {{fact:intake_typical_spend_per_person}} a head, running your {{fact:intake_capacity}}-capacity room 50% empty costs you about $1,440 in lost drink spend alone every Tuesday.',
     // The venue's own days between the share and its cost say the room is
-    // half empty on them (re-check of the third round, 2026-11-03).
+    // half empty on them (re-check of the third round).
     'Running your room half empty every Tuesday costs you $1,440.',
     'Running your room half empty on Tuesdays costs you about $1,440.',
     'Running your room half empty across your mornings costs you $1,440.',
@@ -755,7 +755,7 @@ test('a report in the past is a reading whatever its verb, and a rule about othe
   // The owner's own count is theirs to have quoted back.
   assert.ok(freeText.applyAdviceValve('Your guests complained 40 times last month.', ADVICE_FACTS(), { texts: ['my guests complained 40 times last month, what do I do'] }));
   // A report that opens on its number after a time or "another", and a share
-  // said as "N out of M" (review of the round, 2026-11-03).
+  // said as "N out of M".
   for (const claim of [
     'Last month 50% of your guests came back.',
     'In October 300 people came through your door.',
@@ -809,7 +809,7 @@ test('a number that opens its clause as the subject of a claim is read as one, a
 });
 
 test('missing data is never read as an empty room, and saying we have no reading still is', () => {
-  // A club asking about a second barista on Saturday mornings (2026-11-03).
+  // A club asking about a second barista on Saturday mornings.
   const out = freeText.applyAdviceValve(JSON.stringify({
     answer: 'We have no reading for Saturday mornings, so start with what your nights tell you.',
     points: [
@@ -828,7 +828,7 @@ test('missing data is never read as an empty room, and saying we have no reading
   // In a grounded answer too, where the answer line falling means the template serves.
   assert.strictEqual(phrasing.applyValve('{{fact:peak_day}} mornings carry zero logged activity.', BLOCK()), null);
   // Only a part of the venue's week is read as emptied: records with nothing
-  // in them are ordinary advice, and so is what we say we hold (2026-11-03 review).
+  // in them are ordinary advice, and so is what we say we hold.
   for (const fine of [
     'Send a win-back offer to loyalty members with no recorded visits since spring.',
     'If no registered guests have arrived by 10 PM, release their spots on the list.',
@@ -1093,7 +1093,7 @@ test('a weekday may stand beside its date, and two numbers with a space between 
   assert.strictEqual(substituteFacts('{{fact:weekday}} {{fact:date}}', value).rendered, 'Tuesday Oct 27');
 });
 
-// AN ADVERSARIAL REVIEW (2026-11-03) found numbers that look like one figure
+// A review found numbers that look like one figure
 // on screen and read as two to the checks. None may render.
 test('no number the owner reads can be assembled from two hands, however the gap between them is written', () => {
   const { substituteFacts } = phrasing.internals;

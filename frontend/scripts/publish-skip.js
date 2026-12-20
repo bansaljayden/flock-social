@@ -1,4 +1,4 @@
-// WHEN IT SKIPS. Only when all of this holds, and anything it cannot tell is a
+// When it skips. Only when all of this holds, and anything it cannot tell is a
 // reason to publish, because a wrong skip leaves the live site on old code:
 // - this checkout has a record of its last upload (published.json, kept in
 //   .asset-history/ beside the earlier builds' files);

@@ -14,7 +14,7 @@ function getKey() {
   return key;
 }
 
-// WHAT A FAILED LOOKUP MEANT, NEVER WHAT IT SAID. No text that came back from
+// What a failed lookup meant, never what it said. No text that came back from
 // BestTime is ever logged: see logSafe.js for why, and for the fixed labels.
 const { labelFor, failureReason, describeError } = require('./logSafe');
 
@@ -107,7 +107,7 @@ async function fetchJsonWithTimeout(url, options, ms, { withReason = false } = {
     }
     return { response, data: null, reason };
   } finally {
-    // previously cleared only on the success path — a network error
+    // Previously cleared only on the success path — a network error
     // left a 30s timer pending, keeping the process alive after pool.end().
     clearTimeout(timer);
   }

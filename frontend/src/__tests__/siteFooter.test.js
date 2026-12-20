@@ -12,12 +12,12 @@
  * src/website/SiteFooter.js is only worth anything if the hand-rolled copies
  * cannot quietly come back, which is what this file pins.
  *
- * WHAT IS DELIBERATELY NOT HERE. GuestInvite keeps its own minimal gi-footer:
+ * What is deliberately not here. GuestInvite keeps its own minimal gi-footer:
  * it is the page an invited stranger lands on, it is not one of the seven, and
  * its two-link footer (Privacy, Terms) is part of that page's own tested
  * design. ModerationDashboard is an internal console, not a public page.
  *
- * HOW TO RUN
+ * How to run
  *   cd frontend && CI=true npx react-scripts test --watchAll=false
  *
  * This is a FRONTEND test (jest via react-scripts), not a `node --test` one.

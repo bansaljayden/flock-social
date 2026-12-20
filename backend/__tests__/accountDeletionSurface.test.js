@@ -590,7 +590,7 @@ function stubQuery(text, params = []) {
     return { rows: [], rowCount: 0 };
   }
   if (has('banned_identities')) return { rows: [], rowCount: 0 };
-  // A revoke drops the device rows too (2026-09-04).
+  // A revoke drops the device rows too.
   if (has('DELETE FROM device_tokens')) return { rows: [], rowCount: 0 };
   // Whether the account holds a Roost customer to cancel first; by default it
   // does not.

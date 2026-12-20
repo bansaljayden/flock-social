@@ -81,7 +81,7 @@ test('the bypass is keyed on isDev and nothing else', () => {
     'something request-controlled decides the bypass');
 });
 
-test('a refused handshake still does not consume the window (the an earlier change rule)', () => {
+test('a refused handshake still does not consume the window', () => {
   // The raise must not silently lose that: the refusal path returns BEFORE the push.
   const at = SRC.indexOf('if (timestamps.length >= maxConnections)');
   assert.ok(at > -1, 'the refusal check is gone');

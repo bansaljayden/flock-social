@@ -155,7 +155,7 @@ async function gateForecast(result, userId, { count, placeId } = {}) {
   return { ...lockedCard(result), forecastAccess: forecastAccessField };
 }
 
-// WHO MAY SEE A CROWD NUMBER FOR WHICH VENUE on the list surfaces: POST /batch
+// Who may see a crowd number for which venue on the list surfaces: POST /batch
 // (map pins, the heatmap, the vote list and a plan's event-time scores) and
 // "less crowded nearby". Neither ever charges a view. One answer per request,
 // as a predicate over place ids:
@@ -235,7 +235,7 @@ function clockField(v, max) {
   return Number.isInteger(v) && v >= 0 && v <= max ? v : null;
 }
 
-// The detail card's serve stamp, read OFF THE CARD rather than off the request.
+// The detail card's serve stamp, read off the card rather than off the request.
 function detailServeStamp(card) {
   const vc = card && card.venueClock;
   if (!vc || !Number.isInteger(vc.hour) || !Number.isInteger(vc.day)) {
@@ -330,7 +330,7 @@ function bestTimeFields(best, drawnHours) {
 // score.
 const bestTimeForCard = new WeakMap();
 
-// Paid-call budget shared with venueSearch (these fetches bypassed it)
+// Paid-call budget shared with venueSearch
 const { allowPlacesSearch, refundPlacesSearch, placesRetryAfter, PER_USER_HOURLY } = require('../utils/placesBudget');
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 
@@ -356,7 +356,7 @@ function placesRefusal(res, userId, cost = 1) {
 // `confidence` is a single integer, and it is two entirely different quantities
 // depending on which branch of services/mlPredictor.js produced it:
 //
-// REBUILT FIELD BY FIELD RATHER THAN SPREAD, the same rule gateForecast above
+// Rebuilt field by field rather than spread, the same rule gateForecast above
 // follows for the policy object and for the same reason: what mlPredictor
 // attaches is an internal object and this is a client contract. A field added
 // to the predictor's block therefore does NOT reach clients until it is added
@@ -550,7 +550,7 @@ router.get('/:placeId',
         return res.json(gated);
       }
 
-      // CHARGED ONLY FOR A CALL THAT WILL ACTUALLY BE MADE. The Places payload is
+      // Charged only for a call that will actually be made. The Places payload is
       // now shared with routes/venueSearch.js /details, which the client fires at
       // the same moment as this route, so one of the two leads the Google call and
       // the other rides it for free. Charging both would be charging for a call
@@ -651,7 +651,7 @@ router.get('/:placeId',
       const bestTimeAt = (score) => bestTimeFields(
         crowdEngine.recommendBestTime(fullDay, venue, peakResult.startIdx, peakResult.endIdx, venue.isOpen, {
           currentHour: localHour,
-          // without the day, a venue closed on Mondays was told to come
+          // Without the day, a venue closed on Mondays was told to come
           // at 7 PM tonight, and split-service hours read as closed all evening.
           currentDay: localDay,
           currentScore: score,
@@ -836,8 +836,7 @@ router.post('/batch',
       if (!Number.isInteger(localDay) || localDay < 0 || localDay > 6) localDay = null;
       //   * this endpoint makes NO paid Google call, so a junk id costs nothing;
       //   * it never WRITES a place id anywhere. It reads venue_feedback
-      //     (parameterised) and the predictor's caches, which are bounded
-      //     (services/mlPredictor.js boundedSet, an earlier change).
+      //     (parameterised) and the predictor's caches, which are bounded.
       //
       // `utcOffsetMinutes: 1e15` moved one venue from `predictionMethod: "ml"`
       // and score 62 to `rule_engine_no_baseline` and score 27, published with
@@ -854,7 +853,7 @@ router.post('/batch',
         user_ratings_total: intInRange(v?.user_ratings_total, 0, 100000000) ?? 0,
         price_level: intInRange(v?.price_level, 0, 4),
         types: Array.isArray(v?.types) ? v.types.filter((t) => typeof t === 'string').slice(0, 10) : [],
-        // Money audit, finding M1. These coordinates are floats the
+        // These coordinates are floats the
         // CALLER supplies, and services/mlPredictor.js keys two of its caches
         // on them: eventCache on `lat.toFixed(3),lng.toFixed(3),<UTC hour>`
         // (a paid Ticketmaster call per miss) and neighborCache on
@@ -912,7 +911,7 @@ router.post('/batch',
         const hour = vc ? vc.hour : fallbackHour;
         const day = vc ? vc.day : fallbackDay;
         // Same three lines as the card: nearest matching weekday, then the hour.
-        // weekdayOffset rather than a signed weekday difference — see an earlier change.
+        // weekdayOffset rather than a signed weekday difference.
         const at = new Date(now);
         at.setDate(at.getDate() + crowdEngine.weekdayOffset(at.getDay(), day));
         at.setHours(hour, 0, 0, 0);
@@ -1042,7 +1041,7 @@ router.post('/batch',
         p, ownerByPlace[p.placeId], { feedbackRows: feedbackByVenue[p.placeId] || [] }
       )));
 
-      // STAMPED 'batch', AND THAT STAMP IS THE POINT (migration 038). Every
+      // STAMPED 'batch', and that stamp is the point (migration 038). Every
       // scoring input on this route arrives in the request body — the venue's
       // rating, its review count, its coordinates, its utcOffsetMinutes — so
       // the number recorded here is what the caller's own arithmetic produced,
@@ -1163,7 +1162,7 @@ router.get('/:placeId/alternatives',
       // Nothing is "less crowded" than a venue that is already quiet or not
       // busy (39 is the Not Busy band's ceiling), and the sheet hides the
       // section on an empty list, yet the paid Text Search and up to ten
-      // predictions ran on every tap regardless (Explore audit, 2026-09-05).
+      // predictions ran on every tap regardless.
       {
         // A cold details lookup reserved two units; the search unit goes back when no
         // search runs.
@@ -1242,7 +1241,7 @@ router.get('/:placeId/alternatives',
       // an empty neighbour list, and an empty list is this endpoint's way of
       // saying "we looked, and nothing near you is quieter". A quota, auth or
       // Places outage is not that answer — it is "we could not ask". Same rule
-      // routes/publicCrowd.js adopted in an earlier change for its two searches: only a
+      // routes/publicCrowd.js adopted earlier for its two searches: only a
       // genuine zero-result search returns 200 with an empty list. 502, matching
       // the target-fetch failure a few lines up, since both are Google failing
       // rather than this server.

@@ -545,8 +545,7 @@ describe('both Pay entry points go through the one handoff', () => {
   });
 
   test('opening a wallet still never settles the debt on its own', () => {
-    // An earlier pass: auto-settling here recorded cancelled
-    // payments as paid. The handoff must not have acquired a settle call.
+    // Auto-settling here would record cancelled payments as paid. The handoff must not have acquired a settle call.
     const handoff = appSource.slice(
       appSource.indexOf('const startPaymentHandoff = useCallback'),
       appSource.indexOf('const startPaymentHandoff = useCallback') + 1600

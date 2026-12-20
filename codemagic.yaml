@@ -5,7 +5,7 @@
 # We archive frontend/ios/App/App.xcodeproj using the shared "App" scheme.
 #
 # ─────────────────────────────────────────────────────────────────────────────
-# ONE-TIME SETUP IN THE CODEMAGIC UI BEFORE THE FIRST BUILD:
+# one-time setup in the Codemagic UI before the first build:
 #
 # 1. App Store Connect API key integration
 #    Codemagic UI → Teams → Integrations → App Store Connect → add a key
@@ -16,7 +16,7 @@
 #    REACT_APP_* lines listed in frontend/.env.example as Secure variables.
 #    CRA inlines these at `npm run build`, so they must exist in the build env.
 #
-#    EVERY ONE OF THESE FAILS GREEN. A missing value never stops the archive and
+#    Every one of these fails green. A missing value never stops the archive and
 #    never stops the TestFlight upload; it ships a build in which one feature
 #    quietly does not exist. That is the only reason this list is written out:
 #      REACT_APP_MAPTILER_KEY          no basemap: the map says it could not
@@ -101,7 +101,7 @@ workflows:
         APP_STORE_APP_ID: "6781442127"   # numeric ASC app id (Flock Social) — for build-number lookup
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
-        # ROOT-ABSOLUTE ASSET PATHS, NOT RELATIVE ONES. This was "." and CRA
+        # Root-absolute asset paths, not relative ones. This was "." and CRA
         # then wrote ./static/js/main.<hash>.js into index.html. Capacitor
         # serves the bundle from the root of capacitor://localhost and answers
         # any path without an extension with index.html, so the moment the
@@ -137,7 +137,7 @@ workflows:
         script: npm install --no-audit --no-fund
       - name: Check the Google iOS client id against the app's URL scheme
         script: |
-          # CONTINUE WITH GOOGLE FAILS GREEN TWO WAYS, and both builds install
+          # Continue with Google fails green two ways, and both builds install
           # and run. With REACT_APP_GOOGLE_IOS_CLIENT_ID or
           # REACT_APP_GOOGLE_CLIENT_ID unset, the button hides itself
           # (useGoogleAuth.js isGoogleSignInAvailable needs both) and the
@@ -221,8 +221,8 @@ workflows:
         # screen, no price, no store SDK; a server limit is stated without an
         # offer), and every line that points to buying on the web is compiled
         # out (App Store Review Guideline 3.1.1; frontend/src/lib/purchasesBuild.js).
-        # OFF UNTIL THE DEVELOPER ACCOUNT BELONGS TO FLOCK SOCIAL LLC: Apple pays in-app sales to the account's
-        # legal owner, which is still an individual. The release that sells Pro
+        # Off until the developer account belongs to Flock Social LLC: Apple pays in-app sales to
+        # the account's legal owner, which is still an individual. The release that sells Pro
         # through Apple sets iap on both iOS lines again (Pro through Apple's
         # in-app purchase and nothing else); the iap mode, the RevenueCat key
         # step below and frontend/scripts/check-purchase-bundle.js stay ready
@@ -231,7 +231,7 @@ workflows:
         script: REACT_APP_PURCHASES=off npm run build
       - name: Check the RevenueCat key if this build sells Flock Pro
         script: |
-          # A BUILD THAT SELLS PRO WITHOUT ITS STORE KEY SHIPS GREEN. With
+          # A build that sells pro without its store key ships green. With
           # REACT_APP_REVENUECAT_IOS_KEY unset, or set to anything but
           # RevenueCat's public key for the Apple app (appl_...),
           # services/purchases.js finds no store on any device: the Pro sheet
@@ -239,7 +239,7 @@ workflows:
           # and TestFlight all pass. So the key is checked here, against the
           # web build that just inlined it.
           #
-          # THE APP STORE BUILD SELLS, SO IT NEEDS THE KEY. The build line above
+          # The app store build sells, so it needs the key. The build line above
           # runs with REACT_APP_PURCHASES=iap, which bundles the RevenueCat SDK,
           # so this step stops the build unless the key is RevenueCat's Apple
           # one. It reads that from what the build produced, not from the
@@ -251,7 +251,7 @@ workflows:
           # 0. Grepping this file for the flag would also find the review
           # recording's build line.
           #
-          # AND A PRO SHEET WITH NO STORE BEHIND IT STOPS THE BUILD. The Pro
+          # And a pro sheet with no store behind it stops the build. The Pro
           # sheet (components/PaywallSheet.js) is bundled behind the same flag
           # as the SDK, so a build that carries the sheet and not the SDK sells
           # Pro with no way to pay. Without this, such a build would read here
@@ -334,7 +334,7 @@ workflows:
           # flock_web env group (var GOOGLE_SERVICE_INFO_PLIST, base64 of the
           # file) instead of git, under the zero-keys-in-repo policy.
           #
-          # THIS WAS THE MOST DANGEROUS STEP IN THE FILE. When the variable was
+          # This was the most dangerous step in the file. When the variable was
           # absent it wrote a placeholder plist and let the build carry on, so
           # the archive succeeded, the upload succeeded, TestFlight accepted it,
           # the app installed and ran, and push was dead on every device. The
@@ -397,7 +397,7 @@ workflows:
             echo "FIX: regenerate the value with  base64 -i GoogleService-Info.plist  and paste all of it."
             exit 1
           fi
-          # `|| VAR=""` AND NOT `|| echo ""`, WHICH IS NOT THE SAME THING.
+          # `|| VAR=""` AND NOT `|| echo ""`, which is not the same thing.
           # PlistBuddy reports a missing key by exit status, and it also PRINTS
           # its complaint: "Print: Entry, ":API_KEY", Does Not Exist". Which
           # stream that lands on is a detail this script must not depend on,
@@ -439,7 +439,7 @@ workflows:
           # is set: the REACT_APP_FIREBASE_* six are optional (web push only)
           # and an absent one is not evidence of a mismatch.
           #
-          # WHAT THIS CAN AND CANNOT PROVE, so the next reader does not trust it
+          # What this can and cannot prove, so the next reader does not trust it
           # further than it goes. It compares two CLIENT halves. The project that
           # actually decides whether a push arrives is the one the backend's
           # FIREBASE_SERVICE_ACCOUNT belongs to, and that variable lives on
@@ -453,9 +453,9 @@ workflows:
           # build log: the line at the bottom names the project either way, and
           # nothing in it used to say whether anything had agreed with it.
           PLIST_PROJECT=$("$PLIST_BUDDY" -c "Print :PROJECT_ID" "$PLIST" 2>/dev/null) || PLIST_PROJECT=""
-          # AN EMPTY PROJECT_ID IS NOT A PROJECT TO NAME. Without this the skip
-          # branch below prints "Firebase project '', WHICH NOTHING HERE
-          # CHECKED" and exits 0: a green verdict about a plist that does not
+          # AN EMPTY PROJECT_ID is not a project to name. Without this the skip
+          # branch below prints "Firebase project '', which nothing here
+          # checked" and exits 0: a green verdict about a plist that does not
           # say which project it belongs to, which is the one fact the verdict
           # is about. Firebase needs the key to configure at all.
           if [ -z "$PLIST_PROJECT" ]; then
@@ -513,7 +513,7 @@ workflows:
           # list of entitlements is read from App.entitlements rather than typed
           # out, so this check covers whatever the app declares next as well.
           set -eu
-          # TWO DIRECTORIES, AND BOTH ARE REQUIRED (2026-09-08).
+          # Two directories, and both are required.
           #
           # Xcode 16 moved where provisioning profiles live, from
           #   ~/Library/MobileDevice/Provisioning Profiles          (through Xcode 15)
@@ -539,7 +539,7 @@ workflows:
           # syntax error the parser reports far from its cause.
           PROFILE_DIR_OLD="$HOME/Library/MobileDevice/Provisioning Profiles"
           PROFILE_DIR_NEW="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-          # A FILE OF THIS RUN'S OWN, NOT ONE FIXED PATH (2026-10-18). Every
+          # A file of this run's own, not one fixed path. Every
           # profile is decoded here and read back a moment later, and with one
           # shared name two runs on one machine overwrite each other's decode
           # in between: a good profile reads as stale, a stale one as good.
@@ -556,7 +556,7 @@ workflows:
           PLIST_BUDDY="${PLIST_BUDDY:-/usr/libexec/PlistBuddy}"
           WANTED=$(plutil -convert json -o - ios/App/App/App.entitlements \
             | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin).keys()))')
-          # THE GUARD AND THE LOOP READ THE SAME LIST, and they did not before.
+          # The guard and the loop read the same list, and they did not before.
           # `WANTED` is one string and the loop asks one question per WORD in
           # it, which are two different things whenever a word boundary and a
           # character are not the same fact. A key list of nothing but
@@ -569,7 +569,7 @@ workflows:
           set -- $WANTED
           echo "App.entitlements declares: $WANTED"
 
-          # AN EMPTY LIST IS NOT A PASS. The loop below asks one question per
+          # An empty list is not a pass. The loop below asks one question per
           # entitlement, so with nothing to ask it asks nothing, and every
           # profile on disk gets printed as carrying every entitlement this app
           # declares, stale ones included. Measured against this script with an
@@ -725,7 +725,7 @@ workflows:
         # wanted.
         submit_to_testflight: false
   # ---------------------------------------------------------------------------
-  # APPLE 2.1 REVIEW RECORDING, UNATTENDED (2026-09-01)
+  # APPLE 2.1 REVIEW RECORDING, UNATTENDED
   # ---------------------------------------------------------------------------
   # Apple's Guideline 2.1 "Information Needed" reply asks for a screen recording
   # of the app's core flows on iOS, including the location, camera and contacts
@@ -764,7 +764,7 @@ workflows:
   ios-review-recording:
     name: Flock iOS review recording (Simulator, unattended)
     instance_type: mac_mini_m2
-    # Run 13 (2026-09-02) was the first to get past the invite modal and was
+    # Run 13 was the first to get past the invite modal and was
     # killed at 45 minutes with two sessions still to record: ten minutes of
     # setup, ten of reset pass, thirty-plus of shot list, then the cleanup
     # pass and the re-encode. 120 is Codemagic's ceiling.
@@ -916,7 +916,7 @@ workflows:
           xcrun simctl privacy "$UDID" grant location com.flockcorp.flock             || echo "location grant failed; the app will have to ask on camera"
           xcrun simctl location "$UDID" set 39.9526,-75.1652             || echo "location set FAILED; nearby lists will be empty in this take"
           xcrun simctl install "$UDID" ios/output/Build/Products/Debug-iphonesimulator/App.app
-          # Contacts is authorized up front. Run 14 (2026-09-02) left every
+          # Contacts is authorized up front. Run 14 left every
           # permission unset: the location prompt appeared and was accepted on
           # camera, but the contacts request on iOS 18 and later puts up an
           # access sheet drawn by a separate system process, which Maestro can
@@ -968,7 +968,7 @@ workflows:
           echo "Throwaway account for this run: $C. Persistent accounts: $REVIEW_EMAIL_A and $REVIEW_EMAIL_B ($NAME_B)."
           # Every Maestro pass gets the same variables; the flows read the
           # subset they need. They travel as a quoted array, not a word-split
-          # string: run 3 (2026-09-01) failed with "Flow path does not exist:
+          # string: run 3 failed with "Flow path does not exist:
           # .../<the password>" because the value pasted into Codemagic's
           # textarea carried a trailing newline, the unquoted expansion split
           # it into its own word, and Maestro read that word as a flow file.
@@ -986,7 +986,7 @@ workflows:
             -e "NAME_C=$REVIEW_NAME_C"
             -e "NAME_B=$NAME_B"
             -e "REVIEW_RUN=$STAMP"
-            # The demo flows (2026-09-08). Maestro fails a flow that references
+            # The demo flows. Maestro fails a flow that references
             # an undefined env var, so these are always passed even when the
             # Apple flow is the one being filmed; it ignores them.
             -e "DEMO_RUN=$STAMP"
@@ -1010,7 +1010,7 @@ workflows:
           # Reset pass, off camera: puts A back in a state the recording can
           # pass from (unblocks B, removes a leftover flock of this build
           # number) and never fails the build.
-          # The reset and cleanup passes are OFF (2026-09-02). Together they
+          # The reset and cleanup passes are OFF. Together they
           # cost about fifteen minutes of a paid machine (~$1.40 a run) and
           # they only tidy production, which the same work does for free from
           # a laptop: POST /api/flocks/:id/leave as the creator deletes a
@@ -1019,7 +1019,7 @@ workflows:
           xcrun simctl io "$SIM_UDID" recordVideo --codec h264 --force /tmp/flock-review.mp4 &
           REC=$!
           sleep 3
-          # WHICH FLOW GETS FILMED (2026-09-08).
+          # WHICH FLOW GETS FILMED.
           #
           # This ran `.maestro/apple-2-1.yaml` unconditionally, which is the
           # APP REVIEW COMPLIANCE tape: most of its length is report, block,
@@ -1041,7 +1041,7 @@ workflows:
             --debug-output /tmp/maestro-debug/recording \
             $MAESTRO_FLOWS
           RESULT=$?
-          # PRINT THE PER-STEP RESULT INTO THIS LOG WHEN THE SHOT LIST FAILS.
+          # Print the per-step result into this log when the shot list fails.
           # Maestro off a TTY prints one line per flow and nothing else, so
           # three failed runs in a row said only "Element not found: Nest"
           # five minutes in, with no way to tell which step lost the take or
@@ -1061,7 +1061,7 @@ workflows:
               done
             echo "---- files written by maestro ----"
             find /tmp/maestro-debug -type f | sed 's|^|  |' | head -60
-            # THE SCREEN THE STEP GAVE UP ON. Maestro writes the accessibility
+            # The screen the step gave up on. Maestro writes the accessibility
             # hierarchy it was searching for every element lookup, named
             # step-NNN-<command>-<target>.json, and the highest-numbered one in
             # a failed flow IS the failure: it holds every string that WAS on
@@ -1099,10 +1099,9 @@ workflows:
           # creator, delete C if the on-camera deletion did not happen. A and
           # B are never deleted.
           # Re-encode for attachment, here and not in a step of its own: a
-          # later step is skipped when this one exits non-zero, and run 12
-          # (2026-09-02) produced a 464 MB recording with no 720p copy for
-          # exactly that reason. The Simulator writes about 3 Mbps of H.264;
-          # a reviewer has to read the screen, not count pixels: 720 wide,
+          # later step is skipped when this one exits non-zero, and run 12 produced a 464 MB
+          # recording with no 720p copy for exactly that reason. The Simulator writes about 3 Mbps
+          # of H.264; a reviewer has to read the screen, not count pixels: 720 wide,
           # 24 fps, crf 30, no audio track (the Simulator records none). The
           # original stays in the artifacts. Nothing here changes the exit
           # status the shot list earned.

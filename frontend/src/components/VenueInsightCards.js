@@ -6,7 +6,7 @@ import { isNativeShell } from '../lib/nativeShell';
 
 // No LLM anywhere near this file.
 
-// The advisor surface's name, decided 2026-08-19. Title only; body copy stays
+// The advisor surface's name. Title only; body copy stays
 // unbranded. Every user-facing use goes through this constant.
 const FEATURE_NAME = 'Roost';
 

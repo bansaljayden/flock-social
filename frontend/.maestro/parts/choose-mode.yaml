@@ -7,7 +7,7 @@
 # than required: build 38 signed in perfectly as review-b and then failed a
 # required wait for "Nest", because Nest is behind whichever mode you pick.
 #
-# TWO WAYS IN, BECAUSE THE FIRST ONE HAS FAILED TWICE. Each choice is a
+# Two ways in, because the first one has failed twice. Each choice is a
 # <button> whose accessible name is everything inside it run together -- the
 # logo's alt, the heading, the description, the chevron -- so no exact text
 # matches it (build 44: "Element not found: I'm Going Out"), and a wildcard

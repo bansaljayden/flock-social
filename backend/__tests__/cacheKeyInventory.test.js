@@ -135,7 +135,7 @@ test('no inventory row names a cache that has been deleted or renamed', () => {
 test('every inventory row answers the questions, and no row is a shrug', () => {
   const REQUIRED = ['file', 'name', 'kind', 'key', 'callerControls', 'protects',
     'denominator', 'bound', 'verdict', 'why'];
-  const VERDICTS = new Set(['SAFE', 'OPEN', 'FIXED-THIS-ROUND']);
+  const VERDICTS = new Set(['SAFE', 'OPEN', 'FIXED']);
 
   for (const e of INVENTORY) {
     for (const f of REQUIRED) {
@@ -143,7 +143,7 @@ test('every inventory row answers the questions, and no row is a shrug', () => {
         `${e.file}::${e.name} is missing "${f}".\n${HOWTO}`);
     }
     assert.ok(VERDICTS.has(e.verdict),
-      `${e.file}::${e.name} has verdict "${e.verdict}"; use SAFE, OPEN or FIXED-THIS-ROUND.`);
+      `${e.file}::${e.name} has verdict "${e.verdict}"; use SAFE, OPEN or FIXED.`);
     // The `why` line is the whole point of the row — it is what the next round
     // checks instead of re-deriving the map. A one-word "safe" is not that.
     assert.ok(e.why.length >= 40,
@@ -171,6 +171,6 @@ test('the inventory states the rule the four audit rounds converged on', () => {
     .replace(/\s+/g, ' ');
   assert.match(src, /only as good as the part of the key the caller cannot choose/i,
     'the rule this file exists to enforce has been edited out of its own header');
-  assert.match(src, /WHICH PART OF THE KEY CAN THE CALLER PICK/i);
-  assert.match(src, /WHAT DOES A MISS COST/i);
+  assert.match(src, /Which part of the key can the caller pick/i);
+  assert.match(src, /What does a miss cost/i);
 });

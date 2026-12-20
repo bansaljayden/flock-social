@@ -1,4 +1,4 @@
-/** WHAT scripts/check-purchase-bundle.js LOOKS FOR, AND THAT IT FINDS IT. */
+/** WHAT scripts/check-purchase-bundle.js looks for, and that it finds it. */
 const path = require('path');
 
 const check = require(path.join(__dirname, '..', '..', 'scripts', 'check-purchase-bundle.js'));

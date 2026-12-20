@@ -257,7 +257,7 @@ test('the push notification quotes the same amount the API and the column carry'
 });
 
 test('POST answers the bill at the precision the columns hold, so GET cannot disagree', async () => {
-  // Found re-auditing the share fix: the same disease one level up.
+  // The same disease one level up.
   const cases = [
     { sent: { totalAmount: 33.333 }, total: 33.33, tip: 0 },
     { sent: { totalAmount: 100, tipPercent: 18.55 }, total: 100, tip: 18.6 },

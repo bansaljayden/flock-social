@@ -228,7 +228,7 @@ router.get('/',
       }
 
       // routes/admin.js already sets exactly this on GET /reports/:id/image,
-      // which serves THE SAME BYTES to one moderator. The feed hands them to
+      // which serves the same bytes to one moderator. The feed hands them to
       // everyone the author is friends with, and did not. The launch client is
       // a Capacitor web view, so "the cache" is NSURLCache writing an
       // authenticated JSON body into the app container, where it outlives the

@@ -200,7 +200,7 @@ function reset() {
 const DOB = { date_of_birth: '2000-01-01' };
 
 
-test('R3-A2: the 16 spellings are real — every variant still verifies', () => {
+test('the 16 spellings are real — every variant still verifies', () => {
   const token = googleToken();
   const variants = reencodeSignature(token);
   assert.strictEqual(variants.length, 15, 'an RS256 signature has 16 equivalent spellings');
@@ -225,7 +225,7 @@ test('R3-A2: the 16 spellings are real — every variant still verifies', () => 
     'the canonical signature must be identical for all 16 spellings');
 });
 
-test('R3-A2: a re-spelled Google credential is refused', async () => {
+test('a re-spelled Google credential is refused', async () => {
   reset();
   const credential = googleToken({ sub: 'g-victim', email: 'victim@gmail.com' });
 
@@ -244,7 +244,7 @@ test('R3-A2: a re-spelled Google credential is refused', async () => {
   assert.strictEqual(users[0].id, victimId);
 });
 
-test('R3-A2: a re-spelled Apple identity token is refused', async () => {
+test('a re-spelled Apple identity token is refused', async () => {
   reset();
   const identityToken = appleToken({ sub: 'a-victim', email: 'victim@icloud.com' });
 
@@ -259,7 +259,7 @@ test('R3-A2: a re-spelled Apple identity token is refused', async () => {
   assert.strictEqual(users.length, 1);
 });
 
-test('R3-A2: both providers are covered by the same mechanism, keyed apart', async () => {
+test('both providers are covered by the same mechanism, keyed apart', async () => {
   reset();
   const claims = { sub: 'shared-sub', iat: 1700000000, exp: 1700003600, aud: 'x' };
   const raw = `${'a'.repeat(20)}.${'b'.repeat(20)}.${'c'.repeat(342)}`;
@@ -281,7 +281,7 @@ test('R3-A2: both providers are covered by the same mechanism, keyed apart', asy
 });
 
 
-test('R3-A1: an entry outlives the token\'s FULL acceptance window', () => {
+test('an entry outlives the token\'s FULL acceptance window', () => {
   // Google's window: exp = iat + 3600, and google-auth-library accepts until
   // exp + CLOCK_SKEW_SECS_ (300). ~65 minutes, against a 15-minute cache.
   const now = Date.now();
@@ -318,7 +318,7 @@ test('R3-A1: an entry outlives the token\'s FULL acceptance window', () => {
   assert.ok(oauthIdentityWasUsed(noExpKey, now + 65 * 60 * 1000));
 });
 
-test('R3-A1: a Google credential is still refused an hour into its life', async () => {
+test('a Google credential is still refused an hour into its life', async () => {
   reset();
   // Driven over HTTP with a token whose `exp` is an hour out, then checked
   // through the cache at the moment the old cap would have dropped it.

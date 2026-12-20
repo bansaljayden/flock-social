@@ -380,7 +380,7 @@ export default function AddFriends({
       );
     };
 
-    // INVITE A FRIEND, where a search comes up empty: before anything is typed
+    // The invite, where a search comes up empty: before anything is typed
     // (when nobody is suggested) and after a search that found nobody. On a new
     // app most of a new account's friends are not on Flock yet. The same
     // handler as the header's Invite, and it waits for the code it sends.

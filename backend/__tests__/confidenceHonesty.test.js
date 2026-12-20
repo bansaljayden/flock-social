@@ -468,7 +468,7 @@ test('no invented confidence constant survives anywhere in the serving path', ()
 // often a card is right, so it is never published as accuracy.
 
 const { REAL_READINGS_MEASURED, artifactFigure, servedConfidence, noCurveFallbackResponse, NOWCAST_WEIGHTS } = mlPredictor._internals;
-// The served artifact since 3.0.0-starling (2026-11-28); 2.8.0-starling's figure stays in the table.
+// The served artifact since 3.0.0-starling; 2.8.0-starling's figure stays in the table.
 const REAL_VERSION = '3.0.0-starling';
 const PREVIOUS_VERSION = '2.8.0-starling';
 // The artifact on disk, under the version the table names.
@@ -697,7 +697,7 @@ test('every number whose only figure describes generated readings publishes unme
   // their own words, so none can be republished as a live figure.
   const I = mlPredictor._internals;
   // 3.0.0-starling's zero-curve and fallback-table records were measured on
-  // real readings (2026-11-28): dated before the readings were generated, and
+  // real readings: dated before the readings were generated, and
   // still never published as accuracy.
   for (const record of [I.ZERO_CURVE_ALSO_MEASURED[REAL_VERSION].population, I.NO_CURVE_FALLBACK_POPULATION]) {
     for (const d of datesIn(record)) assert.ok(d <= LAST_REAL_DAY, `${d}: ${record}`);

@@ -247,7 +247,7 @@ describe('claims a chat screen must not make', () => {
     expect(appSource.match(/<StatusLine status="sending" \/>/g)).toHaveLength(2);
     expect(statusLineSource).toMatch(/sending: 'Sending',/);
     expect(messageRowSource).toMatch(/opacity: pending \? 0\.6 : 1,/);
-    // It is asked of EVERY row in flight, not just the newest, ON BOTH SCREENS.
+    // It is asked of EVERY row in flight, not just the newest, on both screens.
     CHAT_SCREENS.forEach(([name, src]) => {
       expect({ name, ok: /if \(m\.pending\) return <StatusLine status="sending" \/>;/.test(src) })
         .toEqual({ name, ok: true });

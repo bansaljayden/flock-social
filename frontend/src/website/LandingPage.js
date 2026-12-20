@@ -663,7 +663,7 @@ export default function LandingPage() {
       </section>
 
       {/* ---------------- venues ----------------
-          EVERY LINE WAS CHECKED AGAINST THE BACKEND. A free venue account:
+          Every line was checked against the backend. A free venue account:
           GET /incoming-flocks (flocks with the venue in their vote, seven days
           ahead), POST /promotions + GET /public-promotions/:placeId (deals on the
           card), events through GET /public-events/:placeId (verified venues

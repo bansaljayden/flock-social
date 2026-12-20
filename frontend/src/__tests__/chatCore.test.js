@@ -616,7 +616,7 @@ describe('MessageRow gestures: 350ms and 48px, reported and not handled', () => 
     expect(onSwipeReply.mock.calls[0][0].id).toBe(41);
   });
 
-  it('follows the finger without re-rendering on every move (2026-11-14)', () => {
+  it('follows the finger without re-rendering on every move', () => {
     /* The row writes its own transform now; the only commits in a whole gesture are the
        drag class going on and off. */
     let commits = 0;

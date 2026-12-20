@@ -1,13 +1,13 @@
 /*
  * STREAM CARDS: the stylesheet.
  *
- * WHAT THIS IS. The keyframes, the focus rings, the reduced-motion guards and
+ * What this is. The keyframes, the focus rings, the reduced-motion guards and
  * the eight new colour tokens for the cards and system rows that live inside
  * the chat message stream. Everything the cards can say with an inline style
  * object is said there, the way the rest of this repo does it. This file holds
  * only what an inline style cannot express.
  *
- * WHAT IT REPLACES. Nothing of its own. It is the stylesheet half of the six
+ * What it replaces. Nothing of its own. It is the stylesheet half of the six
  * card components in this folder, which between them replace the stack of
  * banners that sits today between the chat header and the first message: the
  * 40pt plan bar, the 72pt venue banner, the pinned bill bar, the ghost commit
@@ -16,7 +16,7 @@
  * Snapchat spends zero there, so these move into the stream as events, which
  * is where CHAT-REBUILD-PLAN.md puts them.
  *
- * THE TEN NEW TOKENS, and why each one is new rather than an existing token
+ * The ten new tokens, and why each one is new rather than an existing token
  * reused. index.css already carries --bg-card-solid, --border-color and the
  * --accent-green-* and --accent-red-* pairs, and seven of the ten below could
  * have been written as aliases of those. They are not, because a card in the stream is a

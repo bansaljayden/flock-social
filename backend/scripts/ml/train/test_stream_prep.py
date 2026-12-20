@@ -120,7 +120,7 @@ def write_export(folder: Path, cold: bool = True, late_holdout_live: date = None
     rest_weekly = [weekly[i] for i in order[first:]]
 
     start = date(2025, 11, 1)
-    # Venue 8's one non-zero reading falls after the cutoff (2025-11-17).
+    # Venue 8's one non-zero reading falls after the cutoff.
     realtime = [(venues[7], date(2025, 11, 30), 5), (venues[7], date(2025, 11, 3), 9)]
     seen = {(8, date(2025, 11, 30), 5), (8, date(2025, 11, 3), 9)}
     while len(realtime) < 40_000 - len(weekly):
@@ -362,7 +362,7 @@ def gated_metadata(e: Export) -> Path:
     gated = e.root / 'gated_metadata.json'
     if not gated.exists():
         # With the label-trust record a run prepared under the current
-        # quarantine carries (2026-11-27); without it the refit is refused.
+        # quarantine carries; without it the refit is refused.
         trust = {'quarantine': {'quarantine_sha256': features_io.quarantine_sha256(), 'policy': 'refuse'},
                  'repetition': {'policy': 'refuse'}}
         gated.write_text(json.dumps({'ship_gate': {'overall_pass': True}, 'model_version': 'v-test',
@@ -385,7 +385,7 @@ class Skip(Exception):
 
 
 def test_both_paths_refuse_an_export_holding_a_quarantined_reading_before_writing_anything():
-    # The label quarantine (check_label_trust, 2026-11-27) is called by main()
+    # The label quarantine (check_label_trust) is called by main()
     # itself, before either path reads a row: one live row moved into the
     # window must stop the in-memory run and the streamed run alike, with no
     # pickle and no metadata left behind.
@@ -469,7 +469,7 @@ def digest(out: Path) -> dict:
         # were written against the file as it was before (gated_metadata).
         meta['final_refit']['gated_metadata_sha256'] = hashlib.sha256(
             json.dumps({'ship_gate': {'overall_pass': True}, 'model_version': 'v-test'}).encode('utf-8')).hexdigest()
-    # label_trust (2026-11-27) is written by check_label_trust, which the
+    # label_trust is written by check_label_trust, which the
     # pre-refactor code never ran; its values are pinned in
     # test_label_quarantine.py. With it set aside, every other byte still has
     # to match the goldens.
@@ -477,7 +477,7 @@ def digest(out: Path) -> dict:
     got = {'model_metadata.json': hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()}
     for f in ('features_train.pkl', 'features_holdout.pkl'):
         data = features_io.load_features(out / f, mmap=False)
-        # The label-trust stamp (2026-11-27) is pinned in test_label_quarantine.py.
+        # The label-trust stamp is pinned in test_label_quarantine.py.
         got.update({f'{f}:{k}': fingerprint(v) for k, v in data.items() if k != features_io.LABEL_TRUST_KEY})
     return got
 

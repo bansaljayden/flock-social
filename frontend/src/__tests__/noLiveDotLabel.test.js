@@ -265,8 +265,8 @@ describe('the crowd forecast, rendered with the payloads that used to earn LIVE'
     expect(pulsing).toHaveLength(0);
   };
 
-  // The source line under the dial went with the app's fine print
-  // (2026-11-28); the label beside the dial carries the qualifier now.
+  // The source line under the dial went with the app's fine print; the label beside the dial carries
+  // the qualifier now.
   const dialLabel = (container) => Array.from(container.querySelectorAll('p')).find((p) => /^Steady( · |$)/.test(p.textContent));
 
   test('the model\'s own fresh number: the label says it is Flock\'s estimate, and nothing says live', () => {

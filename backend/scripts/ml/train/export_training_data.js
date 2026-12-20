@@ -467,8 +467,7 @@ function feedbackCellToTrainingRow(cell, crowdMap) {
       venue_id: meta.venue_id,
       day_of_week: meta.day_of_week,
       hour: meta.hour,
-      // From the report's OWN venue-local date. Not a guess and not the
-      // insert-time UTC month audit finding 5 was about.
+      // From the report's own venue-local date, not the insert-time UTC month.
       month,
       season: getSeason(month),
       is_holiday: isHoliday(meta.local_date),
@@ -778,7 +777,7 @@ async function preflight(db, log = console.log) {
     }
   }
 
-  // the event-provenance census, said out loud on every export.
+  // The event-provenance census, said out loud on every export.
   const events = await eventProvenanceCensus(db, optional);
   if (events.total > 0) {
     const share = ((events.zeroEventRows / events.total) * 100).toFixed(1);
@@ -1144,7 +1143,7 @@ async function runExport({ pool, outDir = __dirname, log = console.log, includeH
           rowToCsv,
           baselineAggregateSql: BASELINE_AGGREGATE_SQL,
           write,
-          // whether migration 044's provenance column is there to
+          // Whether migration 044's provenance column is there to
           // read. Probed once in preflight, not once per city.
           optional: pre.ownerContext,
           venueClause: harvestedClause('v', includeHarvested),
@@ -1338,7 +1337,7 @@ module.exports = {
   HOLDOUT_CITIES,
   UNDECLARED_WEEKLY_MESSAGE,
   FETCH_SIZE,
-  // An earlier change — venue_feedback as a label source.
+  // venue_feedback as a label source.
   FEEDBACK_LABEL_SOURCE,
   FEEDBACK_ENABLE_ENV,
   FEEDBACK_CROWD_MAP_ENV,
@@ -1356,11 +1355,11 @@ module.exports = {
   feedbackCensus,
   exportFeedbackCity,
   newFeedbackCounters,
-  // event provenance carried rather than fabricated.
+  // Event provenance carried rather than fabricated.
   boolField,
   eventsObserved,
   eventProvenanceCensus,
-  // the etype vocabulary, and the census that names what sits outside it.
+  // The etype vocabulary, and the census that names what sits outside it.
   EVENT_TYPE_VOCABULARY,
   eventTypeCensus,
 };

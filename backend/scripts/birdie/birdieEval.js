@@ -566,7 +566,7 @@ genaiMod.GoogleGenAI = function EvalGenAI(opts) {
     } catch (err) {
       record.ms = RealDate.now() - t0;
       record.error = `${err.status || err.name || ''} ${String(err.message || '').slice(0, 200)}`.trim();
-      // The route may send this call once more (THE ROUTE'S OWN RETRY, above).
+      // The route may send this call once more.
       if (ownDeadline(err)) noteStall(null);
       throw err;
     } finally {
@@ -838,7 +838,7 @@ function summarize(results, meta) {
   const stalls = calls.filter((c) => c.ms > deadline || (c.error && /abort|timed? ?out/i.test(c.error) && c.ms >= deadline - 50));
   const probes = calls.map((c) => c.retryProbe).filter(Boolean);
   // Calls lost to the deadline, replayed ones included, and the route's own
-  // retries of them (THE ROUTE'S OWN RETRY, above).
+  // retries of them.
   const lostToDeadline = (c) => !c.response && /abort|timed? ?out/i.test(String(c.error || ''));
   const retries = calls.filter((c) => c.retryOf != null);
   const retryAnswered = retries.filter((c) => c.response).length;

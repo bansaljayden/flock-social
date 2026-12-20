@@ -68,7 +68,7 @@ appId: com.flockcorp.flock
     index: 0
     optional: true
 - waitForAnimationToEnd
-# Move the year wheel to an earlier year. Run 4 (2026-09-02) showed the wheel
+# Move the year wheel to an earlier year. Run 4 showed the wheel
 # exposes no row text Maestro can scroll toward: scrollUntilVisible on
 # "19xx|200x|201x" timed out and the signup was refused for the missing date.
 # So the wheel is swiped blind, finger moving DOWN, which on an iOS picker

@@ -87,8 +87,8 @@ describe('the sign-in screens name no button they do not have', () => {
   });
 });
 
-// The explainer lines under these headings went with the fine print
-// (2026-11-28). What stays is what the owner needs to read the screen right.
+// The explainer lines under these headings went with the fine print. What stays is what the owner
+// needs to read the screen right.
 describe('the dashboard says what its words mean', () => {
   test('the Events tab heads the flocks list in plain words, with no explainer under it', () => {
     const at = DASH.indexOf('Flocks with you in their vote</h3>');

@@ -15,7 +15,7 @@ function rankOf(tier) {
     : null;
 }
 
-// TWO PLANS, THREE STORED VALUES (VENUE-PRICING.md section 4). A venue has a
+// Two plans, three stored values (VENUE-PRICING.md section 4). A venue has a
 // free account or Roost. `premium` was a $35 plan that was retired before
 // anything could sell it. It stays a value the tier columns may hold, so no
 // migration rewrites venue_profiles.tier and a comp written with the old word
@@ -44,7 +44,7 @@ function venueBillingEnabled() {
 // The statuses that KEEP a tier.
 const GRANT_LIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
-// ROOST HAS A PRICE FROM THIS MOMENT (Terms 9.6): the start of September 25,
+// Roost has a price from this moment (Terms 9.6): the start of September 25,
 // 2026, New York time, where both live markets are. A venue account created
 // before it signed up under Terms that said nothing in the dashboard costs
 // money and promised at least 30 days' notice at the account's email before
@@ -66,7 +66,7 @@ function noticeWindowOpen(row, now) {
   return !(until <= (typeof now === 'number' ? now : Date.now()));
 }
 
-// A GRANT BELONGS TO ONE VENUE (migration 119). venue_subscriptions is keyed on
+// A grant belongs to one venue (migration 119). venue_subscriptions is keyed on
 // the owner's account, and a claim can be re-pointed at another Google listing
 // (PUT /api/venue-profile resets verified, and the new listing can be verified
 // in turn). A plan bought, or a comp given, for venue A was then served to
@@ -84,7 +84,7 @@ function grantForAnotherListing(row) {
   return bound !== (row.place_id ?? null);
 }
 
-// A STRIPE GRANT IS JUDGED ON THE CLAIM AS IT IS NOW. The writer keeps the
+// A Stripe grant is judged on the claim as it is now. The writer keeps the
 // cache at free while the claim is unverified (services/venueBilling.js
 // SYNC_SQL), and nothing raised it when the claim was verified afterwards: a
 // plan made by hand for a claim still waiting on verification, or for a claim
@@ -212,7 +212,7 @@ function requireVenueTier(minTier) {
   if (minRank === null) throw new Error(`requireVenueTier: unknown tier "${minTier}"`);
 
   return async (req, res, next) => {
-    // NOT INSIDE THE TRY, and neither is the allow path below. `return next()`
+    // Not inside the try, and neither is the allow path below. `return next()`
     // used to sit inside it, which put every downstream failure inside the scope
     // of a catch whose only sensible answer is "upgrade your plan". Measured
     // rather than assumed: express 4 wraps each layer in its own try and turns a
@@ -246,7 +246,7 @@ function requireVenueTier(minTier) {
   };
 }
 
-// THE SAME DECISION, FOR A CALLER THAT CANNOT BE THE MIDDLEWARE. Two today,
+// The same decision, for a caller that cannot be the middleware. Two today,
 // both in table monitoring: routes/sensors.js gates its table routes AFTER its
 // own verified-owner check and puts `has_tables` on the upgrade refusal (so
 // the dashboard can show the lock to a free venue that has tables without

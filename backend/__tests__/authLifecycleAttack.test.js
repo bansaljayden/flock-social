@@ -337,7 +337,7 @@ pool.query = async (text, params = []) => {
       }],
     });
   }
-  // A revoke also drops the device rows (2026-09-04): the client's own
+  // A revoke also drops the device rows: the client's own
   // unregister cannot authenticate with a dead token.
   if (sql === 'DELETE FROM device_tokens WHERE user_id = $1') return ok({ rows: [], rowCount: 0 });
   if (sql.startsWith('DELETE FROM password_reset_requests')) return ok({ rows: [], rowCount: 0 });
@@ -467,7 +467,7 @@ function reset() {
   nextId = 1; disconnectedRooms = []; sentMail = []; unknownQueries = []; understoodQueries = 0;
   banLookupThrows = false; verifyWrites = 0;
   authRouter.__testing.clearUnderageAttempts();
-  // The access-token branch is single-use as of R5-H2, and several tests below present
+  // The access-token branch is single-use, and several tests below present
   // the same short literal ('tok').
   authRouter.__testing.clearOauthIdentityClaims();
 }
@@ -1820,7 +1820,7 @@ test('H2 — a Google access token is single-use, and the nonce flag covers both
     'the same access token minted a second session, and with it a second fresh iat');
   assert.strictEqual(users.length, 1, 'the replay created a second row');
 
-  // Parallel, not just sequential — the R4-A1 shape. Ten simultaneous
+  // Parallel, not just sequential — the shape. Ten simultaneous
   // presentations of one captured token must yield exactly one session.
   reset();
   const par = { sub: 'g-par', email: 'par@example.com', email_verified: true, name: 'Par' };
@@ -1852,7 +1852,7 @@ test('H2 — a Google access token is single-use, and the nonce flag covers both
   assertQueriesUnderstood(2);
 });
 
-// The round-16 squat, run the way it still worked.
+// The squat, run the way it still worked.
 test('H3 — a squat whose verification link gets clicked is handed over stripped', async () => {
   reset();
   // 1. The attacker registers the victim's address. Unverified, so gated.

@@ -172,7 +172,7 @@ describe('the host, on a plan still being made', () => {
     }
     expect(screen.getByRole('button', { name: /^Change the venue/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Copper Finch/, pressed: false })).toBeInTheDocument();
-    // Lock it in. Its explainer sentence went with the fine print (2026-11-28).
+    // Lock it in. Its explainer sentence went with the fine print.
     expect(screen.queryByText(/Locking it in tells everyone/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Lock it in' }));
     expect(p.confirmFlockPlan).toHaveBeenCalledWith(41);

@@ -392,7 +392,7 @@ def assert_weighting_matches_provenance(sample_weight, is_realtime, provenance,
 
 
 # ---------------------------------------------------------------------------
-# Masked copies of the realtime rows (FLOCK_LIVE_MASK_COPIES, 2026-11-27)
+# Masked copies of the realtime rows (FLOCK_LIVE_MASK_COPIES)
 # ---------------------------------------------------------------------------
 # prepare_features.append_live_mask_copies may append, after the matrix's own
 # rows, copies of its realtime rows with the reading-based live features at the
@@ -524,7 +524,7 @@ def assert_masked_copies(masked_copy, X, feature_cols, is_realtime, per_row, cel
 # ---------------------------------------------------------------------------
 # Per-fold category baselines — the consuming half of RETRAIN.md's lever 2
 # ---------------------------------------------------------------------------
-# THE LEAK THIS CLOSES, and the exact sense in which it closes it.
+# The leak this closes, and the exact sense in which it closes it.
 #
 # `category_baseline` and `refined_category_baseline` are means of `busyness_pct`
 # — the label. prepare_features.py fits both on the whole training frame and
@@ -540,7 +540,7 @@ def assert_masked_copies(masked_copy, X, feature_cols, is_realtime, per_row, cel
 # estimate. The ship gate is untouched: it runs on the separate holdout cities,
 # whose category features were built from training rows only.
 #
-# THE FORMULATION, AND WHY THIS ONE AND NOT THE CHEAP ONE. Inside a fold the map
+# The formulation, and why this one and not the cheap one. Inside a fold the map
 # must be ONE value per cell, shared by that fold's training and validation rows
 # alike. The tempting substitute — one leave-one-city-out map computed once,
 # each row reading (cell_sum - own_city_sum) / (cell_n - own_city_n) — is not
@@ -553,8 +553,8 @@ def assert_masked_copies(masked_copy, X, feature_cols, is_realtime, per_row, cel
 # why the fix below is validated against a held-out population instead. See
 # prepare_features.build_category_cell_aggregates and RETRAIN.md lever 2.
 #
-# THE POPULATION TRAP THIS ALREADY FELL INTO ONCE, AND THE ASSERTION THAT MAKES
-# IT UNREPEATABLE. The first version of these statistics was aggregated after the
+# The population trap this already fell into once, and the assertion that makes
+# it unrepeatable. The first version of these statistics was aggregated after the
 # serving-population filter, because row_cell/row_group are positional indexes
 # into X and X is the filtered matrix. But the map being replaced is fitted
 # BEFORE that filter, on 3,516,876 rows rather than 1,934,988. Measured on the shipped
@@ -1052,10 +1052,9 @@ def assert_group_disjoint(cv, X, y, groups) -> LocoFolds:
 # XGBRegressor.fit(RowChunks(...), None), which builds XGBoost's quantile matrix
 # from the chunks, and predict_rows predicts chunk by chunk.
 #
-# Exact, not an approximation, and measured before it was used (2026-11-25,
-# XGBoost 3.2, the November registered features, 3,533,480 rows x 104): the same
-# cut points, booster bytes and predictions as fitting the whole in-memory
-# matrix, for 1, 4, 16 and 5 uneven chunks, for a leave-one-city-out fold with
+# Exact, not an approximation, and measured before it was used (XGBoost 3.2, the November registered
+# features, 3,533,480 rows x 104): the same cut points, booster bytes and predictions as fitting the
+# whole in-memory matrix, for 1, 4, 16 and 5 uneven chunks, for a leave-one-city-out fold with
 # its category refit, and for the early-stopping fit; and a 20-tree run of this
 # file wrote the same best_model.pkl booster and model_metadata.json with X in
 # the pickle and beside it. test_iter_train.py pins it on a fixture, at chunk
@@ -1315,7 +1314,7 @@ def evaluate_city_cv(model, X, y, folds, baseline, y_actual, sample_weight, clam
     else:
         overall = _metrics(np.asarray(y_actual)[report_rows], absolute[report_rows])
     # Per-fold numbers, so a fold that is a whole city of 48 rows is visible as
-    # noise instead of being blended into the headline (audit finding 16). Below
+    # noise instead of being blended into the headline. Below
     # the floor the row count is still reported; the metrics are not, because a
     # 48-row R2 is not a measurement.
     city_metrics = {}
@@ -1512,10 +1511,9 @@ PARAM_DIST = {
 }
 SEARCH_ITERATIONS = 24
 
-# The model's size, changed only by an explicit switch. The November runbook
-# (2026-11-25) chooses depth and tree count with the capacity probe on training
-# cities, and the choice reaches every candidate and the final refit through
-# these two variables. Unset, FIXED_PARAMS stands. Only the size moves: the
+# The model's size, changed only by an explicit switch. The November runbook chooses depth and tree
+# count with the capacity probe on training cities, and the choice reaches every candidate and the
+# final refit through these two variables. Unset, FIXED_PARAMS stands. Only the size moves: the
 # learning rate and every other setting stay as registered.
 SIZE_SWITCHES = {
     'FLOCK_MAX_DEPTH': ('max_depth', 1, 16),

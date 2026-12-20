@@ -11,9 +11,9 @@ const { evaluateSession } = require('../sockets/handlers');
 const crowdRouter = require('../routes/crowd');
 const { feedbackWindow } = crowdRouter.__testables;
 
-// --- B3-2: hour window wraps instead of clamping ---------------------------
+// --- Hour window wraps instead of clamping ---------------------------
 
-test('B3-2: an hour-23 report and an hour-0 read share a window across the day boundary', () => {
+test('an hour-23 report and an hour-0 read share a window across the day boundary', () => {
   // The window AROUND Friday 23:00 includes Saturday 00:00 …
   assert.deepStrictEqual(feedbackWindow(5, 23), [[5, 22], [5, 23], [6, 0]]);
   assert.deepStrictEqual(feedbackWindow(6, 0), [[5, 23], [6, 0], [6, 1]]);
@@ -22,7 +22,7 @@ test('B3-2: an hour-23 report and an hour-0 read share a window across the day b
   assert.deepStrictEqual(feedbackWindow(0, 0), [[6, 23], [0, 0], [0, 1]]);
 });
 
-test('B3-2: no window computation in crowd.js clamps at the day edge any more', () => {
+test('no window computation in crowd.js clamps at the day edge any more', () => {
   const raw = fs.readFileSync(path.join(__dirname, '..', 'routes', 'crowd.js'), 'utf8');
   // Every feedback lookup now goes through feedbackWindow; none may clamp.
   const src = raw.split('\n').filter((l) => !l.trimStart().startsWith('//')).join('\n');
@@ -36,9 +36,9 @@ test('B3-2: no window computation in crowd.js clamps at the day edge any more', 
     'the batch feedback read keys on per-venue (place, day, hour) tuples');
 });
 
-// --- B3-3: one token-version rule, exported and shared ----------------------
+// --- One token-version rule, exported and shared ----------------------
 
-test('B3-3: tokenVersionOf semantics — a missing or non-integer version reads as 0', () => {
+test('tokenVersionOf semantics — a missing or non-integer version reads as 0', () => {
   assert.strictEqual(tokenVersionOf(0), 0);
   assert.strictEqual(tokenVersionOf(3), 3);
   assert.strictEqual(tokenVersionOf(undefined), 0);
@@ -48,7 +48,7 @@ test('B3-3: tokenVersionOf semantics — a missing or non-integer version reads 
   assert.strictEqual(tokenVersionOf(NaN), 0);
 });
 
-test('B3-3: issued/current are the same rule applied to claim and row', () => {
+test('issued/current are the same rule applied to claim and row', () => {
   assert.strictEqual(issuedTokenVersion({ tv: 4 }), 4);
   assert.strictEqual(issuedTokenVersion({}), 0);
   assert.strictEqual(issuedTokenVersion(undefined), 0);
@@ -57,7 +57,7 @@ test('B3-3: issued/current are the same rule applied to claim and row', () => {
   assert.strictEqual(currentTokenVersion(undefined), 0);
 });
 
-test('B3-3: the socket revalidation verdict agrees with the middleware rule on every value shape', () => {
+test('the socket revalidation verdict agrees with the middleware rule on every value shape', () => {
   const values = [undefined, 0, 1, 2, '1', 1.5];
   for (const tv of values) {
     for (const rowVersion of values) {
@@ -73,7 +73,7 @@ test('B3-3: the socket revalidation verdict agrees with the middleware rule on e
   }
 });
 
-test('B3-3: neither former call site carries a private copy of the comparison', () => {
+test('neither former call site carries a private copy of the comparison', () => {
   const handlersSrc = fs.readFileSync(path.join(__dirname, '..', 'sockets', 'handlers.js'), 'utf8');
   const checkinSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'checkin.js'), 'utf8');
 
@@ -91,18 +91,18 @@ test('B3-3: neither former call site carries a private copy of the comparison', 
     'tryAuth compares with the shared helpers');
 });
 
-// --- B3-4: POST /api/feedback stays off UNVERIFIED_DENY — pinned with its premise
+// --- POST /api/feedback stays off UNVERIFIED_DENY — pinned with its premise
 
 function gateReq(method, baseUrl, reqPath = '/') {
   return { method, baseUrl, path: reqPath };
 }
 
-test('B3-4: an unverified account may still submit post-hangout feedback', () => {
+test('an unverified account may still submit post-hangout feedback', () => {
   assert.strictEqual(unverifiedBlocked(gateReq('POST', '/api/feedback')), false,
     'POST /api/feedback must not be on UNVERIFIED_DENY — see the decision note above the list');
 });
 
-test('B3-4: the premise holds — the flock leg to verified=true stays denied to unverified accounts', () => {
+test('the premise holds — the flock leg to verified=true stays denied to unverified accounts', () => {
   // The feedback decision is only sound while an unverified account cannot manufacture
   // the flock-membership evidence VERIFIED_PRESENCE_SQL accepts.
   assert.strictEqual(unverifiedBlocked(gateReq('POST', '/api/flocks')), true);

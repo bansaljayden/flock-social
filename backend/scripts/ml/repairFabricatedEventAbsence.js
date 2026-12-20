@@ -1,4 +1,4 @@
-// WHAT WENT WRONG. The event-provenance work that day taught both collectors
+// What went wrong. The event-provenance work that day taught both collectors
 // to stamp events_observed and events_unavailable_reason, which was the point,
 // and left the SEVEN enrichment columns beside them unnamed in the INSERT. Their
 // defaults are `false`, `false`, `0` and `0`, so every row written that day

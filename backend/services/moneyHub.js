@@ -63,7 +63,7 @@ const EXPENSE_KINDS = ['infrastructure', 'tooling', 'legal', 'other'];
 const EXPENSE_CADENCES = ['monthly', 'quarterly', 'yearly', 'usage', 'one_time'];
 const EXPENSE_LIST_LIMIT = 500;
 // A quarter ahead: a yearly bill shows up three months out, not two
-// (2026-10-03, was 60).
+// (was 60).
 const RENEWAL_WINDOW_DAYS = 90;
 // The totals under the renewals list: what is due in the next week, month
 // and quarter, in dollars.
@@ -93,7 +93,7 @@ const CODE_LINE_LOOKALIKE = {
   'besttime-subscription': /best ?time/i,
   sportsdb: /sports ?db/i,
   'apple-developer': /apple developer|developer program/i,
-  // Cloudflare is the registrar (RDAP, 2026-09-29); Porkbun stays for a row
+  // Cloudflare is the registrar (RDAP); Porkbun stays for a row
   // typed before that was checked.
   domain: /flockcorp|porkbun|cloudflare|\bdomain\b/i,
   'google-cloud': /google cloud|\bgcp\b|cloud billing/i,
@@ -346,7 +346,7 @@ function expenseFromRow(r) {
     // like every other row and subtracted from every total it lands in.
     isCredit: r.is_credit === true,
     // Migration 117. The day a bill whose renewal is turned off stops: see
-    // THE END OF A BILL below.
+    // "The end of a bill" below.
     endsOn: r.ends_on ? String(r.ends_on).slice(0, 10) : null,
     updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
   };
@@ -564,7 +564,7 @@ function mergeIntoStored(stored, item) {
   return merged;
 }
 
-// TWO IMPORTS AT ONCE. The match below locks a row that exists; it cannot lock
+// Two imports at once. The match below locks a row that exists; it cannot lock
 // one that does not exist yet, so two pastes of the same new bill would each
 // find nothing. The unique key settles it: the second insert waits for the
 // first to commit, does nothing, and this reads the bill again (a new statement
@@ -829,7 +829,7 @@ function billJumps(reconciled) {
     if (!prev || !(prev.usdPerMonth > 0) || !Number.isFinite(Number(l.usdPerMonth))) continue;
     const now = Number(l.usdPerMonth);
     // Compared unrounded and rounded only for the words: 25.49% read as 25
-    // and stayed quiet (review 2026-10-03).
+    // and stayed quiet.
     const exactPct = ((now - prev.usdPerMonth) / prev.usdPerMonth) * 100;
     if (exactPct <= BILL_JUMP_PCT) continue;
     const pct = Math.round(exactPct);
@@ -1031,8 +1031,8 @@ function runRateWith(codeLines, expenses, running) {
 }
 
 function buildCostPicture({ expenses = [], reconciled = null, month }) {
-  // Still being charged today: active, and not past an end date (THE END OF A
-  // BILL). Everywhere below that asked whether a row was active asks this.
+  // Still being charged today: active, and not past an end date. Everywhere below that asked whether a
+  // row was active asks this.
   const today = month.todayYmd;
   const running = (x) => isRunning(x, today);
   // Only a row that is itself counted may take a code line out of the total: running, and
@@ -1047,7 +1047,7 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
 
   const lines = [];
   // Code lines whose month is already paid by a stopped row that replaced
-  // them (see THIS MONTH IS WHAT WAS PAID below).
+  // them.
   const coveredThisMonth = new Set();
   // Code lines an active bill really pays for each month: dollars, not a credit, above
   // $0, recurring.
@@ -1146,7 +1146,7 @@ function buildCostPicture({ expenses = [], reconciled = null, month }) {
     [cats, 'perMonthCents', perMonthTotal], [cats, 'thisMonthCents', thisMonthCents],
   ]) roundRowsToTotal(rows, field, total);
 
-  // The bills set to end, soonest first (THE END OF A BILL), each with what the burn does
+  // The bills set to end, soonest first, each with what the burn does
   // the day it goes, and the burn once they have all gone.
   const labelOf = (x) => (x.product ? `${x.vendor}, ${x.product}` : x.vendor);
   const codeLines = lines.filter((l) => l.origin !== 'expense');
@@ -2581,8 +2581,7 @@ async function readBestTime() {
 // the calendar month the allowance runs on, the rule the command-line check
 // prints too. None of it is read from BestTime, and the payload says where
 // each part came from. A plan whose line carries endedOn has ended, so it
-// carries that day and no allowance, cycle or reset date (THE PLAN ENDED,
-// above).
+// carries that day and no allowance, cycle or reset date.
 function statedBestTimePlan(now = new Date()) {
   const terms = besttime.STATED_PLAN;
   const line = costModel.FIXED_MONTHLY.find((e) => e.id === terms.costLineId) || null;
@@ -2726,7 +2725,7 @@ async function readServedBandAccuracy(db = pool, { windowDays = MODEL_WINDOW_DAY
     withinOneBand: enough ? within : null,
     percent: enough ? Math.round((within / matched) * 1000) / 10 : null,
     // The exact band on the same pairs, withheld the same way. Printed beside
-    // the share above, never after it alone: see THE EXACT LEVEL BESIDE IT.
+    // the share above, never after it alone: see "The exact level beside it".
     exactBand: enough ? exact : null,
     exactPercent: enough ? Math.round((exact / matched) * 1000) / 10 : null,
     // How many of the pairs the venue's own curve made (curve_offset); the rest the
@@ -2834,7 +2833,7 @@ function readServing({ predictor = null } = {}) {
     const p = predictor || require('./mlPredictor');
     const c = p && typeof p.predictionCoverage === 'function' ? p.predictionCoverage() : null;
     return {
-      // model_when_fresh is the November retrain's mix (2026-11-05): the
+      // model_when_fresh is the November retrain's mix: the
       // model where the venue has an hour-old reading, curve_offset elsewhere.
       mode: c && (c.serveMode === 'curve_offset' || c.serveMode === 'model' || c.serveMode === 'model_when_fresh') ? c.serveMode : null,
       nowcast: c && typeof c.nowcastEnabled === 'boolean' ? c.nowcastEnabled : null,
@@ -3612,7 +3611,7 @@ async function buildMoneyHub({
     },
     model: buildModelBlock({ version: modelVersion, accuracy: modelAccuracy, ladder, coverage: modelCoverage, serving: readServing({ predictor }) }),
     health,
-    // See ONLY YOU CAN DO THESE above. Whether each variable is set, never
+    // See "Only you can do these" above. Whether each variable is set, never
     // its value.
     ownerActions,
   };

@@ -45,7 +45,7 @@ const BACKFILL_THRESHOLD_MS = 60 * 1000;
 // /:placeId/current.
 const CURRENT_READING_MAX_AGE_MINUTES = 15;
 const CURRENT_READING_MAX_AGE_MS = CURRENT_READING_MAX_AGE_MINUTES * 60 * 1000;
-// Minimum spacing between accepted rows from one device that could MOVE THE LIVE FIGURE.
+// Minimum spacing between accepted rows from one device that could move the live figure.
 const MIN_LIVE_GAP_SECONDS = 2;
 // A key longer than this is not one of ours; don't hand it to the database.
 const MAX_API_KEY_LENGTH = 512;

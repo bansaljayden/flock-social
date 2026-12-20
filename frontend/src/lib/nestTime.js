@@ -68,7 +68,7 @@ export function dayLine(now = new Date()) {
 }
 
 /*
- * A TIME NEVER BREAKS FROM ITS AM OR PM. "How busy is The Copper Finch at
+ * A time never breaks from its AM or PM. "How busy is The Copper Finch at
  * 11:33 / PM?" wrapped at 390 with PM alone on the second line, because
  * Chromium's Intl writes an ordinary space there (some ICU builds write a
  * narrow no-break one, so it depended on the engine). Every time the Nest

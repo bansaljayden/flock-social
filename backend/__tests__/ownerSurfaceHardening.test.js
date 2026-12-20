@@ -212,7 +212,7 @@ test('the training-context capture starts only after the row is committed', asyn
   assert.ok(insertAt >= 0 && commitAt > insertAt);
 });
 
-// ─── 5. THE SHAPE GUARD THE ROUTER'S OWN HEADER MANDATES ────────────────────
+// ─── 5. The shape guard the router's own header mandates ────────────────────
 
 test('an array percent is a 400 at the shape guard, not a 500 at the SMALLINT', async () => {
   const place = freshPlace();
@@ -351,7 +351,7 @@ test('the published level is coarsened, so the rolling window cannot be differen
   }
 });
 
-// ─── 4. VERIFICATION IS RE-CHECKED AT SERVE TIME ────────────────────────────
+// ─── 4. Verification is re-checked at serve time ────────────────────────────
 
 test('the serve read requires a live verified claim, not one that was verified at write time', async () => {
   // The write path checks ctx.verified (POST /busy-now, 403).

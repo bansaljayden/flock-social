@@ -184,7 +184,7 @@ describe('with a MapTiler key the view builds its map on the SDK', () => {
   });
 });
 
-describe('code review of the map work (2026-10-08)', () => {
+describe('the map engine lets go cleanly', () => {
   test('remove() clearing the style with null reaches MapLibre, not the SDK, so the map releases its resources', async () => {
     const { map, unmount } = await builtMap();
     const before = map.appliedStyles.length;

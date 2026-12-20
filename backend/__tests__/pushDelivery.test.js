@@ -62,7 +62,7 @@ test('every notification type resolves to the screen it is about', () => {
   assert.strictEqual(deepLinkPath({ type: 'guest_rsvp', flockId: '12' }), '/?flock=12');
   assert.strictEqual(deepLinkPath({ type: 'dm_message', senderId: '4' }), '/?dm=4');
   // A friend request opens Add Friends on Requests, where it is answered, not
-  // the You tab two taps short of it (Add Friends rebuild, 2026-11-23).
+  // the You tab two taps short of it.
   assert.strictEqual(deepLinkPath({ type: 'friend_request', fromUserId: '4' }), '/?tab=requests');
 });
 

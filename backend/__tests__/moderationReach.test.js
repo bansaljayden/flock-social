@@ -193,7 +193,7 @@ test('every takedown target is a type somebody can actually report', () => {
 test("'profile' is the only reportable type with no row to hide, and it is handled", () => {
   const targets = takedownTargets();
   assert.ok(!targets.has('profile'), 'a profile report has no content row');
-  // And the route must refuse it loudly rather than claim success — an earlier change.
+  // And the route must refuse it loudly rather than claim success.
   assert.match(ADMIN_SRC, /A profile report has no content to \$\{hiding \? 'hide' : 'restore'\}/);
 });
 
@@ -297,7 +297,7 @@ test('a venue event report checks the row exists before it is filed', async () =
 });
 
 test('a venue event already taken down answers success, in the same words as a fresh report', async () => {
-  // An earlier change's rule, applied to the new type: two people reporting the same
+  // the rule, applied to the new type: two people reporting the same
   // thing seconds apart must not have the second one told it does not exist.
   handlers = [[/FROM venue_events/, () => ({ rows: [{ sender_id: 12, is_hidden: true }], rowCount: 1 })]];
   const res = await call('POST', '/api/reports', {

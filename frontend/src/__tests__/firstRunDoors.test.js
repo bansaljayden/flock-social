@@ -135,7 +135,7 @@ test('the empty calendar has a next action', () => {
 // Opening Birdie asks for location only on a device that has never answered.
 test('opening Birdie does not reload the map on a device that already has a location', () => {
   const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'App.js'), 'utf8');
-  // Birdie on the Nest's page ('inline', 2026-11-06) asks the same way.
+  // Birdie on the Nest's page ('inline') asks the same way.
   const start = app.indexOf("if (aiChatMode !== 'panel' && aiChatMode !== 'fullscreen' && aiChatMode !== 'inline') return;");
   expect(start).toBeGreaterThan(-1);
   const effect = app.slice(start, app.indexOf('}, [aiChatMode]);', start));

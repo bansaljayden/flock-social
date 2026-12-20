@@ -396,7 +396,7 @@ def main():
         metadata['delta_clamp_range'] = metadata.get('delta_clamp_range', [-30, 30])
         metadata['model_type'] = model_name
         metadata['onnx_input_name'] = input_name
-        # THE POSITIONAL CONTRACT, restated from the object that defined it.
+        # The positional contract, restated from the object that defined it.
         # check_feature_order already proved these equal what was in the file;
         # writing them from the pickle means the names shipped and the graph's
         # columns have exactly one source.

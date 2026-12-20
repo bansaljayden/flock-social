@@ -1080,7 +1080,7 @@ test('one strip, one read: a remembered PARTIAL read that a later slot read cont
 });
 
 test('one strip, one read: a whole-curve read still in flight when another read finds rows is never filled from, so its strip reads the rows hour by hour', async () => {
-  // An earlier pass: the read was sent before the rows landed, a slot
+  // the read was sent before the rows landed, a slot
   // read found them while it was out, and then it landed and was remembered.
   const v = venue();
   const curves = {};
@@ -1105,7 +1105,7 @@ test('one strip, one read: a whole-curve read still in flight when another read 
     await sentSignal;
     curves[v.place_id] = allSlots(50);
     assert.equal((await p.predictBusyness(v, WX, tsAt(15))).predictionMethod, 'ml', 'setup: 3 PM read the rows while the curve read was out');
-    // fifty other venues' whole-curve reads finish while it is still
+    // Fifty other venues' whole-curve reads finish while it is still
     // out, which once evicted its mark from a bounded map.
     for (let i = 0; i < 60; i++) {
       const id = `ChIJnocurveBUSY${String(i).padStart(6, '0')}`;

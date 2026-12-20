@@ -364,7 +364,7 @@ test('leave_flock detaches on any id but announces only for a real membership', 
     assert.strictEqual(calls.length, 0, 'an impossible id has nothing to verify or announce');
     assert.ok(!s.emitted.some((e) => e.event === 'member_offline'));
 
-    // A non-member naming a real id detaches silently (an earlier change rule).
+    // A non-member naming a real id detaches silently.
     memberRows = [];
     await fire(s, 'leave_flock', 4302);
     assert.ok(!s.emitted.some((e) => e.event === 'member_offline'),
@@ -818,7 +818,7 @@ test('a connected pair still exchanges typing and location, and pays one relatio
   } finally { restore(); }
 });
 
-// --- 7c. an earlier change: a DM tally or pin says WHICH conversation it belongs to --
+// --- 7c. a DM tally or pin says WHICH conversation it belongs to --
 
 test('dm_new_vote and dm_venue_pinned name the other side of the conversation, per recipient', async () => {
   __resetRateLimiters();

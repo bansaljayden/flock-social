@@ -154,7 +154,7 @@ test('a permanent grant is untouched, and so is a venue with no grant at all', (
 test('a stale cached column cannot outrank a dead grant, in either direction', () => {
   const now = Date.now();
   const past = new Date(now - HOUR);
-  // THE STALE COLUMN. venue_profiles.tier is written next to the grant in one
+  // The stale column. venue_profiles.tier is written next to the grant in one
   // statement, so it still says pro after the grant lapses. It buys nothing.
   assert.strictEqual(
     resolveGrantedTier({ tier: 'pro', grant_tier: 'pro', grant_status: 'active', expires_at: past }, now),
@@ -210,7 +210,7 @@ test('an end date nobody can parse revokes rather than opens', () => {
 
 test('getVenueTier reads the grant and the cache in ONE query, by user id', async () => {
   // Grant resolution only applies while billing is on; off, every reader
-  // answers 'pro' (2026-09-04).
+  // answers 'pro'.
   process.env.VENUE_BILLING_ENABLED = 'true';
   // A comp written with the retired middle plan's word is Roost.
   handlers = [grantIs({ tier: 'premium', grant_tier: 'premium', grant_status: 'active', expires_at: null })];
@@ -224,7 +224,7 @@ test('getVenueTier reads the grant and the cache in ONE query, by user id', asyn
 
 test('the dashboard is told the same thing the gate enforces', async () => {
   // Grant resolution only applies while billing is on; off, every reader
-  // answers 'pro' (2026-09-04).
+  // answers 'pro'.
   process.env.VENUE_BILLING_ENABLED = 'true';
   // A venue whose comp ended must not read "Roost" on its own settings
   // screen while every Roost route answers 403. One resolver, one answer.

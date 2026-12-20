@@ -43,7 +43,7 @@ pool.query = (sql) => {
     return Promise.resolve({ rows: dbVoteMembership, rowCount: dbVoteMembership.length });
   }
   // The account's answer to Birdie's question, read for any turn that sends a zone
-  // (routes/ai.js WHICH QUESTION A YES ANSWERED).
+  // (routes/ai.js which question a yes answered).
   if (/^SELECT birdie_ai_consent_at, birdie_ai_consent_copy FROM users WHERE id = \$1$/.test(flat)) {
     return Promise.resolve({ rows: [{ birdie_ai_consent_at: new Date('2026-10-06T12:00:00Z'), birdie_ai_consent_copy: 2 }], rowCount: 1 });
   }

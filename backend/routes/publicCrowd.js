@@ -159,11 +159,11 @@ function allowDemo(req) {
 const DEMO_BUSY_MSG = 'The demo cannot answer right now. The full thing is in the app.';
 
 // allowDemo above caps requests per IP and per day, and the Places ledger has
-// carried an unauthenticated share since M5-1 (utils/placesBudget.js
+// carried an unauthenticated share (utils/placesBudget.js
 // UNAUTH_DAILY). The weather and Ticketmaster ledgers did not: this file called
 // getWeather and predictBusyness with no caller identity at all, which the two
 // gates read as "background traffic" and charged against the global ceiling
-// alone. Measured (money audit): one card here is 24 Ticketmaster calls
+// alone. Measured: one card here is 24 Ticketmaster calls
 // (1 for the score, 23 more for the 24-hour forecast), so 63 requests emptied a
 // 1500-call day for the whole product, out of the 600 requests allowDemo will
 // serve. Weather was the same shape: four anonymous requests against the live
@@ -585,7 +585,7 @@ router.get('/demo/venues',
             maxResultCount: 8,
             locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 8000.0 } },
           }),
-          // a timeout lands in the catch below, which already turns
+          // A timeout lands in the catch below, which already turns
           // an unreachable upstream into an honest 503.
           signal: upstreamSignal('places'),
         });
@@ -649,7 +649,7 @@ router.get('/demo/venues',
             score: scored.score,
             label: publishedLabel(scored.score, describePredictionSupport(scored.predictionMethod, 0)),
             confidence_basis: describePredictionSupport(scored.predictionMethod, 0).basis,
-            // NO `confidence` ON A PIN, and therefore no measurement block.
+            // NO `confidence` on a pin, and therefore no measurement block.
           };
         } catch { return null; } // skip venues the model can't score
       }))).filter(Boolean);
@@ -715,7 +715,7 @@ router.get('/demo/venue/:placeId',
       // search above: the per-IP demo gate is not a spending control.
       if (!allowGlobalPlacesCall(1)) return res.status(429).json({ error: DEMO_BUSY_MSG });
 
-      // same as the area search — an upstream failure used to read as
+      // Same as the area search — an upstream failure used to read as
       // "Venue not found". Only a real upstream 404 is a 404 now.
       let resp;
       try {
@@ -782,7 +782,7 @@ module.exports.__testables = {
   clockFor, withAge, buildCard, toVenueShape, gateDemoCard, presentCard, presentArea,
   mayShowCrowd, evictDemoReveals, demoReveals, resetDemoRevealsForTest,
   coverDemoCard, coverDemoPin, DEMO_FREE_VENUES, REVEAL_MAX_ENTRIES, REVEAL_LOW_WATER,
-  // An earlier change — the abuse-limit internals, so __tests__/publicDemoAbuse.test.js
+  // The abuse-limit internals, so __tests__/publicDemoAbuse.test.js
   // can pin the eviction ORDER and the ceilings on a seeded map instead of
   // trusting the comments above (documented-but-untested is how the clear()
   // guard shipped in the first place).

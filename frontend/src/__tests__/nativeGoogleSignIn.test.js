@@ -136,8 +136,7 @@ describe('the native path is used on native iOS and nowhere else', () => {
     clickGoogle();
     await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith({ id: 3 }));
 
-    // The same call, plus the sign-in screen's intent (LoginScreen.js, NO
-    // FLOCK ACCOUNT YET).
+    // The same call, plus the sign-in screen's intent (LoginScreen.js).
     expect(api.googleLoginWithToken).toHaveBeenCalledWith('web-access-token', undefined, { intent: 'signin' });
     expect(mockSocialLogin.login).not.toHaveBeenCalled();
     expect(mockNativeModuleLoads).toBe(0);
@@ -309,7 +308,7 @@ describe('the split is written once and the plugin stays out of the web bundle',
   });
 
   test('the Google provider is mounted on the auth screens, not at the root', () => {
-    // MOUNTING GoogleOAuthProvider IS WHAT FETCHES gsi/client.
+    // MOUNTING GoogleOAuthProvider is what fetches gsi/client.
     const app = SRC('App.js');
 
     // The root component renders the motion providers and nothing Google.

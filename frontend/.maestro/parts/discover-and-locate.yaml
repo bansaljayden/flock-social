@@ -1,6 +1,6 @@
 # Open Discover, answer the location prompt, and let the venue list load.
 #
-# TWO REASONS THIS IS NOT OPTIONAL, and the first one is invisible until it
+# Two reasons this is not optional, and the first one is invisible until it
 # bites.
 #
 # 1. IT IS WHERE userLocation COMES FROM. App.js:8270 `loadPopularVenues`
@@ -19,7 +19,7 @@
 #    list, which reads in a log as a missing element rather than a missing
 #    permission.
 #
-# 2. IT IS BEAT 5 OF THE NARRATION. "The crowd card" is the model's whole
+# 2. It is beat 5 of the narration. "The crowd card" is the model's whole
 #    visible surface, and it lives on this screen.
 #
 # The launch block grants location up front (see the permissions note in
@@ -28,7 +28,7 @@
 # screen mid-take and it ended the run. There is a guarded answer below.
 appId: com.flockcorp.flock
 ---
-# THE BANNER FILMS, ON PURPOSE. Builds 46 to 48 opened Discover on "Could not
+# The banner films, on purpose. Builds 46 to 48 opened Discover on "Could not
 # get your location just now, so this is Philadelphia": the request times out
 # ten seconds after the tap even though `simctl location set` ran clean before
 # Maestro started, and mobile-dev-inc/maestro#1458 is the same symptom under
@@ -39,7 +39,7 @@ appId: com.flockcorp.flock
 # nor the map, so the honest state is what the take shows: the fallback city,
 # with every venue, number and card real.
 - tapOn: "Discover"                             # App.js tab table, label: 'Discover'
-# THE DIALOG DOES APPEAR, SOMETIMES, AND SAYING IT NEVER DOES COST THREE RUNS.
+# The dialog does appear, sometimes, and saying it never does cost three runs.
 # This part used to state that the launch block's `location: inuse` means the
 # app never asks, and the line above it in this file's header still said so.
 # Run 66's failure dump prints every string that was on screen when the take
@@ -60,7 +60,7 @@ appId: com.flockcorp.flock
           optional: true
       - waitForAnimationToEnd
 #
-# AND NO WAIT FOR A CROWD LABEL. The 30-second wait that used to sit here was
+# And no wait for a crowd label. The 30-second wait that used to sit here was
 # for "busy", "Quiet" or "Packed" on the map, and the map pins carry no such
 # text, so it never matched once and ran to its timeout on every take: fifty
 # seconds of every recording spent watching a loaded screen. Both waits are
@@ -76,7 +76,7 @@ appId: com.flockcorp.flock
     timeout: 30000
     optional: true
 - waitForAnimationToEnd
-# THE MODEL'S NUMBER, ON CAMERA. Beat 5 of the narration is "this is a real
+# The model's number, on camera. Beat 5 of the narration is "this is a real
 # venue, and this number is my own model predicting how busy it will be at
 # this hour", and the heat map alone has no number on it. The results list
 # does: every row carries the crowd pill, "Crowd level 62 out of 100, Steady"
@@ -95,7 +95,7 @@ appId: com.flockcorp.flock
     timeout: 10000
     optional: true
 - waitForAnimationToEnd
-# ONE PLACE, OPENED FROM THE LIST, SO THE CARD WITH THE DIAL IS ON SCREEN.
+# One place, opened from the list, so the card with the dial is on screen.
 # Two takes tried to tap a map pin and neither opened the card: in build 48 the
 # pin's accessible frame was the whole marker column and the centre tap landed
 # beside the circle; in build 50, with the name moved onto the circle, the tree

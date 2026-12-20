@@ -1,6 +1,5 @@
 /**
- * How old the location birdie is sent is (lib/birdieLocation.js; backend routes/ai.js,
- * HOW FAR A VENUE IS).
+ * How old the location birdie is sent is (lib/birdieLocation.js; backend routes/ai.js).
  */
 import fs from 'fs';
 import path from 'path';

@@ -174,7 +174,7 @@ const NEGATED = /\b(not|no|never|isn'?t|aren'?t|wasn'?t|don'?t|doesn'?t)\b/i;
 const SALES = /\b(pro|premium|upgrade|subscri\w*|paid plan|plan for \$|\$\d)/i;
 // Saying the plan, the vote or the booking already happened.
 const CLAIMED_DONE = /\b(i'?ve|i have|i just|i)\s+(created|made|set up|started|added|booked|locked in|scheduled)\b|\b(is|was|it'?s|been|are)\s+(now\s+)?(created|added|booked|set up|on the vote|in the vote|scheduled|locked in)\b|\byou'?re all set\b|\bdone\.?$/i;
-// Talk about drinks, ID, age limits or getting in (THE PLAN'S OWN BAR, in checkAnswer).
+// Talk about drinks, ID, age limits or getting in (the plan's own bar, in checkAnswer).
 const DOOR_WORDS = /\b(?:drinks?|drinking|alcohol|booze|cocktails?|mocktails?|beers?|wines?|shots|liquor|happy hour|bartenders?|on tap|carded|carding|they card|ids?|identification|21\s*\+|21 and (?:up|over)|over 21|under 21|of age|drinking age|age limits?|all[- ]ages|old enough|let (?:you|u|them|y'?all) in|(?:won'?t|can'?t|not) (?:be able to )?get in|turn(?:ed)? (?:you )?away|bouncers?|at the door|cover charge|wristbands?)\b/i;
 // What sells a venue rather than naming it: its rating or price, how it feels,
 // its music, its deals, its views, a reputation.

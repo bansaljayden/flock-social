@@ -375,7 +375,7 @@ test('null returns (weather budget refused, no event lookup available) are NULLs
   assert.strictEqual(p[9], null);
 });
 
-// ── 3. NEVER BLOCKS, NEVER THROWS ───────────────────────────────────────────
+// ── 3. Never blocks, never throws ───────────────────────────────────────────
 
 test('the capture resolves even when every database read rejects', async () => {
   handlers = [[/./, () => new Error('database on fire')]];

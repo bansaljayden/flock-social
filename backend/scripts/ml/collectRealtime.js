@@ -598,18 +598,18 @@ async function sweepVenues(cityOrder, {
     gate.stop();
   }
 
-  // THE TIME BUDGET. A sweep that outlives the hour forfeits the next hour:
+  // The time budget. A sweep that outlives the hour forfeits the next hour:
   // Railway skips a cron trigger while the previous execution is still
   // running, which is what happened at 02:07 on 2026-09-04 after the 01:07
   // sweep took 58 minutes (1 s pace, ~1 s BestTime latency, and a burst of
   // 30 s timeouts). Fifty minutes leaves the slot free by the next trigger
   // (the :07 trigger's container starts between :07 and :12; a sweep that
-  // starts early gets the difference, THE BUDGET RUNS FROM :12 above). What
+  // starts early gets the difference, the budget runs from :12 above). What
   // is not reached is counted and reported, not silently dropped, and the
   // random start above gives it a different tail next time.
   const RUN_TIME_BUDGET_MS = 50 * 60 * 1000;
   const runClockStart = now();
-  // Plus the minutes this sweep started before :12 (THE BUDGET RUNS FROM :12),
+  // Plus the minutes this sweep started before :12 (the budget runs from :12),
   // and less any minutes spent before it on a baseline rebuild.
   const beforeMs = Math.max(0, beforeSweepMs);
   const runBudgetMs = runTimeBudgetMs(runClockStart - beforeMs, RUN_TIME_BUDGET_MS) - beforeMs;
@@ -721,7 +721,7 @@ async function sweepVenues(cityOrder, {
         continue;
       }
 
-      // One weather call per city, REFRESHED WHEN THE HOUR TURNS.
+      // One weather call per city, refreshed when the hour turns.
       let weather = await weatherFor(cityConfig.lat, cityConfig.lon);
       let weatherHour = new Date(now()).getUTCHours();
       const local = getLocalTime(cityConfig.tz, now());
@@ -898,7 +898,7 @@ function createEventLookup({
   perVenuePage = TM_PAGE_SIZE,
   cellDeg = EVENT_CELL_DEG,
   sharedPage = EVENT_SHARED_PAGE,
-  // ONE LIST PER CITY AND HOUR: city key -> { lat, lon, radiusKm }, from
+  // One list per city and hour: city key -> { lat, lon, radiusKm }, from
   // cityEventDisks. Empty, every lookup takes the cell path as before.
   cityDisks = new Map(),
   cityPage = EVENT_CITY_PAGE,
@@ -1130,7 +1130,7 @@ async function storeReading(venue, at, live,
     // date. A second pull inside the same clock hour is the same observation
     // re-read, not a new one.
     //
-    // UNDER THE CORPUS WRITE LOCK, WITH THE VENUE RE-RESOLVED FIRST. The
+    // Under the corpus write lock, with the venue re-resolved first. The
     // venue list was read once at the top of this sweep and a sweep runs
     // up to fifty minutes. scripts/ml/repairBestTimeDiscoveredVenues.js
     // retires `bt_` twins by deleting their ml_venues row, and
@@ -1192,7 +1192,7 @@ async function collectRealtime({ beforeSweepMs = 0 } = {}) {
     : cityArg ? [cityArg.split('=')[1].trim()]
     : ['philly', 'lehigh'];
   // A holdout hour collects the holdout city first and the training cities
-  // after it (THE HOLDOUT CITY GETS A FEW NAMED HOURS, below).
+  // after it.
   const cityScope = allCities
     ? null
     : (HOLDOUT.active ? [HOLDOUT.city, ...trainingScope.filter((c) => c !== HOLDOUT.city)] : trainingScope);
@@ -1560,8 +1560,8 @@ async function rebuildBeforeSweep(runStartedAt) {
   console.log(`[ML:Realtime] Baseline rebuild due: ${rebuild.reason}. Targeted, before the sweep, `
     + `for up to ${TARGETED_REBUILD_BUDGET_MS / 60000} minutes.`);
   try {
-    // Harvested venues' curves wait for the ship step (buildBaselines, HARVESTED
-    // VENUES' CURVES WAIT FOR THE SHIP STEP): the hourly rebuilds leave them out.
+    // Harvested venues' curves wait for the ship step (buildBaselines, harvested
+    // venues' curves wait for the ship step): the hourly rebuilds leave them out.
     const result = await refreshCollectedBaselines(pool, { targeted: true, deadline: startedAt + TARGETED_REBUILD_BUDGET_MS, includeHarvested: false });
     if (!result.ok) {
       console.error(`[ML:Realtime] Baseline refresh ${REFUSAL_MESSAGE}`);
@@ -1583,7 +1583,7 @@ async function run() {
   }, MAX_RUN_MS);
   watchdog.unref();
   try {
-    // THE API, CHECKED FROM OUTSIDE IT. This service is the one thing that
+    // The API, checked from outside it. This service is the one thing that
     // runs every hour and is not the API process, so it is the one thing that
     // can say the API is down or crash-looping; Railway only calls
     // /api/health at deploy time. One GET of ten seconds at most while the
@@ -1595,7 +1595,7 @@ async function run() {
     // eslint-disable-next-line global-require
     await require('../../services/apiUptimeCheck').runApiUptimeCheck({ db: pool });
     // The daily rebuild belongs to the run that STARTS in its hour; both asks use this
-    // instant (buildBaselines, THE DAILY HOUR IS THE HOUR THE RUN STARTED).
+    // instant (buildBaselines, the daily hour is the hour the run started).
     const runStartedAt = new Date();
     const skipBaselines = process.argv.includes('--no-baseline-refresh');
     const beforeSweepMs = skipBaselines ? 0 : await rebuildBeforeSweep(runStartedAt);

@@ -57,7 +57,7 @@ function discoveryPepper() {
   return process.env.CONTACT_DISCOVERY_SECRET || process.env.JWT_SECRET || '';
 }
 
-// A NAMESPACE OF ITS OWN, not shared with the ban tombstones. routes/users.js
+// A namespace of its own, not shared with the ban tombstones. routes/users.js
 // digests a phone as `phone:<last 10 digits>` for banned_identities; this
 // digests it as `contact-discovery:v1:<E.164>`. Two different strings under the
 // same key produce two unrelated digests, so a row in one table can never be

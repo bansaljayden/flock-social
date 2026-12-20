@@ -106,7 +106,7 @@ test('a claim with no google place id is refused with the next step named', asyn
   const res = await call('POST', '/api/venue-profile/request-verification');
   assert.strictEqual(res.status, 400);
   // Names the step that exists: nothing on the venue side writes the listing
-  // id, and "Edit Profile" is a consumer screen (venue-owner audit 2026-09-05).
+  // id, and "Edit Profile" is a consumer screen.
   assert.match(res.body.error, /No Google listing is linked to this venue yet/);
   assert.ok(!/Edit Profile/.test(res.body.error));
   assert.strictEqual(ran(REQUEST_UPDATE).length, 0, 'no request was written for a claim on nothing');

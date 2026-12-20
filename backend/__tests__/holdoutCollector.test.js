@@ -13,10 +13,10 @@ test('the flag exists, is read from argv, and gates the refresh as a branch', ()
   assert.match(src, /const skipBaselines = process\.argv\.includes\('--no-baseline-refresh'\);/);
   assert.match(src, /if \(!skipBaselines\) \{\n(\s+\/\/[^\n]*\n)*\s+let rebuild;\n\s+try \{\n\s+rebuild = await collectedBaselinesDue\(pool, \{ at: runStartedAt \}\);/);
   // The targeted rebuild runs before the sweep, under the same flag, and the
-  // tail runs only the full one (2026-11-19).
+  // tail runs only the full one.
   assert.match(src, /const runStartedAt = new Date\(\);\n\s+const skipBaselines = process\.argv\.includes\('--no-baseline-refresh'\);\n\s+const beforeSweepMs = skipBaselines \? 0 : await rebuildBeforeSweep\(runStartedAt\);\n\s+await collectRealtime\(\{ beforeSweepMs \}\);/);
   // Both of the hourly run's rebuilds leave harvested venues' curves alone
-  // until the ship step (2026-11-21, buildBaselines includeHarvested).
+  // until the ship step (buildBaselines includeHarvested).
   assert.match(src, /if \(rebuild\.due && rebuild\.full === true\) \{\n\s+console\.log\(`\[ML:Realtime\] Baseline rebuild due: \$\{rebuild\.reason\}\.`\);\n\s+try \{\n\s+console\.log\('\[ML:Realtime\] Refreshing venue baselines\.\.\.'\);\n\s+const result = await refreshCollectedBaselines\(pool, \{ includeHarvested: false \}\);/);
   assert.match(src, /Baselines current, rebuild skipped: \$\{rebuild\.due\n/);
   // Stamps that cannot be read rebuild, as every hour did before: in full,

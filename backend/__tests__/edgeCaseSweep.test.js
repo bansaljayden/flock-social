@@ -345,7 +345,7 @@ test('events / WRONG THING: a real coordinate still reaches Ticketmaster', async
   assert.strictEqual(res.status, 200, res.text);
   assert.strictEqual(tmCalls.length, 1, 'the search never went upstream');
   // As the centre of its 0.1-degree cell, which is what the cached answer is shared
-  // across (THE CELL, NOT THE CALLER in routes/events.js), not as the caller's own point.
+  // across (the cell, not the caller in routes/events.js), not as the caller's own point.
   assert.ok(tmCalls[0].includes('latlong=39.7%2C-105.0') || tmCalls[0].includes('latlong=39.7,-105.0'),
     `coordinate did not survive as its cell: ${tmCalls[0]}`);
 });

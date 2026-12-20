@@ -16,9 +16,8 @@ const { dedupeSearchRows } = require('../utils/searchRowDedupe');
 // Maps), which the app has to draw with it.
 const { photoCredit } = require('../utils/placePhotoCredit');
 // Per-user Places budget: 30/hour fresh calls, 3000/day globally. Shared with
-// crowd.js and ai.js so every paid Places fetch draws from the SAME pool
-//. allowGlobalPlacesCall is the door for surfaces with no
-// authenticated user to charge — here, the public photo proxy.
+// crowd.js and ai.js so every paid Places fetch draws from the SAME pool. allowGlobalPlacesCall is
+// the door for surfaces with no authenticated user to charge — here, the public photo proxy.
 const {
   allowPlacesSearch, allowGlobalPlacesCall, placesRetryAfter, globalPlacesRetryAfter,
   PER_USER_HOURLY, GLOBAL_DAILY,
@@ -81,7 +80,7 @@ function photoFetchRetryMs(req) {
   return Math.max(1, hits[hits.length - PHOTO_MISS_PER_IP_HOURLY] + 3600_000 - now);
 }
 
-// this was `if (size > 5000) photoIpHits.clear()` — the exact
+// This was `if (size > 5000) photoIpHits.clear()` — the exact
 // "one caller can reset shared state for everyone" shape utils/probeBudget.js
 // and utils/placesBudget.js both refuse, reachable here by anyone who can show
 // up from enough addresses: flood the table past its ceiling and every
@@ -184,7 +183,7 @@ function prunePhotoMemory(now = Date.now()) {
   return dropped;
 }
 
-// An earlier change — this map used to carry `detail:` keys too. The details flight now
+// This map used to carry `detail:` keys too. The details flight now
 // lives in services/placeDetailsCache.js, because the request that duplicated
 // it arrives at routes/crowd.js and a flight only deduplicates what can see it.
 const inflight = new Map();      // search: cacheKey -> Promise<descriptor>
@@ -397,8 +396,8 @@ const PHOTOS_OFF = 'Venue photos are turned off right now. Retrying will not bri
 const UPSTREAM_SICK = 'Venue search is not answering right now. Try again in a moment.';
 
 // The rule the comment above the /search charge already stated and only that
-// one call site obeyed: THE WINDOW IS AN HOUR, SO THE SENTENCE MAY NOT SAY
-// SECONDS. /details was still answering "Loading venues too fast. Give it a few
+// one call site obeyed: The window is an hour, so the sentence may not say
+// seconds. /details was still answering "Loading venues too fast. Give it a few
 // seconds." about the same ledger, so the same user got two different and
 // mutually exclusive accounts of the same refusal depending on which request
 // happened to be refused first.
@@ -584,7 +583,7 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
     // dollar figure and surviving deploys and instances.
     const charge = await chargePhotoFetch();
     if (!charge.allowed) {
-      // THREE DIFFERENT ANSWERS BEHIND ONE SENTENCE, and one of them was not a
+      // Three different answers behind one sentence, and one of them was not a
       // rate limit at all. chargePhotoFetch already names which ceiling refused
       // it and this route was discarding that:
       //   day-burst          resets at 00:00 UTC, hours away
@@ -610,7 +609,7 @@ async function fetchPhotoOnce(photoRef, maxWidth, cacheKey, req, { heal = false 
 
     // Step 1: ask Google for the actual CDN url (JSON response)
     const metaUrl = `https://places.googleapis.com/v1/${photoRef}/media?maxWidthPx=${maxWidth}&key=${API_KEY}&skipHttpRedirect=true`;
-    // both legs of the photo proxy are outbound calls with no
+    // Both legs of the photo proxy are outbound calls with no
     // deadline of their own — see utils/upstream.js.
     const PHOTOS = { leg: 'photos' };
     let metaRes;
@@ -815,9 +814,9 @@ router.use(authenticate);
 // (runTextSearch charges before it calls and writes exactly one key), so an
 // account's writes are its Places allowance and nothing else. It holds only
 // `search:` entries now — the `detail:` half moved to
-// services/placeDetailsCache.js — which only widens the margin. 30/hour spent around the clock is 720 entries in a day, which
-// is less than the cache holds: ONE ACCOUNT CANNOT EVICT THE SHARED WORKING SET
-// EVEN BY SPENDING EVERY UNIT IT HAS, ALL DAY. Same shape as
+// services/placeDetailsCache.js — which only widens the margin. 30/hour spent around the clock is
+// 720 entries in a day, which is less than the cache holds: One account cannot evict the shared
+// working set even by spending every unit it has, all day. Same shape as
 // EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500) in services/mlPredictor.js and
 // VISION_USER_DAILY < VISION_GLOBAL_DAILY in utils/visionBudget.js, and pinned
 // the same way by a test that reads PER_USER_HOURLY from placesBudget rather
@@ -1160,7 +1159,7 @@ router.get('/details',
 
       const placeId = req.query.place_id;
 
-      // THE CACHE AND THE FLIGHT ARE NOT THIS FILE'S ANY MORE. They moved to
+      // The cache and the flight are not this file's any more. They moved to
       // services/placeDetailsCache.js so routes/crowd.js could share them: the
       // client fires GET /api/venues/details and GET /api/crowd/:placeId
       // together (App.js openVenueDetail, one Promise.allSettled), so the two
@@ -1256,7 +1255,7 @@ module.exports = router;
 // already runs prunePhotoStore() for the Postgres half. Exported the way
 // routes/stories.js exports purgeExpiredStories, and for the same reason: an
 // expiry that has to happen whether or not anybody asks for a photo needs a
-// caller that is not a route. UNTIL THAT TIMER CALLS IT, the only thing that
+// caller that is not a route. Until that timer calls it, the only thing that
 // empties L1 of expired bytes is a read of that exact key or a 32 MB cache.
 module.exports.prunePhotoMemory = prunePhotoMemory;
 
@@ -1282,7 +1281,7 @@ module.exports.__test = {
   // Per-address misses, read without spending one.
   photoIpAddresses: () => [...photoIpHits.keys()],
   photoIpHitCount: (ip) => (photoIpHits.get(ip) || []).length,
-  // An earlier change — the two sized-against-something numbers and the constants they
+  // The two sized-against-something numbers and the constants they
   // are sized against, so the inequalities are pinned from one source.
   VENUE_CACHE_MAX,
   VENUE_CACHE_LOW_WATER,

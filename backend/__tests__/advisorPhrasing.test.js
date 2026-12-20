@@ -235,7 +235,7 @@ test('an em dash is mended in place, and an answer that never uses the data goes
   assert.strictEqual(out.mode, 'phrased');
   assert.strictEqual(out.text, 'Your peak lands at 9 PM, a strong slot.');
 
-  // A reason is allowed now. The owner asked for answers, not a grammar.
+  // A reason is allowed.
   nextModelReply = 'Your peak sits at {{fact:peak_hour}}, so keep the kitchen open past it because the late tables order more.';
   out = await advisorPhrasing.phrase(PEAK_BLOCK(), { venueUserId: 7 });
   assert.strictEqual(out.mode, 'phrased');
@@ -306,7 +306,7 @@ test('each payload fact carries the words its placeholder becomes, where they di
   assert.match(advice, /"id":"tables_friday_turnMinutes","value":74,"reads":"about 74 minutes"/);
 });
 
-// "That puts the night 15 points under your normal range" (a club, 2026-11-03):
+// "That puts the night 15 points under your normal range" (a club):
 // the model took the verdict's floor of 15 for the gap, which was 18.
 test('yesterday\'s verdict reaches the model without the rule\'s own working', () => {
   const parts = advisorPhrasing.aliasFacts(advisorPhrasing.flattenFacts([{

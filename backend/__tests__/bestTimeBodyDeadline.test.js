@@ -117,7 +117,7 @@ test('a slow body that finishes inside the deadline is read, and the deadline is
     hourStart: 21, venueOpen: 'Open', vendorLocalTime: 'Friday 2026-09-25 09:23PM',
   });
 
-  // An earlier change's rule still holds: nothing is left armed once the call is done,
+  // the rule still holds: nothing is left armed once the call is done,
   // so a finished request is never aborted and no timer outlives it.
   t.mock.timers.tick(60000);
   await flush();

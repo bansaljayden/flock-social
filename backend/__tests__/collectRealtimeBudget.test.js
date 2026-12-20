@@ -224,8 +224,8 @@ test('one event-type vocabulary, the one the model was trained on', () => {
 
 test('a row is stamped with the hour it was observed, not the hour the sweep began', () => {
   assert.match(collect, /const startedAt = new Date\(now\(\)\);\s*const obs = getLocalTime\(venue\.timezone \|\| cityConfig\.tz, startedAt\);/);
-  // The venue's city key rides along, to pick its city's hourly list
-  // (ONE LIST PER CITY AND HOUR); it changes nothing about the clock.
+  // The venue's city key rides along, to pick its city's hourly list; it changes nothing about the
+  // clock.
   assert.match(collect, /eventData = await lookupEvents\(venue\.latitude, venue\.longitude, startedAt, venue\.city\);/);
   for (const col of ['day_of_week', 'hour', 'month', 'season', 'observed_date']) {
     assert.ok(collect.includes("['" + col + "', obs."), col + ' reads the row clock');
@@ -424,7 +424,7 @@ test('a missing review count is imputed like a missing rating, not like a measur
   );
   // And the serving side is named at the site, because a model trained with a
   // median fill and served with `|| 0` has the same skew the other way round.
-  assert.match(prepareFeatures, /THE SERVING SIDE MUST MATCH BEFORE THE NEXT MODEL SHIPS/);
+  assert.match(prepareFeatures, /The serving side must match before the next model ships/);
 });
 
 test('the weekly collector survives two Google places resolving to one BestTime venue', () => {
@@ -554,7 +554,7 @@ test('a baseline refresh is serialized, and its stamp is the evidence date of th
     assert.match(refresh, new RegExp('client\\.query\\(' + stmt + '\\)'), `${stmt} runs outside the locked transaction`);
   }
   // The average and the delete, with or without the harvested venues
-  // (2026-11-21: the hourly collector passes includeHarvested false).
+  // (the hourly collector passes includeHarvested false).
   assert.match(refresh, /client\.query\(includeHarvested \? FRESH_SQL : FRESH_NOT_HARVESTED_SQL\)/);
   assert.match(refresh, /client\.query\(includeHarvested \? DELETE_STALE_SQL : DELETE_STALE_NOT_HARVESTED_SQL\)/);
   // The average lives only as long as the transaction that reads it.

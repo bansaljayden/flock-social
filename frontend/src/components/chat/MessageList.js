@@ -8,7 +8,7 @@ import './chat.css';
  * Bottom anchored, and it never moves the page under a reader who is looking at something
  * else.
  *
- * WHAT THIS REPLACES. The `<div onScroll=...>` in `screens/ChatDetail.js` and
+ * What this replaces. The `<div onScroll=...>` in `screens/ChatDetail.js` and
  * its twin in `screens/DmDetail.js`, together with the "Jump to latest" pill
  * they both carry and the `daySeparatorFor` call they both make per row.
  *

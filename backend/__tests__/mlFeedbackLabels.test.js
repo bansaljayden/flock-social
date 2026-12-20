@@ -175,7 +175,7 @@ test('an exported feedback row is a 48-column row that names itself', () => {
   assert.equal(at('busyness_pct'), '68');
 
   // Dated from the report's OWN venue-local date, with the calendar derived
-  // from it rather than from an insert timestamp (audit finding 5).
+  // from it rather than from an insert timestamp.
   assert.equal(at('observed_date'), '2026-05-07');
   assert.equal(at('month'), '5');
   assert.equal(at('season'), 'spring');
@@ -506,7 +506,7 @@ test('runExport is dormant by default and refuses a flag without a mapping', asy
   }
 });
 
-// PART 4 — THE HANDOFF, made unlandable by halves.
+// Part 4 — the handoff, made unlandable by halves.
 
 test('owner_report labels are accepted AND weighted, the armed half of the same pair', () => {
   const domain = PREPARE_SRC.match(/^LABEL_SOURCE_VALUES\s*=\s*\{([^}]*)\}/m);

@@ -491,7 +491,7 @@ test('the app asks nothing about analytics, and Share usage analytics is kept on
   expect(errors).toEqual([]);
 });
 
-/* ═══ GET A COPY OF MY DATA ════════════════════════════════════════════════ */
+/* ═══ GET a copy of my data ════════════════════════════════════════════════ */
 
 test('the data export refuses a wrong password in words', async ({ page }) => {
   const { errors } = await enterApp(page, 'Export Tester');
@@ -653,7 +653,7 @@ test.describe('across 20:00', () => {
   });
 });
 
-/* ═══ DELETING THE ACCOUNT ═════════════════════════════════════════════════ */
+/* ═══ deleting the account ═════════════════════════════════════════════════ */
 
 test('deleting an account needs DELETE typed and the right password, then really deletes it', async ({ page }) => {
   const { email, errors } = await enterApp(page, 'Doomed Tester');

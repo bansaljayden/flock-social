@@ -206,7 +206,7 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// THE CORPUS WRITE LOCK. One transaction-level advisory lock under one name,
+// The corpus write lock. One transaction-level advisory lock under one name,
 // taken by every process that writes ml_venues or ml_training_data on a
 // venue's behalf: collectWeekly.js, collectRealtime.js,
 // repairBestTimeDiscoveredVenues.js, and buildBaselines.js's refresh.

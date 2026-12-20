@@ -127,7 +127,7 @@ async function main() {
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS events_observed BOOLEAN`);
   await pool.query(`ALTER TABLE ml_training_data ADD COLUMN IF NOT EXISTS events_unavailable_reason TEXT`);
 
-  // Process training data in chunks REALTIME ROWS ARE NOT THIS SCRIPT'S TO WRITE.
+  // Process training data in chunks realtime rows are not this script's to write.
   const REBUILDABLE = "t.collection_mode IS DISTINCT FROM 'realtime'";
   const { rows: countResult } = await pool.query(
     `SELECT COUNT(*) as count FROM ml_training_data t WHERE ${REBUILDABLE}`);

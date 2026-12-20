@@ -96,7 +96,7 @@ router.get('/promotions', async (req, res) => {
 });
 
 // POST /api/venue-dashboard/promotions
-// all four fields are PUBLIC UGC — /public-promotions
+// All four fields are public: /public-promotions
 // serves title, description, time_slot and days to every user looking at the
 // venue card — and not one of them was passed through stripHtml. The array form
 // made that worse rather than merely equal: `title: ["<b>x</b>"]` satisfies
@@ -114,7 +114,7 @@ router.post('/promotions', [
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) return res.status(400).json({ error: errors.array()[0].msg });
-    // all FOUR fields, not two. /public-promotions serves time_slot
+    // All FOUR fields, not two. /public-promotions serves time_slot
     // and days to every user who opens the venue card, exactly as it serves
     // title and description, and neither was screened — so "Fri <slur>" in the
     // days field was published unscreened while the same string in the title
@@ -331,10 +331,9 @@ router.post('/events', [
 });
 
 // PUT /api/venue-dashboard/events/:id
-// An edit is the same surface as a creation, across the same three text fields
-// — the promotions PUT has screened its full set since an earlier change, and
-// an unscreened edit route makes a screened create route decorative: post a
-// clean event, then rename the date to a slur.
+// An edit is the same surface as a creation, across the same three text fields — the promotions PUT
+// has screened its full set, and an unscreened edit route makes a screened create
+// route decorative: post a clean event, then rename the date to a slur.
 router.put('/events/:id', [
   param('id').isInt({ min: 1, max: INT4_MAX }),
   freeText(body('title').optional({ nullable: true }), 'title').isLength({ min: 1, max: 120 }).withMessage('Title too long (max 120 characters)'),
@@ -731,7 +730,7 @@ router.post('/reviews/:id/reply', [
 // it. That was priced when a tap only gated a crowd report, which expires in
 // hours and moves a number nobody is billed for. It now also gates a review.
 router.post('/submit-review', requireVerified, [
-  // shape, not only width. This id is STORED (venue_reviews
+  // Shape, not only width. This id is STORED (venue_reviews
   // .google_place_id) and it is the key the public venue card aggregates on, so
   // an unshaped one mints a review row for a "venue" that no flock can name
   // (routes/flocks.js validates flocks.venue_id with this same predicate) and
@@ -833,7 +832,7 @@ router.post('/submit-review', requireVerified, [
       });
     }
 
-    // RETIRED, NOT DELETED, AND THAT IS THE WHOLE CHANGE HERE.
+    // Retired, not deleted, and that is the whole change here.
     const { rows } = await pool.query(
       `INSERT INTO venue_reviews (google_place_id, user_id, rating, text)
        VALUES ($1, $2, $3, $4)
@@ -863,7 +862,7 @@ router.post('/submit-review', requireVerified, [
   }
 });
 
-// shaped, not merely bounded — the same predicate routes/feedback.js
+// Shaped, not merely bounded — the same predicate routes/feedback.js
 // puts on its own public per-venue read (GET /api/feedback/venue/:placeId), so
 // the two user-facing venue-card reads no longer disagree about what a place id
 // is. Nothing legitimate is refused: every venue a user can actually be at
@@ -955,7 +954,7 @@ router.get('/public-reviews/:placeId', placeIdParam, async (req, res) => {
   }
 });
 
-//   1. THE OWNER'S OWN VIEWS DO NOT COUNT. The owner opening their own venue
+//   1. The owner's own views do not count. The owner opening their own venue
 //      card in the consumer app is the cheapest self-inflation there is, and it
 //      also happens by accident — an owner checking that a promotion looks
 //      right inflates the metric they are checking. Enforced in the UPDATE
@@ -1085,12 +1084,12 @@ function hourOfLabel(label) {
   if (!m) return null;
   return (Number(m[1]) % 12) + (m[2].toUpperCase() === 'PM' ? 12 : 0);
 }
-// the owner dashboard scored on Railway's UTC clock. venueLocalNow +
+// The owner dashboard scored on Railway's UTC clock. venueLocalNow +
 // weekdayOffset move scoring onto the venue's wall clock, same as routes/crowd.js.
 const crowdEngine = require('../services/crowdEngine');
 // The venue's IANA zone off a Places payload (utils/venueZone.js).
 const { placeTimeZone } = require('../utils/venueZone');
-// these Places fetches bypassed the shared paid-call budget that
+// These Places fetches bypassed the shared paid-call budget that
 // venueSearch and crowd.js are both charged against.
 const {
   allowPlacesSearch, placesRetryAfter, PER_USER_HOURLY,
@@ -1128,7 +1127,7 @@ const cacheGet = (k) => {
 // gave it ({ utcOffsetMinutes, timeZone }), read back by dayTurned below.
 const cacheSet = (k, data, clock = null) => {
   intelCache.set(k, { ts: Date.now(), data, ...(clock ? { clock } : {}) });
-  // unbounded before — one entry per place id the owner can relink to.
+  // Unbounded before — one entry per place id the owner can relink to.
   if (intelCache.size > INTEL_MAX) {
     const now = Date.now();
     for (const [key, v] of intelCache) {
@@ -1139,7 +1138,7 @@ const cacheSet = (k, data, clock = null) => {
   }
 };
 
-// THE SERVER'S HOUR, NOT THE VENUE'S, for exactly the reason routes/crowd.js
+// The server's hour, not the venue's, for exactly the reason routes/crowd.js
 // gives at its own cache key: the venue's clock arrives as utcOffsetMinutes from
 // the paid lookup this cache exists to avoid, so it cannot be read before the
 // key is built. On a whole-hour offset the two roll together; where they do not,
@@ -1193,26 +1192,18 @@ function priceLevelToNum(priceLevel) {
 
 async function fetchVenueBasics(placeId, userId) {
   if (!GOOGLE_KEY) return null;
-  // charge the shared budget before every paid upstream call.
+  // Charge the shared budget before every paid upstream call.
   if (!allowPlacesSearch(userId)) return BUDGET_EXCEEDED;
   // ENCODED, same reason as routes/crowd.js fetchVenueFromGoogle: a `/../` or a
   // `?` in this id re-points the call at a different Google endpoint carrying
   // our API key.
-  //
-  // An earlier change UPDATE — the sentence that used to be here ("nothing on that write
-  // path constrains it to utils/places.isPlaceIdShaped") is no longer true, and
-  // it is why routes/venueProfile.js was fixed rather than this line hardened
-  // further: the encoding was covering for a missing validation instead of
-  // being belt and braces. Both venue-profile routes now validate against the
-  // shared predicate, so a value written today cannot contain any of these
-  // characters at all.
   const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
     headers: {
       'X-Goog-Api-Key': GOOGLE_KEY,
       // Dropping it reverts both to the server clock — mirrors the crowd.js field mask.
       'X-Goog-FieldMask': 'id,displayName,rating,userRatingCount,priceLevel,types,primaryType,location,currentOpeningHours,utcOffsetMinutes,timeZone',
     },
-    signal: upstreamSignal('places'), // an earlier change — see utils/upstream.js
+    signal: upstreamSignal('places'), // see utils/upstream.js
   });
   const p = await r.json();
   if (p.error) return null;
@@ -1269,7 +1260,7 @@ async function buildIntelligence(placeId, userId, clockKey) {
   const scoreTime = new Date(venueBase);
   scoreTime.setHours(localHour, 0, 0, 0);
 
-  // THE TWO HALVES OF TODAY, TOGETHER. Same venue, same weather object, and
+  // The two halves of today, together. Same venue, same weather object, and
   // neither reads the other — `current` becomes the dial and `todayHourly` the
   // bars, and the response object below is the first thing that touches
   // either. predictHourlyForecast internally awaits init(), a weather forecast,
@@ -1361,12 +1352,11 @@ async function buildIntelligence(placeId, userId, clockKey) {
   if (fit.listed && advisorFacts.nightTailHours(fit.listed, localDay).includes(localHour)) {
     today = { ...today, nightInProgress: true };
   }
-  // THE SMALL HOURS, midnight to 5 AM on the venue's clock (recheck,
-  // 2026-11-06). Roost reads this so "tomorrow" asked then may be the coming
-  // daytime, when the calendar's tomorrow is a day the venue is shut on
+  // The small hours, midnight to 5 AM on the venue's clock. Roost reads this so "tomorrow" asked then
+  // may be the coming daytime, when the calendar's tomorrow is a day the venue is shut on
   // (routes/advisor.js shutDayAnswer). The tile does not read it. A half-hour
   // offset can hold it up to thirty minutes past 5 AM, the life of this
-  // hour's entry (THE CLOCK IN THE KEY above cacheClock).
+  // hour's entry (the clock in the key above cacheClock).
   if (localHour < 5) today = { ...today, smallHours: true };
   // The words the card and the Biggest tile use: 'evening' when every day
   // ahead is read on evening hours, 'day' when any is not.
@@ -1418,14 +1408,14 @@ async function venueIntelligence(ctx, userId) {
   if (!ctx?.google_place_id || !ctx.verified) return null;
   const placeId = ctx.google_place_id;
   // The hour is in the key because `now` below is an hour-granular score:
-  // see THE CLOCK IN THE KEY above cacheClock.
+  // see "The clock in the key" above cacheClock.
   const clockKey = cacheClock();
   const cached = cacheGet(`intel:${placeId}:${clockKey}`);
   // A forecast built before the venue's own midnight is yesterday's
   // (dayTurned above): it is built again, under the same key.
   if (cached && !dayTurned(`intel:${placeId}:${clockKey}`)) return cached;
-  // A finished result, or a build already under way for this venue and hour: ONE BUILD
-  // FOR THE THREE THAT ASK AT ONCE.
+  // A finished result, or a build already under way for this venue and hour: One build
+  // for the three that ask at once.
   const key = `intel:${placeId}:${clockKey}`;
   const building = buildIntelligence(placeId, userId, clockKey);
   cacheSet(key, building);
@@ -1606,7 +1596,7 @@ router.get('/strip', requirePro, async (req, res) => {
     }
     if (!ctx.verified) return res.json({ available: false, unverified: true, reason: unverifiedReason(ctx) });
     // The hour is in the key because `you` and every competitor row below carry a
-    // current-hour score: see THE CLOCK IN THE KEY above cacheClock.
+    // current-hour score: see "The clock in the key" above cacheClock.
     const clockKey = cacheClock();
     const cached = cacheGet(`strip:${ctx.google_place_id}:${clockKey}`);
     if (cached) return res.json(cached);
@@ -1625,7 +1615,7 @@ router.get('/strip', requirePro, async (req, res) => {
         reason: 'Your Google listing does not say what kind of place this is, so there is nothing to compare it against.',
       });
     }
-    // searchNearby is a second paid call — charge it separately.
+    // SearchNearby is a second paid call — charge it separately.
     if (!allowPlacesSearch(req.user.id)) return budgetRefusal(res, req.user.id);
     const nearbyRes = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
       method: 'POST',
@@ -1750,7 +1740,7 @@ router.get('/strip', requirePro, async (req, res) => {
   }
 });
 
-// ─── THE STRIP HEDGE ─────────────────────────────────────────────────────────
+// ─── the strip hedge ─────────────────────────────────────────────────────────
 const STRIP_ORDERING_MIN_GAP = 25;
 
 // 'busier' / 'quieter' = the competitor relative to you.
@@ -1835,7 +1825,7 @@ router.post('/busy-now', [
       return res.status(403).json({ error: liveNumberRefusal(ctx) });
     }
 
-    // Same shape routes/safety.js an earlier change and routes/feedback.js an earlier change use
+    // Same shape routes/safety.js and routes/feedback.js use
     // for the same bug, down to the one-argument hashtext('domain:id') lock
     // form: a serialised read-then-write per user, with a distinct namespace
     // string so it collides with nothing else. A CTE would NOT have fixed this

@@ -182,7 +182,7 @@ test('the second move is one the owner\'s words found, or one from the same topi
   assert.ok(!/Another option/.test(alone.text), alone.text);
 });
 
-// ── Other kinds of room (2026-10-28 venue-kinds stress test) ────────────────
+// ── Other kinds of room ────────────────
 
 const BAR = { profile: { typical_spend_per_person: 28 }, mlVenue: { venue_category: 'bar' } };
 const BAKERY = { profile: { typical_spend_per_person: 12 }, mlVenue: { venue_category: 'dessert' } };
@@ -214,7 +214,7 @@ test('"order" and "buy" no longer mean the supplier, and other rooms find their 
   assert.strictEqual(offlineAnswer('how do i get better prices from my suppliers').answer.tactics[0], 'food_cost_supplier_quotes');
 });
 
-// ── Clubs, bars, bakery wholesale and the drive-thru (13 moves, 2026-10-28) ──
+// ── Clubs, bars, bakery wholesale and the drive-thru (13 moves) ──
 
 const CLUB = { profile: { typical_spend_per_person: 45, age_policy: 'twenty_one_plus' }, mlVenue: { venue_category: 'nightclub' } };
 
@@ -391,7 +391,7 @@ test('past questions reach the recap and the routes the date work took back go w
   }
 });
 
-// ── The first live eval since 10-28 (2026-11-03) ────────────────────────────
+// ── The first live eval since 10-28 ────────────────────────────
 
 test('a past day asked the other ways owners ask it reaches the recap, and the future and the weather keep theirs', () => {
   for (const [q, intentId] of [

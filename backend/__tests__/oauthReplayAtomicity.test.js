@@ -247,7 +247,7 @@ const tally = (responses) => responses.reduce((acc, r) => {
 }, {});
 
 
-test('R4-A1: the window is real — check-then-record admits BOTH presentations', async () => {
+test('the window is real — check-then-record admits BOTH presentations', async () => {
   const key = `r4a1-window-${crypto.randomBytes(8).toString('hex')}`;
   const exp = Math.floor(Date.now() / 1000) + 600;
 
@@ -265,7 +265,7 @@ test('R4-A1: the window is real — check-then-record admits BOTH presentations'
   assert.strictEqual(oauthIdentityWasUsed(key), false);
 });
 
-test('R4-A1: claimOauthIdentity is ONE synchronous step — the second caller loses', async () => {
+test('claimOauthIdentity is ONE synchronous step — the second caller loses', async () => {
   const key = `r4a1-claim-${crypto.randomBytes(8).toString('hex')}`;
   const exp = Math.floor(Date.now() / 1000) + 600;
 
@@ -282,7 +282,7 @@ test('R4-A1: claimOauthIdentity is ONE synchronous step — the second caller lo
   releaseOauthIdentityClaim(key);
 });
 
-test('R4-A1: a released claim is usable again, and only the winner can release it', () => {
+test('a released claim is usable again, and only the winner can release it', () => {
   const key = `r4a1-release-${crypto.randomBytes(8).toString('hex')}`;
   const exp = Math.floor(Date.now() / 1000) + 600;
 
@@ -298,7 +298,7 @@ test('R4-A1: a released claim is usable again, and only the winner can release i
 });
 
 
-test('R4-A1: two simultaneous Google presentations yield exactly one session and one 401', async () => {
+test('two simultaneous Google presentations yield exactly one session and one 401', async () => {
   reset();
   const credential = googleToken({ sub: 'g-race2', email: 'race2@gmail.com' });
 
@@ -310,7 +310,7 @@ test('R4-A1: two simultaneous Google presentations yield exactly one session and
   assert.strictEqual(users.length, 1, 'and exactly one account');
 });
 
-test('R4-A1: two simultaneous Apple presentations yield exactly one session and one 401', async () => {
+test('two simultaneous Apple presentations yield exactly one session and one 401', async () => {
   reset();
   const identityToken = appleToken({ sub: 'a-race2', email: 'race2@icloud.com' });
 
@@ -322,7 +322,7 @@ test('R4-A1: two simultaneous Apple presentations yield exactly one session and 
   assert.strictEqual(users.length, 1, 'and exactly one account');
 });
 
-test('R4-A1: ten simultaneous presentations mint exactly one session — both providers', async () => {
+test('ten simultaneous presentations mint exactly one session — both providers', async () => {
   for (const provider of ['google', 'apple']) {
     reset();
     const body = provider === 'google'
@@ -342,7 +342,7 @@ test('R4-A1: ten simultaneous presentations mint exactly one session — both pr
   }
 });
 
-test('R4-A1: an existing account is just as protected as a new one — both providers', async () => {
+test('an existing account is just as protected as a new one — both providers', async () => {
   for (const provider of ['google', 'apple']) {
     reset();
     // The victim signs in normally first, so the concurrent burst below takes
@@ -366,7 +366,7 @@ test('R4-A1: an existing account is just as protected as a new one — both prov
 });
 
 
-test('R4-A1: a needsDob refusal releases the claim — Google', async () => {
+test('a needsDob refusal releases the claim — Google', async () => {
   reset();
   const credential = googleToken({ sub: 'g-nodob', email: 'nodob@gmail.com' });
 
@@ -381,7 +381,7 @@ test('R4-A1: a needsDob refusal releases the claim — Google', async () => {
   assert.ok(retry.json().token);
 });
 
-test('R4-A1: a needsDob refusal releases the claim — Apple', async () => {
+test('a needsDob refusal releases the claim — Apple', async () => {
   reset();
   const identityToken = appleToken({ sub: 'a-nodob', email: 'nodob@icloud.com' });
 
@@ -429,7 +429,7 @@ test('the year 403 spends nothing, so the same Apple sheet can finish the accoun
   assert.strictEqual(replay.status, 401);
 });
 
-test('R4-A1: a simulated upstream/database blip releases the claim — both providers', async () => {
+test('a simulated upstream/database blip releases the claim — both providers', async () => {
   for (const provider of ['google', 'apple']) {
     reset();
     const body = provider === 'google'
@@ -450,7 +450,7 @@ test('R4-A1: a simulated upstream/database blip releases the claim — both prov
   }
 });
 
-test("R4-A1: Apple's code-exchange 503 releases the claim", async () => {
+test("Apple's code-exchange 503 releases the claim", async () => {
   reset();
   appleIsConfigured = true;
   appleExchangeFailures = 1;
@@ -467,7 +467,7 @@ test("R4-A1: Apple's code-exchange 503 releases the claim", async () => {
   assert.strictEqual(appleExchangeCalls, 2);
 });
 
-test('R4-A1: releasing on failure does not reopen the replay — the successful use still sticks', async () => {
+test('releasing on failure does not reopen the replay — the successful use still sticks', async () => {
   reset();
   const credential = googleToken({ sub: 'g-sticky', email: 'sticky@gmail.com' });
 
@@ -480,7 +480,7 @@ test('R4-A1: releasing on failure does not reopen the replay — the successful 
   assert.strictEqual(replay.json().token, undefined);
 });
 
-test('R4-A1: a genuinely new token for the same user still signs in — both providers', async () => {
+test('a genuinely new token for the same user still signs in — both providers', async () => {
   reset();
   for (const provider of ['google', 'apple']) {
     const sub = provider === 'google' ? 'g-next' : 'a-next';
@@ -498,7 +498,7 @@ test('R4-A1: a genuinely new token for the same user still signs in — both pro
 });
 
 
-test('R4-A1: claimOauthIdentity contains no await between the read and the write', () => {
+test('claimOauthIdentity contains no await between the read and the write', () => {
   // Comment-stripped: the comment inside the function says the word "await",
   // which is exactly what makes it a useful comment.
   const src = authCode();
@@ -510,7 +510,7 @@ test('R4-A1: claimOauthIdentity contains no await between the read and the write
     'the claim must be the check AND the record, not one of them');
 });
 
-test('R4-A1: neither handler still checks at the top and records at the bottom', () => {
+test('neither handler still checks at the top and records at the bottom', () => {
   const code = authCode();
 
   // The check-then-record shape is gone: nothing outside claimOauthIdentity

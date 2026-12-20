@@ -74,7 +74,7 @@ test('App.js takes the account before each wait for a fix and sends with it', ()
   expect(app).toMatch(/longitude: pos\.coords\.longitude,\s*account,\s*\}\);/);
 });
 
-// code review 13: the other waits that ended in a request.
+// The other waits that ended in a request.
 describe('the stand-down and the profile picture keep to the account that asked', () => {
   const switched = () => {
     localStorage.setItem('flockToken', tokenFor(41));

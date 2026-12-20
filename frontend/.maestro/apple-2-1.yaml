@@ -67,7 +67,7 @@ appId: com.flockcorp.flock
 # email in it, and A's login below clears the fields (parts/login.yaml).
 # ---------------------------------------------------------------------------
 # This is the app's FIRST launch on a fresh simulator now that the warm-up
-# pass is gone (2026-09-02), so it is a cold start: the WKWebView has to load
+# pass is gone, so it is a cold start: the WKWebView has to load
 # the bundle before the login screen paints. Run 24 asserted with no wait and
 # died here in the first seconds. Wait for it.
 - extendedWaitUntil:
@@ -134,7 +134,7 @@ appId: com.flockcorp.flock
 - tapOn: "Movie night, dinner, party..."        # CreateScreen.js:328 placeholder
 - inputText: "Review night ${REVIEW_RUN}"
 # The name commits on a 120 ms debounce (SearchInputLocal, App.js:4071).
-# Close the keyboard for real. Runs 7 to 11 (2026-09-02) all tapped Create
+# Close the keyboard for real. Runs 7 to 11 all tapped Create
 # Flock with the keyboard still up: on iOS a tap on a button does not take
 # focus from a text field, so the day-chip tap of run 10 changed nothing, and
 # the request never left the app (Railway http log). Three things that do
@@ -190,7 +190,7 @@ appId: com.flockcorp.flock
 # Shot 7: invite B from the chat's invite modal, then the share sheet.
 # The header controls are hidden until the "Features" pill is tapped
 # (ChatDetail.js:512-527 visibility: hidden until chatNavOpen).
-# Run 12 (2026-09-02) did the share sheet first: its Close closed something,
+# Run 12 did the share sheet first: its Close closed something,
 # then nothing on the page answered (B's row, the send button, the modal's
 # Close, and finally "Features", which was required and ended the recording
 # with B never invited). So B is invited BEFORE the share sheet, the sheet is
@@ -207,7 +207,7 @@ appId: com.flockcorp.flock
 # The modal lists friends only (App.js flockInviteAllFriends from getFriends);
 # each row is one <button> holding the avatar's initial, the name and an "Add"
 # tag (App.js renderFlockInviteRow), so WKWebView's label for it starts with
-# the initial, not the name: run 13 (2026-09-02) had A and B as friends
+# the initial, not the name: run 13 had A and B as friends
 # (GET /api/friends confirmed it) and "${NAME_B}.*" still matched nothing.
 # Match the name anywhere in the label, and give the list time to load,
 # since the share-link section renders before getFriends returns.
@@ -561,12 +561,12 @@ appId: com.flockcorp.flock
             - tapOn:
                 point: "45%,92%"
                 optional: true
-      # LEAVE THIS REQUIRED. It is the last unguarded step on the half of
+      # Leave this required. It is the last unguarded step on the half of
       # the flow that has never executed, so it is the obvious thing to want
       # to soften, and softening it is the wrong call.
       #
       # Checked against Maestro's own docs corpus (docs.maestro.dev
-      # llms-full.txt, 2026-09-05): inputText is documented ONLY in the
+      # llms-full.txt): inputText is documented ONLY in the
       # scalar form used here, and `optional` is not documented as a field
       # available on every command. It plainly works on tapOn and
       # scrollUntilVisible throughout this file, but an unsupported key on
@@ -668,7 +668,7 @@ appId: com.flockcorp.flock
           text: "Allow"
           optional: true
       - waitForAnimationToEnd
-# GUARDED THE WAY THE NEST TAP AT THE HEAD OF A3 IS (search extendedWaitUntil
+# Guarded the way the nest tap at the head of A3 is (search extendedWaitUntil
 # above). The block immediately above this relaunches, and every launch
 # leaves permissions unset, which brings the iOS location alert back over
 # the app; the alert taps are optional, so the flow arrives here whether or
@@ -739,7 +739,7 @@ appId: com.flockcorp.flock
           text: "Delete account.*"
           index: 0                              # only the row exists before the dialog opens
       - waitForAnimationToEnd
-      # Run 5 (2026-09-02): the first "Delete account" match on the You screen is
+      # Run 5: the first "Delete account" match on the You screen is
       # not always the row, and the dialog never opened. Try the next matches
       # until the dialog heading is on screen.
       - runFlow:
@@ -809,7 +809,7 @@ appId: com.flockcorp.flock
           optional: true
 
 # ---------------------------------------------------------------------------
-# Shot 11b, LAST on purpose: the contacts screen. Runs 14 and 15 (2026-09-02)
+# Shot 11b, LAST on purpose: the contacts screen. Runs 14 and 15
 # both ended here: on iOS 18 and later the contacts request puts up a
 # two-step access UI, and its second step is drawn by a system process that
 # Maestro cannot read; it stayed over the app through a relaunch and a
@@ -876,7 +876,7 @@ appId: com.flockcorp.flock
 - tapOn:
     text: "Check my contacts.*"
     optional: true
-# Run 14 (2026-09-02): with permissions left unset the tap put up something
+# Run 14: with permissions left unset the tap put up something
 # that matched neither "Allow.*" nor "Back", and the logout's "You" tap
 # failed against it. iOS 18 and later ask in two shapes: an alert with
 # "Select Contacts", "Allow Full Access" and "Don't Allow", or a picker sheet

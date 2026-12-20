@@ -95,7 +95,7 @@ const { HOUR_ORDERING_MIN_GAP } = require('../services/crowdEngine');
 
 const router = express.Router();
 
-// The feature's user-facing name (product decision 2026-08-19). Backend
+// The feature's user-facing name. Backend
 // identifiers and the route path stay 'advisor'; owner-visible copy says Roost.
 const FEATURE_NAME = 'Roost';
 // Every route here, /cards included, is Roost, and 'pro' is its stored name
@@ -609,7 +609,7 @@ async function weekFor(ctx, ownWeek, card) {
   return ownWeek();
 }
 
-// TODAY, FOR THE SAME VENUE, OFF THE SAME CARD (2026-11-04). The card's week
+// Today, for the same venue, off the same card. The card's week
 // starts tomorrow, and "How does today look?" refused under a dashboard that
 // draws today's peak. The card's own function reads today on today's hours
 // (venueIntelligence `today`), so where the corpus gate is the reason today
@@ -1447,7 +1447,7 @@ async function hasRecentHistory(placeId) {
   try {
     const { rows } = await pool.query(
       // `source = 'detail'` for migration 038's reason, which this half of the
-      // check was missing (money audit). POST /api/crowd/batch writes
+      // check was missing. POST /api/crowd/batch writes
       // served_predictions rows for a caller-named place id from caller-supplied
       // scoring inputs, so without the allowlist any authenticated account could
       // keep another venue's history chips lit up, and keep them lit after the
@@ -1678,7 +1678,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
 
     const userId = req.user.id;
 
-    // requirePro DOES NOT ANSWER THAT, and cannot, in the posture this product actually
+    // requirePro does not answer that, and cannot, in the posture this product actually
     // deploys in.
     const canReadVenue = !!advisorFacts && typeof advisorFacts.getVenueContext === 'function';
     const ctx = canReadVenue ? await advisorFacts.getVenueContext(userId) : null;
@@ -1713,7 +1713,7 @@ router.post('/question', authenticate, requirePro, async (req, res) => {
     if (follow.kind === 'else' && route.mode === 'grounded') route = { ...route, mode: 'advice' };
 
     // The chat draws a refusal in quieter ink, and a greeting drawn that way
-    // read as a decline (2026-09-02). Nothing was read and nothing was spent,
+    // read as a decline. Nothing was read and nothing was spent,
     // so there are no sources and no intent.
     if (route.mode === 'small_talk') {
       return res.json({ mode: 'small_talk', text: route.text, sources: [], question: clean.text });
