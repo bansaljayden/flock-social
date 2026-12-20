@@ -146,6 +146,7 @@ import { formatDistance } from './lib/distance';
 import { categorizeVenueTypes } from './lib/categoryGlyph';
 import { COMMITTED_FIT_RADIUS_KM } from './lib/fitResults';
 import { onlySuggests, withMyVoteOn } from './lib/venuePick';
+import { initialOf } from './lib/initialOf';
 
 /* Module scope, not state: restoring is a layout write on attach and re-rendering the app
    to remember a number would be worse than the problem. */
@@ -5720,7 +5721,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       <button className="hit44" key={friend.id} onClick={() => setFlockInviteSelected(prev => prev.some(s => String(s.id) === String(friend.id)) ? prev : [...prev, friend])} style={{ width: '100%', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '10px', border: 'none', borderBottom: i < arr.length - 1 ? `1px solid ${colors.creamDark}` : 'none', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', textAlign: 'left' }}>
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', backgroundColor: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--t-label)', fontWeight: '600', color: 'white', overflow: 'hidden' }}>
-            {friend.profile_image_url ? <img src={friend.profile_image_url} alt="" style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : friend.name?.[0]?.toUpperCase()}
+            {friend.profile_image_url ? <img src={friend.profile_image_url} alt="" style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} /> : initialOf(friend.name)}
           </div>
           {dot && <div style={{ position: 'absolute', bottom: -1, right: -1, width: '12px', height: '12px', borderRadius: 'var(--r-pill)', backgroundColor: dot, border: '2px solid var(--bg-card-solid)' }} />}
         </div>
@@ -17002,7 +17003,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                     <img src={userProfileTarget.image} alt="" style={{ width: '68px', height: '68px', borderRadius: 'var(--r-pill)', objectFit: 'cover' }} />
                   ) : (
                     <div style={{ width: '68px', height: '68px', borderRadius: 'var(--r-pill)', background: colors.navyMidBg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontWeight: '600', fontSize: 'var(--t-title)' }}>
-                      {userProfileTarget.name[0]?.toUpperCase() || '?'}
+                      {initialOf(userProfileTarget.name)}
                     </div>
                   )}
                   <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: 0, textAlign: 'center', wordBreak: 'break-word' }}>{userProfileTarget.name}</h3>

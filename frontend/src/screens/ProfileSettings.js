@@ -14,6 +14,7 @@ import { initialVersionLine, readVersionLine } from '../lib/appVersion';
 import useEdgeSwipeBack from '../hooks/useEdgeSwipeBack';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
 import useRestoredPage from '../hooks/useRestoredPage';
+import { initialOf } from '../lib/initialOf';
 // REACT_APP_PURCHASES=off (sells nothing): no Pro row, no Pro badge, and the
 // subscription note on deletion is a plain App Store warning for an account
 // that has Pro. lib/purchasesBuild.js has the rules. With purchases on, the
@@ -466,7 +467,7 @@ export default function ProfileSettings({
 
                   {trustedContacts.map(c => (
                     <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 0', borderBottom: '1px solid var(--border-light)' }}>
-                      <div style={{ width: '40px', height: '40px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, flexShrink: 0 }}>{c.contact_name?.[0]?.toUpperCase() || '?'}</div>
+                      <div style={{ width: '40px', height: '40px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, flexShrink: 0 }}>{initialOf(c.contact_name)}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0 }}>{c.contact_name}</p>
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '2px 0 0' }}>{c.contact_phone}</p>
@@ -582,7 +583,7 @@ export default function ProfileSettings({
                           <div style={{ width: '40px', height: '40px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
                             {b.profile_image_url
                               ? <img src={b.profile_image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              : <span style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>{b.name?.[0]?.toUpperCase() || '?'}</span>}
+                              : <span style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>{initialOf(b.name)}</span>}
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <p style={{ fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name || 'Deleted account'}</p>

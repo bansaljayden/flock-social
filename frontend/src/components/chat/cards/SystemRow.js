@@ -2,6 +2,7 @@
 import React from 'react';
 import './cards.css';
 import Icons from '../../ui/Icons';
+import { initialOf } from '../../../lib/initialOf';
 
 /* The only place a dollar figure becomes a string in this folder. A trailing .00 is trimmed:
    "$84.50" keeps its cents and "$40" stays "$40". */
@@ -95,7 +96,7 @@ export function MemberAvatar({
   const label = badge && BADGE_LABEL[badge]
     ? `${name || 'Member'}, ${BADGE_LABEL[badge]}`
     : (name || 'Member');
-  const initial = (name || '').trim().charAt(0).toUpperCase();
+  const initial = (name || '').trim() ? initialOf(name) : '';
   const badgeSize = Math.max(10, Math.round(size * 0.4));
 
   return (

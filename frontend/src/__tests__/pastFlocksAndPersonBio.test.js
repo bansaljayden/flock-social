@@ -103,7 +103,7 @@ describe('own bio editing', () => {
     expect(formCode).toContain('maxLength={200}');
     expect(formCode).toContain('{editBio.length}/200');
     // Belt and braces past maxLength: paste is sliced too.
-    expect(formCode).toContain('.slice(0, 200)');
+    expect(formCode).toContain('cutTo(e.target.value, 200)');
   });
 
   it('the bio rides the existing save, optimistically, and rolls back on error', () => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { SkeletonBar, SkeletonCircle } from './ui/Skeleton';
+import { initialOf } from '../lib/initialOf';
 
 const FACE = 64;
 
@@ -82,7 +83,7 @@ export default function FriendCodeSheet({
               <div aria-hidden="true" data-testid="friend-code-face" style={{ width: `${FACE}px`, height: `${FACE}px`, borderRadius: 'var(--r-pill)', flexShrink: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--face-bg)', color: 'var(--text-primary)', fontSize: 'var(--t-title)', fontWeight: '600' }}>
                 {user.profile_image_url
                   ? <img src={user.profile_image_url} alt="" style={{ width: `${FACE}px`, height: `${FACE}px`, objectFit: 'cover', display: 'block' }} />
-                  : (String(user.name || '').trim()[0] || '?').toUpperCase()}
+                  : initialOf(user.name)}
               </div>
             )}
             <h3 style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-display)', letterSpacing: '-0.005em', fontSize: 'var(--t-title)', fontWeight: '600', color: 'var(--text-primary)', margin: 0, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{title}</h3>

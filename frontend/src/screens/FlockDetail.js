@@ -24,6 +24,7 @@ import VenueDealLine from '../components/venue/VenueDealLine';
 // Google's attribution, for the venue card and the venue votes, which show
 // Places data off a Google map (components/ui/GoogleCredit.js).
 import { GoogleMapsMark } from '../components/ui/GoogleCredit';
+import { initialOf } from '../lib/initialOf';
 
 // The "How was it?" card's empty draft, as App.js starts it.
 const NO_FEEDBACK = { crowdLevel: null, priceWorth: null, rating: null };
@@ -630,7 +631,7 @@ export default function FlockDetail({
                 {roster.map((member, i) => {
                   const mName = typeof member === 'string' ? member : (member.name || 'User');
                   const mImage = typeof member === 'object' ? member.image : null;
-                  const initial = mName[0]?.toUpperCase() || '?';
+                  const initial = initialOf(mName);
                   const isGuest = typeof member === 'object' && member.isGuest === true;
                   const mId = typeof member === 'object' ? member.id : null;
                   // You cannot report yourself, so your own face stays plain.

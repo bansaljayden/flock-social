@@ -2,6 +2,7 @@
 import React from 'react';
 import { submitAttendance, getUserStats, userMessage } from '../../services/api';
 import Icons from '../ui/Icons';
+import { initialOf } from '../../lib/initialOf';
 
 const AttendanceModal = ({
   DialogBehavior,
@@ -31,7 +32,7 @@ const AttendanceModal = ({
                 <button className="hit44" key={m.id} aria-pressed={!!attendanceChecks[m.id]} onClick={() => setAttendanceChecks(prev => ({ ...prev, [m.id]: !prev[m.id] }))}
                   style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', borderRadius: 'var(--r-md)', border: `1.5px solid ${attendanceChecks[m.id] ? 'rgba(45,90,135,0.45)' : 'var(--border-default)'}`, background: attendanceChecks[m.id] ? 'rgba(45,90,135,0.08)' : 'var(--bg-card-solid)', cursor: 'pointer', width: '100%', textAlign: 'left' }}>
                   <div style={{ width: '36px', height: '36px', borderRadius: 'var(--r-pill)', backgroundColor: 'var(--face-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-primary)', fontSize: 'var(--t-body)', fontWeight: '600', flexShrink: 0 }}>
-                    {(m.name || '?')[0].toUpperCase()}
+                    {initialOf(m.name)}
                   </div>
                   <span style={{ flex: 1, fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)' }}>{m.name}</span>
                   <div style={{ width: '24px', height: '24px', borderRadius: 'var(--r-pill)', border: `2px solid ${attendanceChecks[m.id] ? colors.steel : 'var(--border-default)'}`, background: attendanceChecks[m.id] ? colors.steel : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

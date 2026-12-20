@@ -57,7 +57,7 @@ describe('map member popup: user-derived HTML is escaped at the setHTML sink', (
     expect(builder).toContain('${escapeHtml(loc.name)}');
     // The avatar initial (derived from loc.name) is escaped at its source too,
     // which also covers the SVG marker <text> that reuses it.
-    expect(builder).toContain('escapeHtml((loc.name || \'?\')[0].toUpperCase())');
+    expect(builder).toContain('escapeHtml(initialOf(loc.name))');
   });
 
   it('the popup HTML for a scripted name contains no live markup', () => {

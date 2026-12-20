@@ -20,6 +20,7 @@ import { buildFlockStyle, satelliteStyleUrl } from './flockStyle';
 import { poiUnderTap, POI_TAP_MIN_ZOOM, TAPPABLE_POI_LAYER_IDS } from './poiTap';
 import { resolveMapPlace, userMessage } from '../../services/api';
 import { GoogleMapsMark } from '../ui/GoogleCredit';
+import { initialOf } from '../../lib/initialOf';
 
 // HTML-escape a user-derived string before it is interpolated into any raw HTML sink
 // (e.g. MapLibre Popup.setHTML, which assigns innerHTML).
@@ -1456,7 +1457,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
       });
       Object.entries(flockMemberLocations).forEach(([uid, loc]) => {
         const lng = loc.lng, lat = loc.lat;
-        const initial = escapeHtml((loc.name || '?')[0].toUpperCase());
+        const initial = escapeHtml(initialOf(loc.name));
         const dist = userLocation ? calcDistance(userLocation.lat, userLocation.lng, loc.lat, loc.lng) : '';
         const age = Math.round((Date.now() - loc.timestamp) / 1000);
         const ageStr = age < 10 ? 'just now' : age < 60 ? `${age}s ago` : `${Math.round(age / 60)}m ago`;

@@ -14,6 +14,7 @@ import { trackNotificationPermission } from '../services/api';
 import { getNotificationStatus, pushSetupStatus, requestNotificationPermission } from '../services/firebase';
 // How many numbers one contacts check sends, for the "Check the next N" button.
 import { CONTACT_BATCH_SIZE, MAX_BATCHES } from '../services/contacts';
+import { initialOf } from '../lib/initialOf';
 
 /* The QR GENERATOR is lazy. */
 const QRCodeSVG = React.lazy(() => import('qrcode.react').then((m) => ({ default: m.QRCodeSVG })));
@@ -40,11 +41,6 @@ const qrScanMark = (color, size) => (
     </svg>
   </span>
 );
-
-const initialOf = (name) => {
-  const ch = String(name || '').trim().charAt(0);
-  return ch ? ch.toUpperCase() : '?';
-};
 
 const count = (n) => (Number(n) || 0).toLocaleString();
 
