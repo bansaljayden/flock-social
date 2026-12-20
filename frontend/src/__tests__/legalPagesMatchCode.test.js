@@ -475,7 +475,7 @@ describe('privacy claims that depend on how the code behaves', () => {
       expect(snapshot).toContain('(b.blocker_id = u.id AND b.blocked_id = $1)');
       expect(safety).toMatch(/pool\.query\(SOS_STAND_DOWN_SNAPSHOT_SQL, \[user\.id, snapshot\]\)/);
       const p = flat(privacy);
-      expect(p).toMatch(/who it reached, and when you stood it down/);
+      expect(p).toMatch(/who it reached, when you stood it down, and who has had the all-clear/);
       expect(p).toContain('so an all-clear goes back to the people it reached. The all-clear in the app leaves out anyone who has since been banned, or who has since blocked you or been blocked by you.');
       expect(p).not.toMatch(/an all-clear reaches the same people/);
     });

@@ -574,7 +574,7 @@ test('sos: only consented coordinates are stored, and the row matches what the e
   assert.doesNotMatch(USERS_SRC, /SELECT[^;]*flock_recipient_ids[^;]*FROM emergency_alerts WHERE user_id = \$1\s*\n\s*ORDER BY/);
   const privacy = fs.readFileSync(
     path.join(ROOT, '..', 'frontend', 'src', 'website', 'PrivacyPolicy.js'), 'utf8');
-  assert.match(privacy, /[Ww]e store that alert \(your account, the coordinates, how many contacts were emailed, who it reached, and when you stood it down\)/);
+  assert.match(privacy, /[Ww]e store that alert \(your account, the coordinates, how many contacts were emailed, who it reached, when you stood it down, and who has had the all-clear\)/);
   // Two audiences, each with its own channel: the contacts by email only, and the people
   // on a current confirmed plan in the app (alertFlockMembers).
   assert.match(privacy, /Your trusted contacts get SOS alerts by <strong>email only<\/strong>/);
