@@ -1,36 +1,10 @@
-# Demonstration video, person side. Congressional App Challenge, Oct 2026.
+# Films the person side of the demo video: Nest, a vote on a venue, the private budget and the
+# bill split. The rules for finding things on iOS are in apple-2-1.yaml.
 #
-# This is not the Apple 2.1 flow and should not become it. That flow was a
-# compliance checklist: it spends most of its length on report, block, unblock
-# and account deletion because App Review needed those behaviours proven on
-# camera. A product demonstration that dwells on moderation reads as a product
-# about moderation, so none of that is here.
+#   REVIEW_EMAIL_A, REVIEW_PASSWORD   a permanent, confirmed account
+#   DEMO_RUN                          any text; it goes into the flock's name
 #
-# What this covers instead, in the order the video needs it:
-#   1. Nest, the home screen
-#   2. Vote on a venue, which is where the crowd model is visible
-#   3. The anonymous budget match, which was shot 10 in the Apple flow and was
-#      NEVER FILMED (the reply called it optional and the run never reached it)
-#   4. The bill split
-#
-# Env, same accounts and the same reason as apple-2-1.yaml:
-#   REVIEW_EMAIL_A, REVIEW_PASSWORD   a fixed, pre-verified, persistent account.
-#                                     Budget, voting and invites all require a
-#                                     verified account (middleware/auth.js
-#                                     UNVERIFIED_DENY), so a throwaway will not
-#                                     do here.
-#   DEMO_RUN                          any string; names the flock so a leftover
-#                                     from a failed take cannot collide.
-#
-# Selector rules are the ones in apple-2-1.yaml and are not restated:
-# text only, no `id:`, no `back`, no `hideKeyboard`, and an aria-label REPLACES
-# the visible text for matching on iOS. Every selector below is quoted against
-# the source line it comes from, same as the Apple flow.
-#
-# Pacing is an edit decision, not a flow decision. Do not add artificial waits
-# to make the video breathe. Maestro drives the app; the editor holds the frame.
-# A flow padded with waits is slower to run, costs more per Codemagic take, and
-# still gives the editor the wrong pauses.
+# Do not add waits for pace. The editor can hold a frame instead.
 appId: com.flockcorp.flock
 ---
 - launchApp:
@@ -38,81 +12,23 @@ appId: com.flockcorp.flock
     permissions:
       all: unset
       contacts: allow
-      # Location is granted up front, and `all: unset` above is why it has to
-      # be said here. Maestro applies these AFTER its clear-state reinstall,
-      # so `unset` wipes the grant the build script gives the Simulator and the
-      # app is back to asking. In build 40 it asked and no prompt was ever
-      # drawn: CoreLocation never answered, Discover held "Finding where you
-      # are", and the vote panel's nearby list stayed empty because that list
-      # is fed by the granted location. The flow died there.
-      #
-      # A demonstration is not a permissions checklist. The Apple 2.1 flow is
-      # the one that has to film the prompt being accepted, and it still does;
-      # this one is about what the product DOES, and every shot after Discover
-      # needs a real coordinate behind it.
-      #
-      # `inuse`, NOT `allow`. Location is the one permission Maestro does not
-      # route through applesimutils: LocalSimulatorUtils.setLocationPermission
-      # takes always / inuse / never / unset and throws on anything else, which
-      # is what killed build 41 nine seconds in ("wrong argument value 'allow'
-      # was provided for 'location' permission"). The docs' own example says
-      # `location: allow` and it is wrong. `inuse` runs
-      # `simctl privacy grant location`, which is While Using the App, which is
-      # exactly what the app asks for. An explicit entry beats `all: unset`
-      # above whatever order they appear in.
+      # Location is allowed up front, because `all: unset` above takes the grant away again.
+      # `inuse` is the only word Maestro takes for it; `allow` stops the run.
       location: inuse
-# Cold start: the WKWebView has to load the bundle before anything paints.
-# Apple run 24 asserted with no wait and died in the first seconds.
-# The first screen on a fresh simulator is signup, not login.
-#
-# Build 6a9fedb7 lost both flows here, each waiting the full 90 seconds for
-# "Welcome back" and then failing the run. App.js:21052 decides the opening
-# screen:
-#
-#   return (window.Capacitor?.isNativePlatform?.() && !hasToken) ? 'signup' : 'login';
-#
-# On NATIVE with no stored token that is 'signup', and `clearState: true`
-# guarantees no stored token, so a fresh Simulator can never show the login
-# form first. On the web it is 'login', which is where the wrong assumption
-# came from; apple-2-1.yaml still carries it in a comment that says a fresh
-# launch shows LoginScreen.
-#
-# And the login heading is no longer always "Welcome back".
-#
-# Build 61 lost both flows on the very first assertion, 90 seconds in, waiting
-# for a heading that cannot appear. The App Store 2.1 fix made "Welcome back"
-# conditional on a stored token, because a fresh install greeting a stranger as
-# a returning user was the thing that hid the sign-in link: LoginScreen.js now
-# reads `hasSignedInHere ? 'Welcome back' : 'Plan the night'`. clearState
-# guarantees no token, so a filmed take ALWAYS gets "Plan the night". Build 60,
-# the tape the film is cut from, was shot before that change, which is why it
-# worked then and why nothing has re-recorded since.
-#
-# Every assertion that means "the login screen is up" now accepts either
-# heading. The same staleness had been sitting in the e2e specs for the same
-# reason and was fixed the same day.
-#
-# So: wait for EITHER screen, then cross to login if we landed on signup.
+# A cold start takes a while. With nobody signed in, the iPhone app opens on sign-up, not on
+# sign-in.
 - extendedWaitUntil:
-    visible: "Welcome back|Plan the night|Create your account"   # LoginScreen.js:164 / SignupScreen.js:240
+    visible: "Welcome back|Plan the night|Create your account"
     timeout: 90000
-# The analytics consent bar is up on every take, because clearState wipes the
-# stored answer and ConsentBanner.js renders whenever the question is
-# unanswered. It is fixed to the bottom of the screen and covers the footer AND
-# the tab bar strip, so it breaks taps long before it spoils a frame. Answer it
-# once, here, and it does not come back for the rest of the run.
+# The analytics question covers the footer and the tab bar, so answer it first. It does not come
+# back.
 - runFlow:
     file: parts/dismiss-consent.yaml
-# A fresh Simulator with clearState has no token, so App.js:21052 opens on
-# SIGNUP, not login. The crossover is shared with parts/login.yaml, whose own
-# relaunch lands on the same screen for the same reason, and it carries the
-# two non-obvious fixes that cost a build each: the page does not scroll (an
-# inner .auth-root does), and the tap must not be retried or its second
-# delivery lands on "Create an account" and bounces back here.
+# From sign-up to sign-in.
 - runFlow:
     file: parts/signup-to-login.yaml
 - extendedWaitUntil:
-    visible: "Welcome back|Plan the night"                     # LoginScreen.js:164
+    visible: "Welcome back|Plan the night"
     timeout: 30000
 
 - runFlow:
@@ -120,63 +36,27 @@ appId: com.flockcorp.flock
     env:
       EMAIL: ${REVIEW_EMAIL_A}
       PASSWORD: ${REVIEW_PASSWORD}
-# A venue-owner or admin account lands on a mode chooser, not on Nest
-# (App.js:14156). Build 38's venue flow signed in perfectly as review-b and
-# then failed its wait for "Nest" because Nest sits behind this screen. Guarded,
-# so a plain user passes straight through.
+# A venue owner or an admin gets a mode chooser before Nest.
 - runFlow:
     file: parts/choose-mode.yaml
     env:
-      # Exact text, no wildcards. Build 42 matched the wildcard form and the
-      # tap did nothing: a pattern that swallows the whole string also matches
-      # the chooser's CONTAINER, whose text includes every button, and the
-      # container's centre is the blank space between them. The run still
-      # passed, because "Nest" is in the hierarchy under the overlay and the
-      # later tap on "Venue dashboard" matched the chooser's own button (the
-      # match is case-insensitive), so the dashboard opened with the crossover
-      # shot never filmed. The <h3> carries exactly this text and nothing else
-      # (App.js:14275), and its centre is inside the button.
+      # Exact text: a pattern would match the chooser itself, and a tap on its centre hits
+      # nothing.
       MODE: "I'm Going Out"
-      MODE_POINT: "50%,58%"                     # by position; parts/choose-mode.yaml says why
+      MODE_POINT: "50%,58%"
 - extendedWaitUntil:
     visible: "Nest"
     timeout: 30000
 
-# ---------------------------------------------------------------------------
-# SHOT 1 - Nest. The home screen with tonight's status and the flock list.
-# Nothing to do; the camera just needs it on screen and unobstructed.
-# ---------------------------------------------------------------------------
+# Shot 1: Nest.
 - assertVisible: "Nest"
 
-# ---------------------------------------------------------------------------
-# SHOT 2 - open a flock and vote on a venue. This is the model shot.
-#
-# The crowd number and its word come from services/mlPredictor.js by way of
-# crowdEngine.publishedLabel. Read the note in VIDEO-PLAN.md before filming
-# this: a venue with no baseline is scored by the rule engine and its label is
-# hedged to "Usually busy", which shows the model doing nothing. Film against a
-# venue that has corpus coverage.
-# ---------------------------------------------------------------------------
+# Shot 2: open a flock and vote on a venue, with the crowd numbers in view.
 - tapOn:
     text: "Nest"
     optional: true
-# CREATE THE PLAN ON CAMERA. Build 37 reached Nest here for the first time and
-# then died inside open-chat.yaml, whose log named the reason in one line:
-# `Assert that (Optional) "Start a Flock" is visible COMPLETED`, which is the
-# EMPTY STATE. The review account holds no flock, the ".{6,}" tap above had no
-# card to hit, and open-chat.yaml is a recovery helper rather than a creator --
-# it was written for apple-2-1.yaml, which creates one first. This flow never
-# did.
-#
-# Creating it here is also what the video is for: beat 4 of NARRATION-v2.md is
-# "create, invite, RSVP", so the demonstration should show a plan being made
-# rather than open one that happened to be lying around. The name carries
-# DEMO_RUN so a leftover from a failed take cannot be picked up by mistake.
-# Discover first, and not only because it is beat 5. It is where userLocation
-# comes from, and without it App.js:8270 loadPopularVenues returns immediately,
-# leaving the vote panel's "Popular Chains Nearby" empty and the required tap
-# under it with nothing to hit. apple-2-1.yaml has always taken the location at
-# its shot 5 for exactly this reason and says so at its shot 9.
+# Make the plan on camera. Discover comes first, because the vote panel's list needs the
+# location it asks for.
 - runFlow:
     file: parts/discover-and-locate.yaml
 
@@ -185,40 +65,23 @@ appId: com.flockcorp.flock
     env:
       FLOCK_NAME: "Friday night out ${DEMO_RUN}"
 - waitForAnimationToEnd
-# The create success path opens the chat directly (App.js newlyCreatedFlockRef,
-# setCurrentScreen('chatDetail')), so this normally passes on its first assert.
+# Creating a flock opens its chat, so this normally passes at once.
 - runFlow:
     file: parts/open-chat.yaml
 
-# The header rail is gone and "Features" Never existed here. ChatDetail.js:577
-# says it plainly: `chatNavOpen, // unused: the header rail it opened is gone;
-# the plus holds those five`. The five tiles moved into ComposerPlusSheet, which
-# the composer's plus button opens (ChatInputBar.js:475, aria-label
-# "More to send"). There is an aria-label="Features" in App.js:15681, but that is
-# the DISCOVER header, not this screen, which is how the wrong selector looked
-# right in a grep. A required tap on it would have ended the run here.
-# The invite sheet, on camera. Beat 4 of the narration is "invite your friends
-# ... everyone RSVPs in one place ... guests can join from a link without the
-# app", and until this take nothing on screen showed any of it: the words ran
-# over the create form. The empty state's own Invite friends button
-# (ChatDetail.js "Invite friends", the same handler the plus tile uses) opens
-# the sheet whose share-link button says the guest sentence in the app's own
-# copy: "Share invite link (no account needed)".
-#
-# Every step is optional: this is a shot, not a gate, and a chat that already
-# has messages has no empty state to press.
+# The invite sheet, whose button says guests can join from a link without an account. Every step
+# is optional.
 - tapOn:
-    text: "Invite friends"                      # ChatDetail.js empty-state button
+    text: "Invite friends"
     optional: true
 - extendedWaitUntil:
-    visible: "Invite friends"                   # ChatDetail.js invite modal <h3>
+    visible: "Invite friends"
     timeout: 8000
     optional: true
 - assertVisible:
     text: "Share invite link (no account needed)"
     optional: true
-# Close it. The modal's own Close is the first one in the tree while it is
-# open; if the sheet is somehow still up after that, the second Close is tried.
+# Close it. The sheet's own Close is the first one; if it is still open, the second is tried.
 - tapOn:
     text: "Close"
     index: 0
@@ -233,174 +96,85 @@ appId: com.flockcorp.flock
           optional: true
 - waitForAnimationToEnd
 
-- tapOn: "More to send"                         # ChatInputBar.js:475 -> setPlusOpen(true)
+- tapOn: "More to send"
 - tapOn:
-    text: "Vote on a venue"                     # ComposerPlusSheet.js:96/108 tile label
+    text: "Vote on a venue"
     optional: true
-# The second door to the same panel, because a tap that lands on nothing still
-# reports COMPLETED. Build 39 died here with the composer sitting UNDER the
-# keyboard: the plus was at y=796, the keyboard began at y=539, and Maestro
-# taps coordinates without knowing what is over them. The composer bug itself
-# is fixed (useKeyboardComposer binds its listeners before it turns WebView
-# resizing off, and measures the rise that fix reveals), so the tile above is
-# the path this normally takes and the path the video shows.
-#
-# This stays anyway. It is keyed on the PANEL rather than on the tile, which is
-# the only honest test: an element in the hierarchy proves nothing about what
-# is drawn over it, and `visible` cannot tell the difference. The empty state's
-# own button calls setShowVotePanel(true) and loadPopularVenues() -- the same
-# two things the tile does (ChatDetail.js:1996) -- so recovery lands in exactly
-# the same place with no seam in the footage.
+# The other way into the vote panel, in case the tap above did not open it: a tap that hits
+# nothing still counts as done.
 - runFlow:
     when:
       notVisible: "Vote for a venue"
     commands:
       - tapOn:
-          text: "Suggest a place"               # ChatDetail.js:1997 empty state
+          text: "Suggest a place"
           optional: true
 - extendedWaitUntil:
-    visible: "Vote for a venue"                 # ChatDetail.js:1727 <h2>
+    visible: "Vote for a venue"
     timeout: 20000
-# Either heading is a pass, and which one appears says where the list came
-# from. "Popular Chains Nearby" means a real coordinate fed it. "Popular in
-# Philadelphia" means the device gave nothing and the app fell back to the city
-# it falls back to everywhere else, which is the state a Simulator has been in
-# on every take so far: location granted, location set, and CoreLocation
-# delivering nothing inside ten seconds.
+# Either heading will do. "Popular in Philadelphia" means the device gave no location.
 - extendedWaitUntil:
     visible: '[\s\S]*Popular Chains Nearby[\s\S]*|[\s\S]*Popular in [\s\S]*'
     timeout: 20000
-# No trailing wildcard on this one, ever. apple-2-1.yaml:316-322 records why:
-# Maestro's text match is case-INSENSITIVE as well as whole-string, so anything
-# that lets the pattern end early matches the panel's own header, which reads
-# "0 votes cast" and later "... You voted for X". Run 26 cast no vote at all and
-# still reported COMPLETED that way. Requiring at least twelve characters and
-# then ENDING at "Vote" is what excludes the header and matches only a real row,
-# whose label concatenates name, category, rating, price and the pill, e.g.
-# "Good Dog Bar Bar - 4.4 * - $$ Vote". A `[\s\S]*` suffix was added here
-# earlier today for newline tolerance and quietly undid that; the prefix alone
-# gives the tolerance.
-#
-# KOTLIN'S `.` does not match a newline, and Maestro anchors the whole string
-# (Filters.textMatches -> regex.matches). A row's accessible text is assembled
-# from JSX and carries newlines and trailing space, so `.{12,}Vote` can fail on
-# an element that plainly reads "... Vote" on screen. parts/open-chat.yaml
-# already works around this with `Review night[\s\S]*`; the same care is
-# applied to every multi-line matcher here. The target is the Popular Chains
-# row, a <button> whose content ends `{Icons.vote(...)} Vote`
-# (ChatDetail.js:3305/3318).
+# This has to end at "Vote" with at least twelve characters before it. Otherwise it also matches
+# the "0 votes cast" header and no vote is cast. "." does not match a line break, so it is
+# [\s\S].
 - tapOn:
-    text: '[\s\S]{12,}Vote'                          # ChatDetail.js:1807 chain row button
+    text: '[\s\S]{12,}Vote'
 - extendedWaitUntil:
     visible: '[\s\S]*You voted for[\s\S]*'
     timeout: 20000
-# Lock the plan in. Two reasons, and the second one is the one that would have
-# quietly cost beat 8.
-#
-# It is a real step in the story: the vote decides the venue and somebody has
-# to commit to it. The button only renders for the creator and only while the
-# plan is open (`isCreator && !planLocked`, ChatDetail.js:3242), and the demo
-# account created this flock, so it is here.
-#
-# And it is what makes the bill split reachable at all. ChatDetail.js:2937
-# wraps the first "Split the Bill" button in `isConfirmedOrComplete`, and the
-# second in `!hasBudget` -- which is FALSE here, because creation turned the
-# budget on. So with the budget enabled and the flock still in `voting`,
-# NEITHER bill-split button exists, and the tap further down would have missed
-# silently and dropped beat 8 from the footage without failing the run.
-# The button has a name now, and the name is the selector. Build 43 stopped
-# here with the button on screen: the vote row was role="button" with Confirm
-# nested inside it, WebKit collapsed the two into one accessible element
-# reading "The Dandelion Leading You 1 Confirm", and nothing matched. The row is
-# two sibling controls now, and Confirm carries aria-label "Confirm <venue>" /
-# "Lock in <venue>", which on iOS is the text Maestro sees in place of the
-# visible word.
+# Lock the plan in, because the bill split only appears on a locked plan. The button's name is
+# "Confirm <venue>" or "Lock in <venue>".
 - tapOn:
-    text: 'Confirm [\s\S]+|Lock in [\s\S]+'   # ChatDetail.js vote row, aria-label
+    text: 'Confirm [\s\S]+|Lock in [\s\S]+'
     index: 0
 - waitForAnimationToEnd
-# Optional, because the panel has usually closed itself by now.
-# handleConfirmVenue calls setShowVotePanel(false) before it even sends the
-# update (ChatDetail.js:1622), so the Close button this used to tap is gone the
-# moment the lock lands. A required tap on it would have ended the run here --
-# in the stretch no take has ever reached, which is the worst place to learn it.
+# Optional, because locking in has usually closed the panel.
 - tapOn:
-    text: "Close"                               # ChatDetail.js:1730 aria-label
+    text: "Close"
     optional: true
 
-# ---------------------------------------------------------------------------
-# SHOT 3 - The anonymous budget match. Never filmed before this flow.
-#
-# This is the most distinctive thing Flock does and the hardest to explain in
-# words, which is exactly why it belongs on camera. The privacy property is the
-# point: the client never receives an individual amount, only
-# { ceiling, submissionCount, isReady, skipCount } plus the caller's own number,
-# and the ceiling is withheld until at least three non-skipped submissions exist
-# and is then published as a BAND rather than the raw minimum
-# (routes/budget.js bandCeiling).
-#
-# The narration should say that while this is on screen. Do not claim the app
-# hides amounts "for privacy" as a feature bullet; say what it actually does,
-# which is that nobody including the group creator can see what any one person
-# put in.
-# ---------------------------------------------------------------------------
+# Shot 3: the private budget. Nobody, the creator included, sees what one person put in, and the
+# group's number waits for three answers.
 - tapOn:
-    text: "Open group cash pool"                # ChatDetail.js:2365 aria-label on the chat banner
+    text: "Open group cash pool"
     optional: true
-# Fallback: the same sheet is reachable from the composer's plus menu
-# (ChatDetail.js:2755 onCashPool) when the banner is not showing.
+# The same sheet is in the composer's plus menu.
 - runFlow:
     when:
       notVisible: "Group Budget|Split the Bill"
     commands:
       - tapOn:
-          text: "More to send"                  # ChatInputBar.js:475, not "Features"
+          text: "More to send"
           optional: true
       - tapOn:
-          text: "Cash pool"                  # ComposerPlusSheet.js tile label, exact: a wildcard matches the sheet itself
+          text: "Cash pool"  # exact: a pattern would match the sheet itself
           optional: true
       - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: "Group Budget|Split the Bill"      # ChatDetail.js:2787 <h2>
+    visible: "Group Budget|Split the Bill"
     timeout: 20000
 - extendedWaitUntil:
-    visible: "What's your budget tonight?"      # ChatDetail.js:2794
+    visible: "What's your budget tonight?"
     timeout: 20000
-# The preset row renders as "$20", "$40", "$60+" etc from `presets`
-# (ChatDetail.js:2798-2802). Tap the middle one so the shot shows a chosen
-# state rather than a rail.
+# The middle amount, so the shot shows a choice.
 - tapOn:
     text: "\\$\\d+"
     index: 1
 - waitForAnimationToEnd
-# Submit. The button label sits under the presets and the custom field
-# ("Or enter a custom amount", ChatDetail.js:2805).
 - tapOn:
     text: "Submit|Set my budget|Done"
     optional: true
 - waitForAnimationToEnd
-# One of these is true afterwards depending on how many others have answered:
-# the group number, the withheld-number explanation, or the waiting state.
+# One of these shows, depending on how many others have answered.
 - assertVisible:
     text: 'The group number is not being shown|Waiting on more answers|No group number for a flock this size|[\s\S]*budget[\s\S]*'
     optional: true
 
-# ---------------------------------------------------------------------------
-# SHOT 4 - the bill split, reached from the same sheet.
-#
-# The sheet is shut by now. Submitting a budget ends with setShowChatPool(false)
-# (ChatDetail.js, the submit handler), so by the time the run gets here the
-# money sheet has closed itself and "Split the Bill" is not on screen. The tap
-# below is optional, so it would have missed in silence and beat 8 would have
-# been narration over a chat screen -- a hole in the footage that no failure
-# would have reported.
-#
-# So the sheet is reopened first, by the same two doors that opened it before:
-# the chat banner, or the composer's plus. The button inside is gated on
-# `isConfirmedOrComplete` (ChatDetail.js:2938), which is why the plan is locked
-# in further up rather than left in voting.
+# Shot 4: the bill split. Submitting a budget closes the sheet, so open it again first.
 - tapOn:
-    text: "Open group cash pool"                # ChatDetail.js:2365 aria-label
+    text: "Open group cash pool"
     optional: true
 - runFlow:
     when:
@@ -410,54 +184,43 @@ appId: com.flockcorp.flock
           text: "More to send"
           optional: true
       - tapOn:
-          text: "Cash pool"                  # ComposerPlusSheet.js tile label, exact: a wildcard matches the sheet itself
+          text: "Cash pool"  # exact: a pattern would match the sheet itself
           optional: true
       - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "Group Budget|Split the Bill"
     timeout: 20000
 - tapOn:
-    text: "Split the bill"                      # ChatDetail.js:2939
+    text: "Split the bill"
     optional: true
 - waitForAnimationToEnd
 - assertVisible:
-    text: "Create a bill split after your hangout|Split the Bill"   # ChatDetail.js:2946
+    text: "Create a bill split after your hangout|Split the Bill"
     optional: true
 
-# Fill the bill in. The take used to open this form and close it again, so the
-# only frames that existed showed "$ 0.00" with Create Split greyed out, under a
-# line about everyone getting a link to settle up. An empty form is the one
-# thing this shot must not be.
-#
-# Every step below is optional: a selector that misses leaves the form open on
-# camera, which is no worse than the take this replaces, rather than aborting
-# the run and spending the machine time for nothing.
+# Fill the bill in, so the shot is not an empty form. Every step is optional.
 - tapOn:
-    text: "0.00"                                # ChatDetail.js:3489 placeholder on the Bill total field
+    text: "0.00"
     optional: true
 - inputText: "84.20"
-# The total is a SearchInputLocal and commits on a 120 ms debounce, so the
-# keyboard has to be closed for real before anything is tapped. Runs 7 to 11 of
-# the compliance take were lost to exactly this: on iOS a tap on a button does
-# not take focus off a text field, so the tap lands and the value never
-# committed. Done bar first, then Return, then wait.
+# The total is saved 120 ms after the last key. A tap on a button does not close the iOS
+# keyboard, so close it first.
 - tapOn:
     text: "Done"
     optional: true
 - pressKey: Enter
 - waitForAnimationToEnd
 - tapOn:
-    text: "18%"                                 # ChatDetail.js:3495 tip chips are None/15%/18%/20%/25%
+    text: "18%"
     optional: true
 - waitForAnimationToEnd
-# With a total entered, ChatDetail.js:3503 draws the Subtotal / Tip / per-person
-# summary. Hold on it: that panel IS the shot.
+# The subtotal, the tip and each person's share. This panel is the shot, so hold on it.
 - assertVisible:
     text: "Subtotal"
     optional: true
 - waitForAnimationToEnd
 - tapOn:
-    text: "Create split"                        # ChatDetail.js:3547; enabled once the total is above zero
+    text: "Create split"
     optional: true
 - waitForAnimationToEnd
 - extendedWaitUntil:
@@ -469,11 +232,9 @@ appId: com.flockcorp.flock
     text: "Close"
     optional: true
 
-# ---------------------------------------------------------------------------
-# Land back on Nest so the take ends somewhere the editor can cut from.
-# ---------------------------------------------------------------------------
+# End on Nest, so there is a clean end to cut from.
 - tapOn:
-    text: "Back"                                # ChatDetail.js:487 aria-label; the chat has no tab bar
+    text: "Back"
     optional: true
 - extendedWaitUntil:
     visible: "Nest"

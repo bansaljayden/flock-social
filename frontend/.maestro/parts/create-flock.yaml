@@ -1,61 +1,10 @@
-# Create a flock and land in its chat. Env: FLOCK_NAME.
-#
-# Lifted verbatim from the shot 6 block of apple-2-1.yaml, which is the only
-# version of this that has ever worked on a Simulator, along with the comments
-# that record why each step is there. Nothing here is new; it is shared so the
-# demo flows stop assuming a flock already exists.
-#
-# Why the demo needs it. Build 37 got the person flow through the crossover,
-# through login and onto Nest for the first time, and then failed in
-# open-chat.yaml. The log says why in one line: `Assert that (Optional)
-# "Start a Flock" is visible COMPLETED` -- that is the EMPTY STATE. The review
-# account holds no flock, so there was no chat to open, and open-chat.yaml is a
-# recovery helper, not a creator. It was written for apple-2-1.yaml, which
-# creates a flock first.
-#
-# It is also what the video is supposed to show. Beat 4 of NARRATION-v2.md is
-# "create, invite, RSVP", so a demonstration that silently opens an existing
-# chat would not match its own narration.
-#
-# The form submits with a name alone (CreateScreen.js:160 is the only
-# validation). Nobody is added here on purpose: one invitee turns the flock
-# into a direct message (CreateScreen.js:156 dmTarget).
+# Create a flock and land in its chat. Env: FLOCK_NAME. The name is all the form needs. Nobody
+# is added here, because one invited person would turn it into a direct message.
 appId: com.flockcorp.flock
 ---
-# The tab bar can be under something when this part starts, and this tap is
-# required, so when it is, the run ends here. Build 64 died exactly here:
-# `Element not found: Text matching regex: Nest` at step 85, six and a half
-# minutes in, immediately after the Discover part.
-#
-# What is covering it is not known yet. The two Close taps visible in that
-# run's step list are this repo's own -- the Discover part has two by design,
-# one for the results list and one for the venue sheet -- so they are not
-# evidence of anything. The candidates are the results list, the venue sheet
-# and the map itself; the failure dump added to codemagic.yaml in the same
-# change prints the screen's own text next time, which answers it outright.
-#
-# Every step below is guarded on Nest being absent, so a healthy run does none
-# of them and films nothing extra. The order is least invasive first: the
-# sheet's own Close, then the results list's own Map, then a tap on the map
-# itself, which dismisses a card by tapping the backdrop behind it.
-# It is a system alert, and run 66 printed it. The failure dump lists every
-# string that was on screen when Nest could not be found, and it reads:
-#
-#     Allow Once / Allow While Using App / Don't Allow
-#
-# That is the iOS location permission alert. It belongs to the system, it owns
-# the whole screen, and nothing of ours is in the hierarchy underneath it --
-# which is exactly why Nest was absent rather than covered, and why the Close,
-# Map and Back taps below all did nothing: none of them is a button on that
-# alert. demo-venue's own failure is the same alert still up after its relaunch.
-#
-# The flow answers this alert at LAUNCH (parts/login.yaml does, and so does the
-# top of this take) and never again. iOS asks a second time -- a new launch, or
-# an "Allow Once" grant that has lapsed -- and the second one landed here.
-#
-# So it is answered first, before anything else, because while it is up no tap
-# of ours can reach the app at all. "Allow While Using App" is the grant this
-# product asks for and the one every shot after Discover needs a coordinate for.
+# If the tab bar is missing, something is in front of it. Answer the location question first:
+# iOS can ask a second time, and nothing else works while it is up. Then try the sheet's Close,
+# the list's Map and the map itself. None of this runs while the tab bar is there.
 - runFlow:
     when:
       notVisible: "Nest"
@@ -84,14 +33,7 @@ appId: com.flockcorp.flock
           text: "Map"
           optional: true
       - waitForAnimationToEnd
-# Run 65 says it is not a covered tab bar. The two guards above both fired
-# (step 86 Close, step 89 Map), so Nest was genuinely absent, and it was still
-# absent at step 94. A sheet on top would have left the tab bar in the
-# hierarchy underneath it; nothing was there to find. So the app is on a screen
-# that does not draw a tab bar at all, which on this tab means currentScreen is
-# not 'main' -- the create screen and the flock detail screen are both like
-# that, and a stray tap on a "Start Flock" button inside an event card would
-# put us on the first one. Those screens have a Back.
+# Still no tab bar: this may be a screen without one, and those have a Back.
 - runFlow:
     when:
       notVisible: "Nest"
@@ -104,27 +46,21 @@ appId: com.flockcorp.flock
     when:
       notVisible: "Nest"
     commands:
-      # The upper middle of the screen is the map itself on Discover and the
-      # scrim on any sheet over it. Nothing there is a control.
+      # The upper middle of the screen is the map, or the dimmed area above a sheet. There is no
+      # control in it.
       - tapOn:
           point: "50%,35%"
           optional: true
       - waitForAnimationToEnd
 - tapOn: "Nest"
 - tapOn:
-    text: "Start a flock"                       # App.js:12374 header button (flocks exist) or :12434 empty state; same text, either opens the create screen
+    text: "Start a flock"
     index: 0
 - extendedWaitUntil:
-    visible: "Start a flock"                    # CreateScreen.js:293 <h1>
+    visible: "Start a flock"
     timeout: 10000
-- tapOn: "Movie night, dinner, party..."        # CreateScreen.js:328 placeholder
-# The keyboard's own tutorial. The first time a text field takes focus on a
-# fresh Simulator, iOS draws "Speed up your typing by sliding your finger
-# across the letters to compose a word" over the keyboard with a Continue
-# button, and build 48 filmed that card for the whole of the typing below.
-# codemagic.yaml sets the flag that keeps it from appearing; this is the
-# second line of defence, a one-shot check rather than an optional tap,
-# because an optional tap on an absent element polls for up to eight seconds.
+- tapOn: "Movie night, dinner, party..."
+# A new Simulator covers the keyboard with a typing tip the first time.
 - runFlow:
     when:
       visible: "Continue"
@@ -133,13 +69,8 @@ appId: com.flockcorp.flock
       - waitForAnimationToEnd
       - tapOn: "Movie night, dinner, party..."
 - inputText: ${FLOCK_NAME}
-# The name commits on a 120 ms debounce (SearchInputLocal, App.js:4071).
-# Close the keyboard for real. Runs 7 to 11 all tapped Create
-# Flock with the keyboard still up: on iOS a tap on a button does not take
-# focus from a text field, so the day-chip tap of run 10 changed nothing, and
-# the request never left the app (Railway http log). Three things that do
-# close it, each optional: the keyboard's own Done bar, the Return key (the
-# name field blurs on Return), and only then the chip.
+# The name is saved 120 ms after the last key. A tap on a button does not close the iOS
+# keyboard, so close it first: Done, then Return, then a tap elsewhere.
 - tapOn:
     text: "Done"
     optional: true
@@ -150,52 +81,35 @@ appId: com.flockcorp.flock
     index: 0
     optional: true
 - waitForAnimationToEnd
-# Turn the group budget on, or beat 7 cannot be filmed.
-#
-# CreateScreen.js:275 sends `budget_enabled: capturedBudget || undefined`, so a
-# flock created with a name alone has budgetEnabled FALSE. ChatDetail.js:2792
-# then gates the whole budget panel on `hasBudget`, so "What's your budget
-# tonight?" never renders, the chat's cash-pool strip
-# (`flock.budgetEnabled && budgetStatus`) never appears either, and the demo's
-# required wait for that prompt fails. The anonymous budget is the feature the
-# narration spends its longest beat on; a demonstration that cannot reach it is
-# not worth filming.
-#
-# The control is a `role="switch"` button whose aria-label is its `label` prop
-# (App.js:11571), so the text to match is "Shared cash pool" and not the
-# "Group budget" heading beside it.
-# Build 53 died here: "Element not found: Shared cash pool" after eight seconds
-# of scrolling on a runner that took twice its usual time for every flow. The
-# toggle is unconditional in the form (CreateScreen.js), so the only way it is
-# missing is that the form has not finished laying out yet. A wait for it,
-# then the scroll, with the patience a slow machine needs.
+# Turn the group budget on, or the budget shot has nothing to show. The switch's name is "Shared
+# cash pool". Wait for it, because a slow machine may still be laying out the form.
 - extendedWaitUntil:
     visible: "Shared cash pool"
     timeout: 20000
     optional: true
 - scrollUntilVisible:
-    element: "Shared cash pool"                 # CreateScreen.js:643 <Toggle label>
+    element: "Shared cash pool"
     direction: DOWN
     timeout: 30000
     optional: true
 - tapOn: "Shared cash pool"
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    element: "Create flock"                     # CreateScreen.js:573 submit; NOT "Start a Flock", which is the heading
+    element: "Create flock"
     direction: DOWN
     timeout: 8000
     optional: true
 - tapOn: "Create flock"
 - waitForAnimationToEnd
-# Probes: which of these is on screen says what the tap did.
+# Which of these is on screen says what the tap did.
 - assertVisible:
-    text: "Name your flock first"                # CreateScreen.js handleCreate: name state was empty
+    text: "Name your flock first"
     optional: true
 - assertVisible:
-    text: "Movie night, dinner, party..."       # placeholder visible = the field is empty
+    text: "Movie night, dinner, party..."
     optional: true
 - assertVisible:
-    text: "Create flock"                        # still on the create screen
+    text: "Create flock"
     optional: true
 - repeat:
     times: 2
@@ -214,20 +128,8 @@ appId: com.flockcorp.flock
                 optional: true
             - waitForAnimationToEnd
 
-# Creating no longer lands in the chat. It ends on the share step the guest
-# link work added: "<name> is made.", "Now put it where your friends already
-# are.", Send the link / Not now. Run 67 proved it -- demo-person got all the
-# way here for the first time and then failed waiting for the composer, and the
-# failure dump lists exactly those four strings as what was on screen.
-#
-# This is the same change that had left fourteen specs in tools/e2e red since it
-# shipped: a flow that waits for a screen is a claim about the product, and a
-# new screen retires the claim.
-#
-# Not now, not Send the link. The share sheet is the OS one and a filmed take
-# cannot dismiss it reliably; the invite is filmed later from inside the chat,
-# which is the shot the narration actually calls for. Guarded so a build that
-# somehow skips the step passes straight through.
+# Creating a flock ends on a share step. Choose Not now: the share sheet belongs to iOS and is
+# hard to close from here.
 - runFlow:
     when:
       visible: "Now put it where your friends already are"
@@ -236,8 +138,7 @@ appId: com.flockcorp.flock
           text: "Not now"
           optional: true
       - waitForAnimationToEnd
-# Belt and braces: the heading carries the flock's own name, so match the
-# sentence that does not.
+# The heading has the flock's name in it, so match the line that does not.
 - runFlow:
     when:
       visible: "Send the link"

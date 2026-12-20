@@ -1,41 +1,15 @@
-# Fill the login form and submit it. Env: EMAIL, PASSWORD.
-#
-# This part deliberately does NOT wait for the Nest tab. The caller adds that
-# wait, required for the persistent accounts A and B and optional for the
-# throwaway account C, whose signup may not have gone through.
-#
-# Verified on the Simulator 2026-09-01 (Codemagic build 6a978bd7, iOS 26.4):
-# placeholder taps, typing and `pressKey: Enter` all completed. Enter submits
-# because the form is a real <form onSubmit> with noValidate
-# (LoginScreen.js:183), so the submit button never has to be exposed from
-# under the keyboard. No hideKeyboard anywhere: on iOS it only nudges the
-# screen centre.
-#
-# The label taps and eraseText exist for one case: a previous login attempt
-# on this same screen left text in the fields (C's login after a signup that
-# did not stick). Then the placeholder is no longer the field's value and the
-# placeholder tap finds nothing, but the <label htmlFor> still focuses the
-# input, and eraseText clears whatever is there. On a clean screen both are
-# harmless: they focus the same field twice and erase nothing.
+# Fill in the sign-in form and send it. Env: EMAIL, PASSWORD. The caller waits for Nest, because
+# account C may never get there. Return submits the form. Tapping a label and erasing clears
+# what an earlier attempt left in the field.
 appId: com.flockcorp.flock
 ---
-# Start from an app that has just launched. Run 4 lost the
-# required login of account A because the form still held the throwaway
-# account's text from a failed attempt: tapping the <label> put the caret at
-# the START of the field, eraseText deleted nothing, and A's address was typed
-# onto C's. A relaunch resets the form's state without touching the session;
-# if a session is somehow already live (a signup that stored its token), the
-# logout part brings the login screen back before anything is typed.
+# Start from a fresh launch, so the form is empty. A relaunch keeps the session.
 - launchApp:
     permissions:
       all: unset
       contacts: allow
 - waitForAnimationToEnd
-# Every launch leaves permissions unset, which also resets what an earlier
-# launch granted, so a relaunch after the Discover session brings the iOS
-# location alert straight back over the app (run 20, 2026-09-02: two
-# relaunches in a row, neither the tab bar nor the login form ever visible).
-# Answer whatever alert is up before looking for anything of ours.
+# A relaunch resets the permissions, so answer the location question before looking for the app.
 - tapOn:
     text: "Allow While Using App|Allow Once"
     optional: true
@@ -43,52 +17,27 @@ appId: com.flockcorp.flock
     text: "Allow"
     optional: true
 - waitForAnimationToEnd
-# Run 19: a relaunch after the chat session landed on a screen
-# with neither the tab bar nor the login form, so a guard keyed on "Nest"
-# never ran and the required "Welcome back" below ended the take. The
-# guard is keyed on the login form being absent instead, and logout.yaml
-# now taps Back first for screens without a tab bar.
-# This part's own launchApp lands on signup, not login, whenever there is no
-# stored session (App.js:21052 -- see signup-to-login.yaml). That is every
-# demo take, because those flows launch with clearState. The logout fallback
-# below cannot help there: it needs the tab bar, and the signup screen has
-# none, so its required `tapOn: "You"` ends the run. Cross over first; the
-# part is guarded on the signup heading and does nothing on any other screen.
+# With nobody signed in, the app opens on sign-up, so cross over first. If an account is still
+# signed in, sign it out.
 - runFlow:
     file: signup-to-login.yaml
 - runFlow:
     when:
       notVisible: "Welcome back|Plan the night"
     file: logout.yaml
-- assertVisible: "Welcome back|Plan the night"                 # LoginScreen.js:146 <h1>
-# Typing into the simulator drops characters, and it does it silently.
-#
-# Build 38 failed both flows here, and the failure hierarchy says exactly what
-# happened: the email field contained "revie" and the form showed its own
-# "Valid email required" alert. `inputText` reported COMPLETED. Five characters
-# of "review-a@flockcorp.com" arrived. The request never left the app, which is
-# why the backend looked healthy and the account logged in fine by hand.
-#
-# So the sign-in is attempted up to three times, and the loop condition is the
-# only honest test available: the login screen's own heading. If "Welcome back"
-# is still on screen the sign-in has not happened, whatever any step reported.
-# Each pass clears both fields first, so a partial value from the pass before
-# cannot be typed on top of -- run 4 lost a take exactly that way.
-#
-# The email is additionally verified after typing, because it is the one field
-# whose contents are readable: a password renders as dots. If the field does not
-# show the whole address, it is cleared and retyped before the password is
-# touched, which keeps a bad email from wasting the whole attempt.
+- assertVisible: "Welcome back|Plan the night"
+# Typing in the Simulator can drop characters without an error, so this tries up to three times.
+# The form's heading says whether it worked, and the email is checked after it is typed.
 - repeat:
     times: 3
     while:
       visible: "Welcome back|Plan the night"
     commands:
       - tapOn:
-          text: "you@example.com"                     # LoginScreen.js:261 placeholder
+          text: "you@example.com"
           optional: true
       - tapOn:
-          text: "Email"                               # LoginScreen.js:248 <label htmlFor="login-email">
+          text: "Email"
           optional: true
       - eraseText: 80
       - inputText: ${EMAIL}
@@ -99,30 +48,23 @@ appId: com.flockcorp.flock
             - eraseText: 80
             - inputText: ${EMAIL}
       - tapOn:
-          text: "Your password"                       # LoginScreen.js:291 placeholder
+          text: "Your password"
           optional: true
       - tapOn:
-          text: "Password"                            # LoginScreen.js:275 <label htmlFor="login-password">
+          text: "Password"
           optional: true
       - eraseText: 80
       - inputText: ${PASSWORD}
-      - pressKey: Enter                               # LoginScreen.js:183 <form onSubmit={handleSubmit} noValidate>
+      - pressKey: Enter
       - waitForAnimationToEnd
-      # A correct password does not always end the login. An account whose row
-      # has no date of birth gets 403 {needsDob} after the password matches
-      # (enforceDobOnLogin), and the screen answers by adding a birth field to
-      # this same form. The heading does not change, so the loop above reads
-      # that as "still not signed in" and retypes correct credentials until it
-      # runs out of passes. Answer the prompt here instead, inside the pass
-      # that raised it. The part is guarded on a birth field being visible and
-      # costs nothing on the normal path.
+      # An account with no birth date on it is asked for one on this same form, after its
+      # password has matched.
       - runFlow:
           file: answer-birth-prompt.yaml
       - waitForAnimationToEnd
-# Fallback only. If Enter already submitted, the button is gone or busy and
-# both steps are no-ops.
+# Only needed if Return did not submit.
 - scrollUntilVisible:
-    element: "Sign in"                          # LoginScreen.js:300 submit button
+    element: "Sign in"
     direction: DOWN
     timeout: 3000
     optional: true
@@ -130,8 +72,7 @@ appId: com.flockcorp.flock
     text: "Sign in"
     optional: true
 - waitForAnimationToEnd
-# Same guard again for the fallback path: if it was that tap and not Enter that
-# submitted, the birth prompt would appear here, after the loop has exited.
+# The same question may come after that tap.
 - runFlow:
     file: answer-birth-prompt.yaml
 - waitForAnimationToEnd
