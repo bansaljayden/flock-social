@@ -5,7 +5,9 @@ import { act, render } from '@testing-library/react';
 jest.mock('../services/analyticsConsent', () => ({
   consentUnanswered: () => true,
   setConsent: jest.fn(),
+  readConsent: () => null,
   onConsentChange: () => () => {},
+  onAskAgain: () => () => {},
 }));
 
 const WEB_COPY = 'Can we count anonymous page views to see what people read? No cookies, '

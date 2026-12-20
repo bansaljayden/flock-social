@@ -124,13 +124,15 @@ describe('POSTHOG_PRIVACY_CONFIG is pinned to minimum collection', () => {
     const index = readSrc('index.js');
     const start = index.slice(index.indexOf('function startAccountAnalytics() {'));
     const stop = index.slice(index.indexOf('function stopAccountAnalytics() {'));
+    const off = index.slice(index.indexOf('function switchOff(posthog) {'));
     const body = (s) => s.slice(0, s.indexOf('\n}'));
-    for (const fn of [body(start), body(stop)]) {
+    for (const fn of [body(start), body(stop), body(off)]) {
       expect(fn.length).toBeGreaterThan(50);
       expect(fn).not.toMatch(/opt_in_capturing|opt_out_capturing\(/);
     }
     expect(body(start)).toMatch(/opt_out_capturing_by_default: false/);
-    expect(body(stop)).toMatch(/opt_out_capturing_by_default: true/);
+    expect(body(stop)).toMatch(/if \(posthog\) switchOff\(posthog\);/);
+    expect(body(off)).toMatch(/opt_out_capturing_by_default: true/);
   });
 });
 
@@ -245,6 +247,47 @@ describe('the real SDK honors the shipped config', () => {
     expect(phKeys(window.localStorage)).toEqual([]);
     expect(phKeys(window.sessionStorage)).toEqual([]);
     expect(document.cookie).not.toMatch(/ph_/);
+  });
+
+  test('a website no after a yes ends capture and leaves nothing on the device, and a later yes starts again', () => {
+    const token = 'phc_website_change_test';
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    const posthog = require('posthog-js').default;
+    const sent = [];
+    const instance = posthog.init(
+      token,
+      {
+        ...POSTHOG_PRIVACY_CONFIG,
+        advanced_disable_flags: true,
+        disable_external_dependency_loading: true,
+        disable_compression: true,
+        before_send: [POSTHOG_PRIVACY_CONFIG.before_send, (event) => { if (event) sent.push(event.event); return null; }],
+      },
+      'website_change_test'
+    );
+    const kept = () => [window.localStorage, window.sessionStorage]
+      .flatMap((store) => Object.keys(store).filter((k) => k.startsWith('ph_') || k.startsWith('__ph')));
+    const visitor = instance.get_distinct_id();
+    expect(window.localStorage.getItem(`ph_${token}_posthog`)).toContain(visitor);
+
+    // index.js switchOff, then clearPostHogStorage.
+    instance.reset(true);
+    instance.set_config({ persistence: 'memory', opt_out_capturing_by_default: true });
+    kept().forEach((k) => { window.localStorage.removeItem(k); window.sessionStorage.removeItem(k); });
+    sent.length = 0;
+    instance.capture('page_read');
+    expect(instance.is_capturing()).toBe(false);
+    expect(sent).toEqual([]);
+    expect(kept()).toEqual([]);
+
+    // index.js startAnalytics, on the same page.
+    instance.set_config({ persistence: 'localStorage', opt_out_capturing_by_default: false });
+    instance.capture('page_read');
+    expect(instance.is_capturing()).toBe(true);
+    expect(sent).toEqual(['page_read']);
+    expect(instance.get_distinct_id()).not.toBe(visitor);
+    expect(window.localStorage.getItem(`ph_${token}_posthog`)).toContain(instance.get_distinct_id());
   });
 
   // Older builds switched the SDK off at every sign-out with opt_out_capturing, which

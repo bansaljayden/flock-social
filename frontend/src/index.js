@@ -186,15 +186,45 @@ function initPostHog(deviceStorage) {
   });
 }
 
+// Forget who this was, then turn capture off, in memory.
+function switchOff(posthog) {
+  posthog.reset(true);
+  posthog.set_config({
+    persistence: POSTHOG_SIGNED_IN_CONFIG.persistence,
+    opt_out_capturing_by_default: true,
+  });
+}
+
+let switchedOffHere = false;
+
 export function startAnalytics() {
   if (!analyticsEnabled || !hasAnalyticsConsent()) return;
   // Returned so a caller can wait for init before anything else reaches the
   // SDK. A call that lands before init is dropped (services/api.js).
   return initPostHog(true).then((posthog) => {
+    // A no that came while the SDK was loading stands.
+    if (!hasAnalyticsConsent()) return;
+    // init does nothing the second time, so a yes after a no on one page undoes switchOff here.
+    if (switchedOffHere) {
+      switchedOffHere = false;
+      posthog.set_config({ persistence: POSTHOG_PRIVACY_CONFIG.persistence, opt_out_capturing_by_default: false });
+    }
     // A sign-out turns the SDK off (clearLocalSession in services/api.js), so that
     // nothing is recorded for the next person before they answer.
     if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing({ captureEventName: false });
   }).catch(() => { /* analytics is never load-bearing */ });
+}
+
+/* The answer to the website's bar, and the one before it. A no after a yes stops what the yes
+   started and clears what PostHog kept here. A first no downloads nothing. */
+export function onBarAnswer(answer, before) {
+  if (answer === 'yes') return startAnalytics();
+  if (!analyticsEnabled || before !== 'yes') return undefined;
+  switchedOffHere = true;
+  return import('posthog-js')
+    .then(({ default: posthog }) => switchOff(posthog))
+    .catch(() => { /* analytics is never load-bearing */ })
+    .then(() => clearPostHogStorage());
 }
 
 /* A yes that comes back with its own account, on the website's own pages. Ending a session takes
@@ -276,14 +306,7 @@ function stopAccountAnalytics() {
   }
   accountPostHog = accountPostHog.then((posthog) => {
     try {
-      if (posthog) {
-        // Forget the account, then turn capture off.
-        posthog.reset(true);
-        posthog.set_config({
-          persistence: POSTHOG_SIGNED_IN_CONFIG.persistence,
-          opt_out_capturing_by_default: true,
-        });
-      }
+      if (posthog) switchOff(posthog);
     } catch { /* analytics is never load-bearing */ }
     clearPostHogStorage();
     return posthog;
@@ -846,7 +869,7 @@ function renderPage(Page) {
           document, though it is drawn on top of it: first, it put two Tab
           stops ahead of every page's "Skip to the main content" link. Nothing
           is counted before an answer, so nothing is lost by asking second. */}
-      <ConsentBanner onAnswer={startAnalytics} />
+      <ConsentBanner onAnswer={onBarAnswer} />
     </React.StrictMode>
   );
 }
@@ -867,7 +890,7 @@ if (page && prerendered) {
       {/* The website's ask, on every route but the app's. Renders nothing
           once answered, and declining is remembered. Never in the iPhone app,
           which opens this page for a link tapped in Mail. */}
-      {!isNativeShell && <ConsentBanner onAnswer={startAnalytics} />}
+      {!isNativeShell && <ConsentBanner onAnswer={onBarAnswer} />}
       <ErrorBoundary label="reset-password" fallback={pageErrorFallback}>
         <React.Suspense fallback={null}><PasswordResetPage /></React.Suspense>
       </ErrorBoundary>
@@ -882,7 +905,7 @@ if (page && prerendered) {
       {/* The website's ask, on every route but the app's. Renders nothing
           once answered, and declining is remembered. Never in the iPhone app,
           which opens this page for a link tapped in Mail. */}
-      {!isNativeShell && <ConsentBanner onAnswer={startAnalytics} />}
+      {!isNativeShell && <ConsentBanner onAnswer={onBarAnswer} />}
       <ErrorBoundary label="verify-email" fallback={pageErrorFallback}>
         <React.Suspense fallback={null}><VerifyEmailPage /></React.Suspense>
       </ErrorBoundary>
@@ -933,7 +956,7 @@ if (page && prerendered) {
     <React.StrictMode>
       {/* The website's ask, on every route but the app's. Renders nothing
           once answered, and declining is remembered. */}
-      <ConsentBanner onAnswer={startAnalytics} />
+      <ConsentBanner onAnswer={onBarAnswer} />
       <ErrorBoundary label="not-found" fallback={pageErrorFallback}>
         <NotFound />
       </ErrorBoundary>

@@ -77,19 +77,16 @@ export function restoreConsentFor(account) {
   announceConsentChange();
 }
 
-/** Turn analytics off and forget the identifier. */
-export function revokeAnalytics() {
-  const wasConsented = readConsent() === 'yes';
-  setConsent('no');
-  if (!wasConsented) return;
-  try {
-    import('posthog-js')
-      .then(({ default: posthog }) => {
-        try { posthog.opt_out_capturing(); } catch { /* never initialised */ }
-        try { posthog.reset(true); } catch { /* ditto */ }
-      })
-      .catch(() => {});
-  } catch { /* analytics is never load-bearing */ }
+/** The bar opens again for somebody changing an answer. The old one stands until they tap. */
+const askers = new Set();
+
+export function onAskAgain(listener) {
+  askers.add(listener);
+  return () => { askers.delete(listener); };
+}
+
+export function askAgain() {
+  askers.forEach((listener) => listener());
 }
 
 /** Remove this device's stored answer, and anything held for a sign-in. */
