@@ -514,6 +514,7 @@ export default function LiveDemo() {
   const refreshPins = useCallback(async () => {
     const last = lastSearchRef.current;
     if (!last) return;
+    const hour = new Date().getHours();
     try {
       const data = await fetchDemo(venuesPath(last.center, last.q));
       if (lastSearchRef.current !== last) return; // a newer search is on screen
@@ -521,7 +522,7 @@ export default function LiveDemo() {
         setVenues(data.venues);
         // Google can hand back a different set an hour later.
         if (selectedIdRef.current) setFeaturedId(selectedIdRef.current);
-        lastSearchRef.current = { ...last, hour: new Date().getHours() };
+        lastSearchRef.current = { ...last, hour };
       }
     } catch { /* the next tick tries again */ }
   }, [venuesPath]);

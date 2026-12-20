@@ -75,4 +75,16 @@ describe('the hourly refresh of the demo', () => {
     expect(waiting.some(({ url }) => area1(url))).toBe(true);
     expect(waiting.some(({ url }) => area2(url))).toBe(false);
   });
+
+  test('an answer that comes after the hour it was for is asked for again', async () => {
+    render(<LiveDemo />);
+    await settle();
+    await answer(area1, area('First Place'));
+    await minute();
+    expect(waiting.some(({ url }) => area1(url) && url.includes('localHour=19'))).toBe(true);
+    jest.setSystemTime(new Date(2026, 5, 5, 20, 0, 5));
+    await answer(area1, area('First Place'));
+    await minute();
+    expect(waiting.some(({ url }) => area1(url) && url.includes('localHour=20'))).toBe(true);
+  });
 });
