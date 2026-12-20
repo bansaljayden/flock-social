@@ -176,6 +176,9 @@ export function queueSync(partial) {
   timer = setTimeout(flush, 600);
 }
 
+// Lost on the way, or a server that could not take it just then (a deploy, a busy minute).
+const worthAnotherTry = (err) => Boolean(err) && (err.isNetworkError || err.status === 429 || err.status >= 500);
+
 // Sends what is queued, unless a write is already on the wire (it sends
 // this when it settles). Returns the write, which never rejects, or null.
 function flush() {
@@ -217,8 +220,8 @@ function flush() {
     // account's, so it is neither re-queued nor announced.
     if (mine !== session) { next(); return; }
     console.warn('[settings] sync failed:', err.message);
-    // A sync lost to a dead spot is still the user's intent.
-    const retryable = Boolean(err && err.isNetworkError);
+    // Dropped, it would also be undone: the next launch takes the account's older value.
+    const retryable = worthAnotherTry(err);
     if (retryable) {
       pending = { ...payload, ...pending };
       retryLater();
