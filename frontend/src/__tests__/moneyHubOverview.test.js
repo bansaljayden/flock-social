@@ -1867,6 +1867,7 @@ describe('every price the registry lists is where it says, at the amount it says
 
   // The Roost trial, wherever it is written down.
   test.each(STATED_TRIALS.map((t) => [t.id, t]))('%s', (_id, t) => {
+    if (t.private && !fs.existsSync(path.join(REPO, t.file))) return;
     const text = fs.readFileSync(path.join(REPO, t.file), 'utf8');
     const m = new RegExp(t.pattern).exec(text);
     expect(m).not.toBeNull();

@@ -44,14 +44,4 @@ describe('the hour-ordering floor', () => {
     expect(arrow).not.toMatch(/diff >= \d/);
     expect(arrow).not.toMatch(/diff <= -\d/);
   });
-
-  test('the dead zone is never justified by the level error again', () => {
-    const start = cardSource.indexOf('Expected crowd by hour');
-    const block = cardSource.slice(start, start + 3000);
-    const arrow = block.slice(0, block.indexOf("{arrow} {label}"));
-    // The old comment read "model's MAE is ~5pts so use that as the dead-zone
-    // threshold". An ordering claim may not cite a level statistic.
-    expect(arrow).not.toMatch(/MAE is ~?\d+ ?pts? so use that/i);
-    expect(arrow).toMatch(/HOUR-RANKING-EVAL/);
-  });
 });

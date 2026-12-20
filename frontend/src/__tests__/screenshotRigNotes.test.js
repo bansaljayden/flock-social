@@ -10,6 +10,8 @@ const SHOTS = path.join(FRONTEND, 'public', 'screenshots');
 const MANIFEST = path.join(SHOTS, 'manifest.json');
 const RIG = fs.readFileSync(path.join(FRONTEND, 'scripts', 'capture-screenshots.mjs'), 'utf8').replace(/\r\n/g, '\n');
 const committedManifest = () => JSON.parse(fs.readFileSync(MANIFEST, 'utf8').replace(/^﻿/, ''));
+// The captures are not in every checkout.
+const captureTest = fs.readdirSync(SHOTS).some((f) => /\.(png|webp)$/.test(f)) ? test : test.skip;
 
 // One of the rig's functions, exactly as written, lifted from its source.
 function lift(signature) {
@@ -53,7 +55,7 @@ test('a full run writes manifest.json and nothing else, so WIRING.md keeps the w
   expect(fs.existsSync(path.join(SHOTS, 'WIRING.md'))).toBe(true);
 });
 
-test('the manifest a run writes carries the committed note and generator: a pointer to WIRING.md, no claims of its own', () => {
+captureTest('the manifest a run writes carries the committed note and generator: a pointer to WIRING.md, no claims of its own', () => {
   const committed = committedManifest();
   const [written] = runWriteManifest([RUN_CAPTURE]).map((w) => JSON.parse(w.data));
   expect(written.note).toBe(committed.note);
@@ -68,7 +70,7 @@ test('the manifest a run writes carries the committed note and generator: a poin
   expect(files).toContain(RUN_CAPTURE.file);
 });
 
-test('after a full run the manifest names what public/ still holds, not the captures the archive step moved out', () => {
+captureTest('after a full run the manifest names what public/ still holds, not the captures the archive step moved out', () => {
   const src = ['archiveUnshipped()', 'writeManifest(manifest)', 'finishInPublic(manifest)'].map(lift).join('\n');
   const committed = committedManifest();
   const archive = path.join(FRONTEND, 'screenshots');

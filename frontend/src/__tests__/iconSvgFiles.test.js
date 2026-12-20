@@ -78,8 +78,10 @@ describe('components/ui/icons holds every Icons.js drawing as a file', () => {
     }
   });
 
-  test('the folder says how the files are kept and what the rules are', () => {
-    const readme = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'notes', 'icons.md'), 'utf8');
+  // The note is not in every checkout.
+  const NOTE = path.join(__dirname, '..', '..', '..', 'notes', 'icons.md');
+  (fs.existsSync(NOTE) ? test : test.skip)('the note says how the files are kept and what the rules are', () => {
+    const readme = fs.readFileSync(NOTE, 'utf8');
     expect(readme).toContain('WRITE_ICON_SVGS=1');
     expect(readme).toMatch(/size \/ 10\.5/);
     expect(readme).toMatch(/currentColor/);
