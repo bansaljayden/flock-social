@@ -7262,13 +7262,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // anywhere offered "Add to Flock" for the plan it was started in, and a DM
   // pick pinned the place in whichever thread was open by then. Every place
   // that starts a pick moves to Discover in the same tap, so this never ends
-  // one on its way in.
+  // one on its way in. The plan form ends one too: an event's Start Flock opens
+  // it without leaving Discover.
   useEffect(() => {
-    if (currentTab === 'explore') return;
+    if (currentTab === 'explore' && currentScreen !== 'create') return;
     setPickingVenueForCreate(false);
     setPickingVenueForFlockId(null);
     setPickingVenueForDm(false);
-  }, [currentTab]);
+  }, [currentTab, currentScreen]);
 
   // Profile Through pushSetupStatus, every read: a browser that granted permission but
   // holds no registered token is not set up, and reads as not asked.

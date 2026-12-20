@@ -7,16 +7,16 @@ const APP = read('App.js');
 
 describe('a venue pick ends when Discover is left', () => {
   const effect = (() => {
-    const start = APP.indexOf("  useEffect(() => {\n    if (currentTab === 'explore') return;");
+    const start = APP.indexOf("  useEffect(() => {\n    if (currentTab === 'explore' && currentScreen !== 'create') return;");
     if (start === -1) throw new Error('the pick-ending effect moved');
-    return APP.slice(start, APP.indexOf('}, [currentTab]);', start));
+    return APP.slice(start, APP.indexOf('}, [currentTab, currentScreen]);', start));
   })();
 
-  function leave(tab) {
+  function leave(tab, screen = 'main') {
     const calls = [];
     const body = effect.slice(effect.indexOf('{') + 1);
-    new Function('currentTab', 'setPickingVenueForCreate', 'setPickingVenueForFlockId', 'setPickingVenueForDm', body)(
-      tab, (v) => calls.push(['create', v]), (v) => calls.push(['flock', v]), (v) => calls.push(['dm', v]),
+    new Function('currentTab', 'currentScreen', 'setPickingVenueForCreate', 'setPickingVenueForFlockId', 'setPickingVenueForDm', body)(
+      tab, screen, (v) => calls.push(['create', v]), (v) => calls.push(['flock', v]), (v) => calls.push(['dm', v]),
     );
     return calls;
   }
@@ -31,6 +31,10 @@ describe('a venue pick ends when Discover is left', () => {
     }
   });
 
+  test('the plan form puts them down too, though Discover is still the tab under it', () => {
+    expect(leave('explore', 'create')).toEqual([['create', false], ['flock', null], ['dm', false]]);
+  });
+
   test('every place that starts a pick moves to Discover in the same tap', () => {
     const sources = [read('screens', 'ChatDetail.js'), read('screens', 'DmDetail.js'), read('screens', 'FlockDetail.js'), read('screens', 'CreateScreen.js')];
     let starts = 0;
@@ -41,7 +45,7 @@ describe('a venue pick ends when Discover is left', () => {
         starts += 1;
         // The same handler, within a few statements either side.
         const near = src.slice(Math.max(0, m.index - 200), m.index + 260);
-        expect(near).toMatch(/setCurrentTab\('explore'\)/);
+        expect(near).toMatch(/setCurrentTab\('explore'\);\s*setCurrentScreen\('main'\)/);
       }
     });
     expect(starts).toBeGreaterThanOrEqual(6);
