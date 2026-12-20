@@ -396,19 +396,27 @@ test('coverage: an alert that reached nobody is not covered, and an in-flight on
 test('coverage: a repeat covers what the last stand-down covered, not an alert withdrawn before a newer one', () => {
   const first = new Date('2026-09-25T02:01:00Z');
   const second = new Date('2026-09-25T02:10:00Z');
-  const found = [
+  const found = (mum) => [
     // Newer alert, stood down at `second` (a stand-down whose mail failed).
     row({ id: 9, created_at: new Date('2026-09-25T02:05:00Z'), withdrawn_at: second, flock_recipient_ids: [22],
       contact_recipients: [{ name: 'Dad', email: 'dad@example.com' }] }),
-    // Older alert, already stood down at `first`, BEFORE the newer one went
-    // out: its people were told it was over before the newer alarm.
+    // Older alert, already stood down at `first`, before the newer one went out.
     row({ id: 8, created_at: new Date('2026-09-25T02:00:00Z'), withdrawn_at: first, flock_recipient_ids: [21],
-      contact_recipients: [{ name: 'Mum', email: 'mum@example.com' }] }),
+      contact_recipients: [{ name: 'Mum', email: 'mum@example.com', ...mum }] }),
   ];
-  const cover = S.standDownCoverage(found, []);
+  const cover = S.standDownCoverage(found({ told: true }), []);
   assert.strictEqual(cover.alerts, 1);
   assert.deepStrictEqual(cover.flockIds, [22]);
   assert.deepStrictEqual(cover.contacts.map((c) => c.contact_name), ['Dad']);
+  assert.deepStrictEqual(cover.ids, [9]);
+
+  // Unless that first one failed to tell her, or never got as far as saying.
+  for (const mum of [{ told: false }, {}]) {
+    const owing = S.standDownCoverage(found(mum), []);
+    assert.deepStrictEqual(owing.contacts.map((c) => c.contact_name), ['Dad', 'Mum']);
+    assert.deepStrictEqual(owing.ids, [9, 8]);
+    assert.deepStrictEqual(owing.flockIds, [22]);
+  }
 });
 
 test('an alert\'s pushes are looked after, and its devices\' corrections counted, as long as a stand-down can reach back', () => {

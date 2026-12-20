@@ -104,6 +104,11 @@ async function person(...contacts) {
     id: row.id,
     press: () => post('/alert', { includeLocation: false, fresh: true }),
     imOk: () => post('/alert/cancel'),
+    // Time passing, for the holds that count from an alert's own time.
+    later: (ago) => pool.query(
+      'UPDATE emergency_alerts SET created_at = created_at - $2::interval WHERE user_id = $1', [row.id, ago]
+    ),
+    without: (name) => pool.query('DELETE FROM trusted_contacts WHERE user_id = $1 AND contact_name = $2', [row.id, name]),
     row: async () => (await pool.query('SELECT * FROM emergency_alerts WHERE user_id = $1 ORDER BY id DESC LIMIT 1', [row.id])).rows[0],
   };
 }
@@ -237,6 +242,106 @@ test('a server that restarted while mailing still knows who to tell', async () =
   const ok = await ava.imOk();
   assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
   assert.deepStrictEqual(allClears().map((m) => m.to), ['mum@example.com']);
+});
+
+test('a claim left by a server that stopped halfway does not hold the next press back', async () => {
+  const ava = await person('Mum');
+  const id = await mailedElsewhere(ava, '5 seconds');
+  const early = await ava.press();
+  assert.deepStrictEqual([early.status, early.body.sending], [429, true], 'it may still be going out');
+  await pool.query("UPDATE emergency_alerts SET created_at = created_at - INTERVAL '10 seconds' WHERE id = $1", [id]);
+  assert.strictEqual((await ava.press()).status, 200, 'nobody can be mailing it any more');
+  assert.strictEqual(alarms().length, 1);
+});
+
+test('an alert counts its mailing time from its own claim, not from a wait for the lock before it', async () => {
+  const ava = await person('Mum');
+  const other = await pool.connect();
+  let released;
+  let pressed;
+  try {
+    await other.query('BEGIN');
+    await other.query("SELECT pg_advisory_xact_lock(hashtext('safety:' || $1::text))", [String(ava.id)]);
+    pressed = ava.press();
+    await new Promise((r) => setTimeout(r, 600));
+    released = (await other.query("SELECT clock_timestamp() AT TIME ZONE 'UTC' AS at")).rows[0].at;
+    await other.query('COMMIT');
+  } finally {
+    other.release();
+  }
+  assert.strictEqual((await pressed).status, 200);
+  assert.ok((await ava.row()).created_at >= released);
+});
+
+test('a contact the first "I\'m OK" could not reach hears it from the next, even one for a later alert', async () => {
+  const ava = await person('Mum', 'Dad');
+  assert.strictEqual((await ava.press()).status, 200);
+  answer = async (m) => (/ is OK$/.test(m.subject) && /^dad/.test(m.to) ? NO_ANSWER : TAKEN);
+  const first = await ava.imOk();
+  assert.strictEqual(first.body.message, 'Mum has been told you are OK. 1 contact could not be reached, so call them');
+
+  // Dad comes off the list, and there is a second alarm he never gets.
+  await ava.without('Dad');
+  await ava.later('3 minutes');
+  mails = [];
+  answer = async () => TAKEN;
+  assert.strictEqual((await ava.press()).body.message, 'Mum has been told');
+  assert.strictEqual((await ava.imOk()).body.message, 'Mum and Dad have been told you are OK');
+
+  // Told once is told: saying it again is for the newest alert only.
+  mails = [];
+  assert.strictEqual((await ava.imOk()).body.message, 'Mum has been told you are OK');
+});
+
+test('one that was cut off before it could mail anybody is made up for by the next', async () => {
+  const ava = await person('Mum', 'Dad');
+  assert.strictEqual((await ava.press()).status, 200);
+  const { query } = pool;
+  pool.query = (text, ...rest) => (text === 'SELECT name FROM users WHERE id = $1'
+    ? Promise.reject(new Error('connection reset')) : query.call(pool, text, ...rest));
+  try {
+    assert.strictEqual((await ava.imOk()).status, 500);
+  } finally {
+    pool.query = query;
+  }
+  assert.strictEqual(allClears().length, 0);
+
+  await ava.without('Dad');
+  await ava.later('3 minutes');
+  assert.strictEqual((await ava.press()).body.message, 'Mum has been told');
+  assert.strictEqual((await ava.imOk()).body.message, 'Mum and Dad have been told you are OK');
+});
+
+test('a database that stumbles while "I\'m OK" waits or works does not cost the person their all-clear', async () => {
+  const ava = await person('Mum');
+  const id = await mailedElsewhere(ava, '1 second');
+  const { query } = pool;
+  let failing = /ORDER BY created_at DESC$/;
+  let failed = 0;
+  pool.query = (text, ...rest) => {
+    if (typeof text === 'string' && failing.test(text) && failed < 3) {
+      failed += 1;
+      return Promise.reject(new Error('connection reset'));
+    }
+    return query.call(pool, text, ...rest);
+  };
+  try {
+    const ok = ava.imOk();
+    await until(() => failed === 3, 'three reads in a row failed');
+    await pool.query('UPDATE emergency_alerts SET contacts_alerted = 1 WHERE id = $1', [id]);
+    assert.strictEqual((await ok).status, 200, 'the wait goes on past them');
+
+    // And a failure that does end one is not one of the three tries in a quarter of an hour.
+    failing = /^SELECT name FROM users WHERE id = \$1$/;
+    for (const round of [1, 2, 3]) {
+      failed = 2;
+      assert.strictEqual((await ava.imOk()).status, 500, `round ${round}`);
+    }
+    failed = 3;
+    assert.strictEqual((await ava.imOk()).status, 200);
+  } finally {
+    pool.query = query;
+  }
 });
 
 test('an alarm the old server is still mailing during a deploy is waited for by the new one', async () => {

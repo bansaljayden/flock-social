@@ -718,9 +718,12 @@ test('stand-down: it writes no row, because a row would block the next real SOS'
     await call(safetyRoutes, 'POST', '/api/alert/cancel', {});
     assert.ok(!wrote(calls, 'INSERT INTO emergency_alerts'));
     const updates = calls.filter((c) => /UPDATE emergency_alerts/.test(c.text));
-    assert.strictEqual(updates.length, 1, 'the one write is the withdrawal');
+    assert.strictEqual(updates.length, 2, 'the withdrawal, then who was told');
     assert.match(updates[0].text, /SET withdrawn_at = statement_timestamp\(\)\s+WHERE user_id = \$1 AND id = ANY\(\$2::int\[\]\) AND withdrawn_at IS NULL/);
-    assert.doesNotMatch(updates[0].text, /created_at\s*=|contacts_alerted\s*=/, 'the cooldown columns are never touched');
+    assert.match(updates[1].text, /SET contact_recipients = \(/);
+    for (const { text } of updates) {
+      assert.doesNotMatch(text, /created_at\s*=|contacts_alerted\s*=/, 'the cooldown columns are never touched');
+    }
     assert.deepStrictEqual(updates[0].params, [ME.id, [41]]);
   } finally { mail.restore(); restore(); }
 });

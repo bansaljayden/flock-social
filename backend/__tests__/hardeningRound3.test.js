@@ -25,7 +25,7 @@ test('safety: the audience is written before the alarm, and empty snapshots are 
   // app can tell this alarm from a stand-down's.
   assert.match(src, /const audience = members\.rows\.map\(\(row\) => Number\(row\.user_id\)\);[\s\S]{0,600}?if \(alertId\) \{\n\s+const recorded = await pool\.query\(\n\s+`UPDATE emergency_alerts SET flock_recipient_ids = \$1::int\[\]\n\s+WHERE id = \$2 AND withdrawn_at IS NULL\n\s+RETURNING id,[\s\S]{0,400}?AS told_ms`,\n\s+\[audience, alertId\]\n\s+\);/);
   assert.match(src, /alertFlockMembers\(req\.app\.get\('io'\), req\.user, coords, emailsSent, alertId, flockLeg\)/);
-  assert.match(src, /VALUES \(\$1, \$2, \$3, 0, '\{\}'::int\[\], \$4::jsonb\) RETURNING id/);
+  assert.match(src, /VALUES \(\$1, \$2, \$3, 0, '\{\}'::int\[\], \$4::jsonb, clock_timestamp\(\) AT TIME ZONE 'UTC'\) RETURNING id/);
   assert.match(src, /flock_recipient_ids : null;/);
   // The stand-down reads every covered alert's recorded contacts, and only a
   // pre-snapshot NULL falls back to the contact list; an empty list is nobody.
