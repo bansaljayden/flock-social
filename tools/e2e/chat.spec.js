@@ -542,9 +542,10 @@ test.describe('flock chat, with two people watching it', () => {
 
   test('new messages land at the bottom and the thread is already scrolled there', async () => {
     const before = errors.length;
-    const FILLER_LINES = 20;
+    const FILLER_LINES = 18;
     test.setTimeout(120_000);
     await requireLive(ada, bo);
+    const began = Date.now();
 
     // Enough lines to overflow the thread, which is the premise of the last assertion
     // below.
@@ -568,7 +569,9 @@ test.describe('flock chat, with two people watching it', () => {
     await expect(bo.page.getByText(`filler line ${FILLER_LINES}`)).toBeInViewport();
     await expect(bo.page.getByText('filler line 1', { exact: true })).not.toBeInViewport();
 
-    // And one more arriving live goes underneath, not on top.
+    // And one more arriving live goes underneath, not on top. Sent once the first lines are
+    // ten seconds old: the server refuses a person's 21st message inside that.
+    await ada.page.waitForTimeout(Math.max(0, 10_500 - (Date.now() - began)));
     await sendInFlock(ada.page, 'the last word');
     await expect(bo.page.getByText('the last word')).toBeVisible({ timeout: 20_000 });
     await expect(bo.page.getByText('the last word')).toBeInViewport();
