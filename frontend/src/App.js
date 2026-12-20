@@ -5519,7 +5519,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFlockInviteMemberIds([]);
     if (!selectedFlockId) return undefined;
     let cancelled = false;
-    getFlock(selectedFlockId)
+    readRoster(selectedFlockId)
       .then((data) => {
         if (!cancelled) setFlockInviteMemberIds((data.members || []).map(m => String(m.id)));
       })

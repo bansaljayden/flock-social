@@ -154,7 +154,8 @@ describe('somebody with no friends', () => {
 describe('people already in the flock are not offered again', () => {
   test('the roster is fetched when the sheet opens, from whichever screen', () => {
     const effect = region(APP, 'if (!showFlockInviteModal) return', '}, [showFlockInviteModal');
-    expect(effect).toContain('getFlock(selectedFlockId)');
+    // Read again when somebody joins while the answer is on its way.
+    expect(effect).toContain('readRoster(selectedFlockId)');
     expect(effect).toContain('setFlockInviteMemberIds(');
   });
 
