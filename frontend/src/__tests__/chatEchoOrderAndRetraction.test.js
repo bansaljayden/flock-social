@@ -625,7 +625,7 @@ describe('the takedown clear takes the pin as well as the bubble and the quotes'
 
 describe('a block takes the blocked person\'s words out of every quote and pin, loaded or not', () => {
   function block({ flocks, selectedFlockId = null }) {
-    const state = { flocks, reads: [] };
+    const state = { flocks, reads: [], tonightReads: 0 };
     const noop = () => {};
     const handle = runLifted(`${liftCallback(appSource, 'handleUserBlocked')}\nreturn handleUserBlocked;`, {
       useCallback: (fn) => fn,
@@ -659,7 +659,7 @@ describe('a block takes the blocked person\'s words out of every quote and pin, 
       withoutPersonPin: (pins) => pins,
       setDmMemberLocation: noop,
       refreshFlockRoster: noop,
-      refreshFriendsPulses: noop,
+      refreshFriendsPulses: () => { state.tonightReads += 1; },
       loadFlockMessages: (id, opts) => state.reads.push([id, opts]),
       loadBlockedUsers: noop,
     });
@@ -694,8 +694,9 @@ describe('a block takes the blocked person\'s words out of every quote and pin, 
     expect(open.messages[1].reply_to).toEqual({ id: 4, text: 'meet at 9', sender: 'Bo', senderId: 2 });
     expect(open.pins.map((p) => p.messageId)).toEqual([4]);
     expect(other.messages[0].reply_to).toBeNull();
-    // And the open chat is read again, which overtakes any read in flight.
+    // And the open chat is read again, which overtakes any read in flight. Tonight's list too.
     expect(run.state.reads).toEqual([[7, { keepOlder: true }]]);
+    expect(run.state.tonightReads).toBe(1);
   });
 
   test('a quote from a server that does not send the id is left to the loaded-row check', () => {
