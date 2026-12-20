@@ -3,62 +3,8 @@
 -- @requires column admin_access_keys.session_version
 -- @requires column admin_access_keys.approved_at
 -- @requires column admin_access_keys.approval_hash
---
--- 135: admin access keys, so tools on the owner's computer can call the
--- admin routes without a signed-in browser, and a log of every use.
---
--- ASCII only, like 094 and 100-102: the embedded server the boot-safety suite
--- runs is WIN1252.
---
--- WHY. Every admin route takes a signed-in session (requireAdmin in
--- routes/admin.js reads req.user.role), so an admin job such as the waitlist
--- launch email could only run from a browser where the owner was signed in. A
--- key minted once from that browser lets a script on the owner's machine do
--- the same admin work. middleware/adminKeys.js holds the rules: what a key may
--- reach (an explicit list of admin routes), what it may never reach (minting
--- or listing keys, moderation decisions, venue verification and tiers, any
--- route that is not an admin route), and how each use is written down.
---
--- admin_access_keys, one row per key ever minted:
---   key_hash         SHA-256 of the key, hex. The key itself is never stored,
---                    the rule refresh_tokens (097) and password_resets follow.
---                    The key is 32 random bytes, so a plain hash is enough: there
---                    is nothing to guess.
---   scopes           what the key is for. One scope exists, 'admin', and the
---                    CHECK refuses any other word, so a scope the code does not
---                    know can never be stored.
---   created_by       the admin who minted it. The key acts as this account, and
---                    dies with it (CASCADE), like every per-account credential.
---   created_ip       where the mint came from, for the emails and the list.
---   session_version  the creator's users.token_version at minting. A password
---                    change, a reset, sign out everywhere or an account claim
---                    bumps that column and ends every key minted before it, the
---                    way it ends every session.
---   expires_at       90 days by default, 180 at most. The CHECK holds the ceiling
---                    whatever the route sends.
---   approved_at, approved_via, approved_ip  when the key started to work, and
---                    how: 'session' for a mint from a session that had just
---                    signed in, 'email' for the Approve link in the email a
---                    mint from an older session sends. NULL is a pending key,
---                    which authenticates nothing.
---   approval_hash    SHA-256 of that link's token, never the token. 32 random
---                    bytes, used once (approval_used_at), dead at
---                    approval_expires_at, 15 minutes after the mint.
---   last_used_at, last_used_ip  the last use that reached a route.
---   revoked_at, revoked_via     set once, by the dashboard ('session'), by the
---                    key revoking itself ('key'), or by the email's "This
---                    wasn't me" link ('email').
---
--- admin_key_uses, one row per use: method, route (the path, never the query
--- string), the answer's status, the time, and the caller's address. A use that
--- reaches a route is written before the route runs, and its status when the
--- answer goes out. A key that is refused (expired, revoked, ended, pending,
--- never approved, or sent to a route a key may not reach) is written with the
--- reason in `refused`.
---
--- New tables and indexes, all IF NOT EXISTS, so replaying this file over a
--- populated database moves no row. Only types the restore drill already
--- round-trips (__tests__/dumpLiteralRestore.test.js).
+-- Keys for tools that call the admin routes, and a log of every use. Only a digest of a key is
+-- stored.
 
 CREATE TABLE IF NOT EXISTS admin_access_keys (
   id SERIAL PRIMARY KEY,
@@ -87,8 +33,7 @@ CREATE TABLE IF NOT EXISTS admin_access_keys (
     CHECK ((revoked_at IS NULL) = (revoked_via IS NULL)),
   CONSTRAINT admin_access_keys_approved_check
     CHECK ((approved_at IS NULL) = (approved_via IS NULL)),
-  -- An emailed approval has its token's fingerprint and its deadline, and a
-  -- key approved from the email was approved through one.
+  -- A key approved by email must have gone through its link.
   CONSTRAINT admin_access_keys_approval_check
     CHECK ((approval_hash IS NULL) = (approval_expires_at IS NULL)
        AND (approved_via IS DISTINCT FROM 'email' OR approval_hash IS NOT NULL))
