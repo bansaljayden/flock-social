@@ -16868,7 +16868,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                   <div style={{ padding: '0 16px 20px' }}>
                     <h4 style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 6px' }}>Block {userProfileTarget.name}?</h4>
                     <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>
-                      They won't be able to message you or see your activity, and you won't see theirs. Blocking is mutual, and it ends the friendship if you have one. You can undo the block in Settings, under Blocked accounts.
+                      They won't be able to message you or see your activity, and you won't see theirs. Blocking is mutual, and it ends the friendship if you have one. You can undo the block under You, in Blocked accounts.
                     </p>
                     <div style={{ display: 'flex', gap: '10px' }}>
                       <button className="hit44" onClick={() => setProfileBlockStep(false)} disabled={profileBlocking} style={{ flex: 1, padding: '13px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: profileBlocking ? 'not-allowed' : 'pointer' }}>Cancel</button>
