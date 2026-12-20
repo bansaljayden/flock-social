@@ -527,6 +527,10 @@ describe('the parked events panel is hidden, not merely un-clickable', () => {
     expect(style).toContain("visibility: showEventsView ? undefined : 'hidden'");
   });
 
+  it('and focus cannot slide the whole screen over to it', () => {
+    expect(styleAround(code, code.indexOf('zIndex: showEventsView ? 45 : -1'))).toContain("overflow: 'hidden'");
+  });
+
   it('can still be left with a key while the panel is open', () => {
     // Conditional on purpose: the wrapper is mounted for the whole session,
     // so an unconditional marker would grab focus at app start.

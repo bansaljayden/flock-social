@@ -521,8 +521,9 @@ export default function ExploreScreen({
         </AnimatePresence>
       </div>
 
-      {/* Live Events Panel, sliding in from the right. */}
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: showEventsView ? 45 : -1, pointerEvents: showEventsView ? 'auto' : 'none', visibility: showEventsView ? undefined : 'hidden', transition: `visibility 0s linear ${showEventsView ? '0s' : '0.35s'}` }}>
+      {/* Live Events Panel, sliding in from the right. Clipped here, or moving focus scrolls the
+          whole screen toward it while it waits out there. */}
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', zIndex: showEventsView ? 45 : -1, pointerEvents: showEventsView ? 'auto' : 'none', visibility: showEventsView ? undefined : 'hidden', transition: `visibility 0s linear ${showEventsView ? '0s' : '0.35s'}` }}>
         {/* Conditional, because the wrapper is mounted for the whole session and an
             unconditional marker would grab focus at app start. */}
         {showEventsView && <DialogBehavior modal={false} onClose={() => { clearTimeout(eventsSearchTimerRef.current); setShowEventsView(false); setEventsSearchQuery(''); }} />}
