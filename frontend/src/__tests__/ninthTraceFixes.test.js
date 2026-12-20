@@ -64,7 +64,7 @@ describe('back on the plan screen after the connection dropped', () => {
     expect(c.calls).toEqual([['planRead', 1]]);
     expect(c.scope.catchUpOwedRef.current).toBe(false);
     // That read is the screen-entry effect, which has the attempt in its deps.
-    expect(APP).toMatch(/\}, \[currentScreen, selectedFlockId, loadFlockVotes, rosterAttempt, noteRowlessRead\]\);/);
+    expect(APP).toMatch(/\}, \[currentScreen, selectedFlockId, loadFlockVotes, readRoster, rosterAttempt, noteRowlessRead\]\);/);
   });
 
   test('a flapping connection gets one read in the window, and the rest wait for its end', () => {

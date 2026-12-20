@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { askedMemberIds, askedCount, withMoreAsked } = require('../lib/planAsked');
+const { readUntilQuiet } = require('../lib/readUntilQuiet');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 
@@ -149,6 +150,74 @@ describe('somebody else invites more people while the plan is open', () => {
     const route = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'backend', 'routes', 'flocks.js'), 'utf8');
     expect(socket).toMatch(/register\('flock_members_invited', callback\)/);
     expect(route).toMatch(/'flock_members_invited', \{[^}]*invitedBy:[^}]*\},\s*invitedUserIds: invited\.map\(i => i\.user_id\)/);
+  });
+});
+
+// The plan read both loaders use, lifted from App.js, with its answers given by hand.
+describe('somebody joins, leaves or is asked while the plan is being read', () => {
+  const start = app.indexOf('  const rosterNewsRef = useRef({});');
+  const src = app.slice(start, app.indexOf("  // One flock's roster, guests and momentum, refetched.", start));
+
+  const plan = () => {
+    const live = {};
+    const answers = [];
+    const on = (name) => (fn) => { live[name] = fn; return () => { delete live[name]; }; };
+    const names = ['onFlockInviteResponded', 'onFlockMembersInvited', 'onFlockMemberLeft', 'onGuestRsvp', 'onFlockReconfirmed'];
+    let stop;
+    const deps = {
+      useRef: (current) => ({ current }),
+      useEffect: (run) => { stop = run(); },
+      useCallback: (fn) => fn,
+      getFlock: () => new Promise((done) => answers.push(done)),
+      readUntilQuiet,
+      ...Object.fromEntries(names.map((name) => [name, on(name)])),
+    };
+    const read = new Function(...Object.keys(deps), `${src}\nreturn readRoster;`)(...Object.values(deps));
+    return { live, answers, names, read, stop: () => stop() };
+  };
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+
+  test('the read that may not hold it is not the one shown', async () => {
+    for (const name of plan().names) {
+      const { live, answers, read } = plan();
+      const shown = read(41);
+      live[name]({ flockId: 41 });
+      answers[0]('before');
+      await settle();
+      expect(answers).toHaveLength(2);
+      answers[1]('after');
+      expect(await shown).toBe('after');
+    }
+  });
+
+  test('news of another plan, or from before the read, changes nothing', async () => {
+    const { live, answers, read } = plan();
+    live.onFlockMemberLeft({ flockId: 41 });
+    const shown = read(41);
+    live.onFlockMemberLeft({ flockId: 42 });
+    live.onFlockMemberLeft(undefined);
+    answers[0]('only');
+    expect(await shown).toBe('only');
+    expect(answers).toHaveLength(1);
+  });
+
+  test('a plan where everybody answers at once is read three times, not for ever', async () => {
+    const { live, answers, read } = plan();
+    const shown = read(41);
+    for (let i = 0; i < 3; i += 1) {
+      live.onGuestRsvp({ flockId: 41 });
+      answers[i](i);
+      await settle();
+    }
+    expect(await shown).toBe(2);
+    expect(answers).toHaveLength(3);
+  });
+
+  test('it stops listening with the screen, and both loaders read through it', () => {
+    const { live, stop } = plan();
+    stop();
+    expect(live).toEqual({});
+    expect(app.match(/readRoster\((flockId|selectedFlockId)\)/g)).toEqual(['readRoster(flockId)', 'readRoster(selectedFlockId)']);
   });
 });
 

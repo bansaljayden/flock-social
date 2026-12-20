@@ -133,7 +133,7 @@ function app({ flocks = [], screen = 'chatDetail' } = {}) {
   });
   const refreshFlockRoster = run(`${callback('refreshFlockRoster')}\nreturn refreshFlockRoster;`, {
     useCallback: (fn) => fn,
-    getFlock: hold('roster'),
+    readRoster: hold('roster'),
     blockedIdsRef: { current: new Set() },
     guestRsvpId: H.guestRsvpId,
     askedMemberIds,
@@ -205,7 +205,7 @@ function app({ flocks = [], screen = 'chatDetail' } = {}) {
           currentScreen: 'detail',
           selectedFlockId: PLAN,
           setRosterError: (v) => { state.rosterError = v; },
-          getFlock: hold('roster'),
+          readRoster: hold('roster'),
           blockedIdsRef: { current: new Set() },
           guestRsvpId: H.guestRsvpId,
           askedMemberIds,
@@ -436,7 +436,7 @@ describe('the wiring', () => {
     expect(chat).toMatch(/loadFlockVotes\(enteredId\)\.then\(\(\) => noteRowlessRead\(enteredId, 'votes'\)\);/);
     expect(chat).toMatch(/loadFlockMessages\(enteredId, \{ showSpinner: true \}\)\.then\(\(\) => noteRowlessRead\(enteredId, 'messages'\)\);/);
     expect(APP).toMatch(/noteRowlessRead\(selectedFlockId, 'plan'\);\n\s+\}\)\n\s+\.catch\(\(\) => setRosterError\(true\)\);/);
-    expect(APP).toMatch(/\}, \[currentScreen, selectedFlockId, loadFlockVotes, rosterAttempt, noteRowlessRead\]\);/);
+    expect(APP).toMatch(/\}, \[currentScreen, selectedFlockId, loadFlockVotes, readRoster, rosterAttempt, noteRowlessRead\]\);/);
   });
 
   test('the re-read runs from a layout effect on the list, before the empty state can paint', () => {
