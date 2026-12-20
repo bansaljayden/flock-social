@@ -91,6 +91,21 @@ test('my one vote moves to the venue, onto the row it already has', () => {
   expect(votes[0].voters).toEqual(['You', 'Bo']);
 });
 
+test('a row only the plan\'s link has voted on learns which place it is from mine', () => {
+  const fromTheLink = [{ venue: 'The Copper Finch', place_id: null, voters: [], guestVotes: 2 }];
+  const mine = { venue: 'The Copper Finch', voters: ['You'], guestVotes: 2 };
+  expect(withMyVoteOn(fromTheLink, { name: 'The Copper Finch', place_id: 'f' })).toEqual([{ ...mine, place_id: 'f' }]);
+  expect(withMyVoteOn(fromTheLink, { name: 'The Copper Finch' })).toEqual([{ ...mine, place_id: null }]);
+  expect(withMyVoteOn([{ ...fromTheLink[0], place_id: 'first' }], { name: 'The Copper Finch', place_id: 'f' })[0].place_id).toBe('first');
+});
+
+test('every way of voting in the chat goes through it', () => {
+  const chat = source('screens', 'ChatDetail.js');
+  expect(chat).toContain('updateFlockVotes(selectedFlockId, withMyVoteOn(flockVotesAll, { name: venueName, type: venueType, place_id: venuePlaceId }));');
+  expect(chat).toContain('updateFlockVotes(selectedFlockId, withMyVoteOn(current, vc));');
+  expect(chat).not.toMatch(/voters: \['You'\]/);
+});
+
 describe.each([
   ['the venue sheet', VenueDetailSheet, sheet, 'Add to Flock'],
   ['the map card', ConsumerVenueCard, card, 'Select Venue'],
