@@ -40,8 +40,8 @@ const notFound = () => Object.assign(new Error('No bill found for this flock'), 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 /** One App.js worth of money state around a lifted loadMoneyState. */
-function harness({ flocks = [], bills = {}, billSplit = null, hold = false } = {}) {
-  const state = { budgetStatus: null, billSplit, moneyError: '' };
+function harness({ flocks = [], bills = {}, billSplit = null, budgetStatus = null, budget = { budgetEnabled: false }, hold = false } = {}) {
+  const state = { budgetStatus, billSplit, moneyError: '' };
   const setter = (key) => (next) => { state[key] = typeof next === 'function' ? next(state[key]) : next; };
   const pending = [];
   const getBillSplit = jest.fn((id) => {
@@ -56,7 +56,7 @@ function harness({ flocks = [], bills = {}, billSplit = null, hold = false } = {
     setMoneyError: setter('moneyError'),
     setBudgetStatus: setter('budgetStatus'),
     setBillSplit: setter('billSplit'),
-    getBudgetStatus: jest.fn(() => Promise.resolve({ budgetEnabled: false })),
+    getBudgetStatus: jest.fn(() => Promise.resolve(budget)),
     getBillSplit,
     userMessage: jest.requireActual('../services/api').userMessage,
   };
@@ -112,6 +112,17 @@ describe('what shows while the read is in flight', () => {
     const h = harness({ flocks: [{ id: 5, status: 'voting' }], bills: { 5: aliceBill }, billSplit: other, hold: true });
     h.load(5);
     expect(h.state.billSplit).toBeNull();
+  });
+
+  test('nor the last plan\'s budget, while a re-read of the same plan keeps its own up', async () => {
+    const budget = { budgetEnabled: true, userSubmitted: false, submissionCount: 0 };
+    const h = harness({ budgetStatus: { budgetEnabled: true, userSubmitted: true, userAmount: 40, flockId: 6 }, budget });
+    h.load(5);
+    expect(h.state.budgetStatus).toBeNull();
+    await settle();
+    expect(h.state.budgetStatus).toEqual({ ...budget, flockId: 5 });
+    h.load(5);
+    expect(h.state.budgetStatus).toEqual({ ...budget, flockId: 5 });
   });
 
   test('a re-read of the same plan keeps its bill up until the answer lands', async () => {

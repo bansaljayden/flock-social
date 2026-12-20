@@ -24,7 +24,7 @@ test('settled-ness is read live, not from a snapshot that stops moving', () => {
   // (billRowAfterReread.test.js).
   expect(chat).toMatch(/setMyShare\(paid, tallyOf\(settled\)\);/);
   expect(chat).toMatch(/setMyShare\(unpaid, tallyOf\(unsettled\)\);/);
-  expect(chat).toMatch(/const setMyShare = \(patch, tally = \{\}\) => setBillSplit\(prev => \{[\s\S]{0,120}\.\.\.tally,/);
+  expect(chat).toMatch(/const setMyShare = \(patch, tally = \{\}\) => setBillSplit\(prev => \{[\s\S]{0,180}\.\.\.tally,/);
   expect(chat).toMatch(/settled: false, settledAt: null, outstanding: owedOn\(s\)/);
   const app = read('App.js');
   expect(app).toMatch(/onBillTally\(\(data\) => \{/);
@@ -55,7 +55,7 @@ test('the header pill has words for a closed budget', () => {
 
 test('a ghost commit re-reads the bill, the 409 speaks, and the two toasts say what happened', () => {
   const chat = read('screens/ChatDetail.js');
-  expect(chat).toMatch(/await ghostCommit\(selectedFlockId\);\s*[\s\S]{0,300}?const d = await getBillSplit\(selectedFlockId\); setBillSplit\(d\.bill\);/);
+  expect(chat).toMatch(/await ghostCommit\(selectedFlockId\);\s*[\s\S]{0,300}?const d = await getBillSplit\(selectedFlockId\); if \(chatStillOn\(selectedFlockId\)\) setBillSplit\(d\.bill\);/);
   // The server's sentence when it wrote one for people, the plain fallback
   // otherwise (services/api.js userMessage).
   expect(chat).toMatch(/showToast\(userMessage\(err, 'Could not load payment links\./);

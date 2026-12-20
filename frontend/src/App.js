@@ -5547,6 +5547,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         note = `Invited ${sent} of ${asked}. The rest are already in this flock or could not be added.`;
       }
       showToast(note, sent >= asked && !res?.closed ? 'success' : 'warning');
+      // Another chat's invite sheet is not this answer's to close.
+      if (openThreadRef.current !== `flock:${selectedFlockId}`) return;
       setShowFlockInviteModal(false);
       setFlockInviteSelected([]);
       setFlockInviteSearch('');
@@ -7039,9 +7041,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Who accepted, from a tapped "accepted your friend request", held until the
   // friends list names them (see the effect below startNewDmWithUser).
   const [pushNewFriendId, setPushNewFriendId] = useState(null);
-  // The plan a tapped "Votes are in" asked to open on its vote panel, held
-  // for the open-thread clear further down (see its twin beside it).
-  const pushVotesForRef = useRef(null);
+  // The sheet a tapped notification asked a plan to open on (votes, or the
+  // money), held for the open-thread clear further down.
+  const pushSheetForRef = useRef(null);
 
   // A push-notification tap resolves (in services/pushNavigation) into a navigation
   // intent.
@@ -7059,11 +7061,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setCurrentScreen('detail');
       } else {
         setCurrentScreen('chatDetail');
-        if (intent.view === 'bill' || intent.view === 'budget') setShowChatPool(true);
-        if (intent.view === 'votes') setShowVotePanel(true);
-        // Held for the open-thread clear, which closes the panel again when
-        // this tap moves the app off another conversation.
-        if (intent.view === 'votes') pushVotesForRef.current = intent.flockId;
+        const openSheet = intent.view === 'votes' ? setShowVotePanel
+          : (intent.view === 'bill' || intent.view === 'budget' ? setShowChatPool : null);
+        if (openSheet) {
+          openSheet(true);
+          // Held for the open-thread clear, which closes the sheet again when
+          // this tap moves the app off another conversation.
+          pushSheetForRef.current = { flockId: intent.flockId, openSheet };
+        }
       }
     } else if (intent.screen === 'flockInvite' && intent.flockId) {
       setCurrentTab('chat');
@@ -9246,7 +9251,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const current = () => seq === moneyStateSeqRef.current;
     setMoneyError('');
     getBudgetStatus(flockId)
-      .then(data => { if (!current()) return; if (data.budgetEnabled) setBudgetStatus(data); else setBudgetStatus(null); })
+      .then(data => { if (current()) setBudgetStatus(data.budgetEnabled ? { ...data, flockId } : null); })
       .catch((err) => {
         if (!current()) return;
         setBudgetStatus(null);
@@ -9255,6 +9260,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     /* The leave route then refused everyone it named with "settle your share first", and
        nothing on screen could. */
     setBillSplit(prev => (prev && String(prev.flockId) !== String(flockId) ? null : prev));
+    setBudgetStatus(prev => (prev && String(prev.flockId) !== String(flockId) ? null : prev));
     getBillSplit(flockId)
       .then(data => { if (current()) setBillSplit(data.bill); })
       .catch((err) => {
@@ -13478,7 +13484,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setFlockInviteSelected([]);
     setFlockInviteSearch('');
     setShowVenueShareModal(false);
+    setShowChatPool(false);
     setShowCreateBill(false);
+    setPaymentPickerOpen(false);
     setBillTotal('');
     setBillPaidBy(null);
     setBillTip(18);
@@ -13511,15 +13519,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     openThreadRef.current = openThread;
     if (was && was !== openThread) leaveOpenThread();
   }, [openThread, leaveOpenThread]);
-  // A "Votes are in" tap (or ?view=votes) that moves the app here from another
-  // conversation opens the vote panel in the same commit that the clear above closes it
-  // in.
+  // A votes, bill or budget tap that moves the app here from another conversation
+  // opens its sheet in the same commit that the clear above closes it in.
   React.useLayoutEffect(() => {
-    const votesFor = pushVotesForRef.current;
-    if (votesFor == null) return;
-    pushVotesForRef.current = null;
-    if (openThread === `flock:${votesFor}`) setShowVotePanel(true);
+    const held = pushSheetForRef.current;
+    if (!held) return;
+    pushSheetForRef.current = null;
+    if (openThread === `flock:${held.flockId}`) held.openSheet(true);
   }, [openThread]);
+  // For an answer that can land after a move to another chat: is this plan's still up?
+  const chatStillOn = useCallback((flockId) => openThreadRef.current === `flock:${flockId}`, []);
 
   // The DM name lives in a ref and is drawn from it, like the flock twin's: a
   // change asks for a draw only while the thread is the screen on show.
@@ -15871,6 +15880,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setModerationTarget,
         setNotifStatus,
         setPaymentOptions,
+        chatStillOn,
         setPendingImage,
         setPickingVenueForCreate,
         setPickingVenueForFlockId,

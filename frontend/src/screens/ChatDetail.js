@@ -367,6 +367,7 @@ export default function ChatDetail({
   setModerationTarget,
   setNotifStatus,
   setPaymentOptions,
+  chatStillOn,
   setPendingImage,
   setPickingVenueForCreate,
   setPickingVenueForFlockId,
@@ -601,8 +602,9 @@ export default function ChatDetail({
     const [reconfirmPending, setReconfirmPending] = React.useState(false);
 
     /* "Create split" While it is on the wire. */
-    const [billCreating, setBillCreating] = React.useState(false);
-    const billCreatingRef = React.useRef(false);
+    const [billCreatingFor, setBillCreatingFor] = React.useState(null);
+    const billCreatingRef = React.useRef(null);
+    const billCreating = billCreatingFor != null && billCreatingFor === selectedFlockId;
 
     /* Arming for "Start the budget over". */
     const [budgetResetArmed, setBudgetResetArmed] = React.useState(false);
@@ -742,9 +744,10 @@ export default function ChatDetail({
     /* The bodies are the sheet's own, moved rather than rewritten. */
 
     // A hold on the bill's actions or the budget's buttons for the plan on screen, or
-    // null when one is already on the wire, which the caller reads as "ignore this tap".
+    // null when one of its own is already on the wire, which the caller reads as
+    // "ignore this tap".
     const takeHold = (ref, setHold, action) => {
-      if (ref.current) return null;
+      if (ref.current && ref.current.id === selectedFlockId) return null;
       const hold = { id: selectedFlockId, action };
       ref.current = hold;
       setHold(hold);
@@ -760,9 +763,10 @@ export default function ChatDetail({
     const budgetBusy = budgetPending && budgetPending.id === selectedFlockId ? budgetPending.action : null;
 
     // The flip a settle or an undo makes on the tap, the same flip again with the
-    // server's tallies once it answers, and the row put back when it refuses.
+    // server's tallies once it answers, and the row put back when it refuses. Only ever
+    // on this plan's bill: the answer can land with another plan's on screen.
     const setMyShare = (patch, tally = {}) => setBillSplit(prev => {
-      if (!prev) return prev;
+      if (!prev || String(prev.flockId) !== String(selectedFlockId)) return prev;
       return {
         ...prev,
         ...tally,
@@ -783,9 +787,11 @@ export default function ChatDetail({
       setShowPaymentPicker(true);
       try {
         const result = await getPaymentLinks(selectedFlockId);
+        if (!chatStillOn(selectedFlockId)) return;
         const methods = (result.methods || []).filter((m) => paymentRoutes(m).actionable);
         setPaymentOptions({ ...result, methods });
       } catch (err) {
+        if (!chatStillOn(selectedFlockId)) return;
         setShowPaymentPicker(false);
         setPaymentOptions(null);
         showToast(userMessage(err, 'Could not load payment links. Use "Mark as Paid" after paying.'), 'error');
@@ -846,7 +852,7 @@ export default function ChatDetail({
       if (!hold) return;
       try {
         await ghostCommit(selectedFlockId);
-        try { const d = await getBillSplit(selectedFlockId); setBillSplit(d.bill); } catch (_) { /* the socket event covers it */ }
+        try { const d = await getBillSplit(selectedFlockId); if (chatStillOn(selectedFlockId)) setBillSplit(d.bill); } catch (_) { /* the socket event covers it */ }
         showToast('Committed');
       } catch (err) {
         showToast(userMessage(err, 'Could not commit your share. Try again.'), 'error');
@@ -2154,13 +2160,15 @@ export default function ChatDetail({
                       setBudgetSubmitting(true);
                       try {
                         const data = await submitBudget(selectedFlockId, { amount: amt, skipped: false });
-                        setBudgetStatus(prev => ({ ...mergeBudgetUpdate(prev, data), userSubmitted: true, userAmount: amt, userSkipped: false }));
+                        if (chatStillOn(selectedFlockId)) {
+                          setBudgetStatus(prev => ({ ...mergeBudgetUpdate(prev, data), userSubmitted: true, userAmount: amt, userSkipped: false }));
+                          setShowChatPool(false);
+                        }
                         // Answered, so the Nest stops asking (lib/nestAsks.js),
                         // now rather than on the next list read.
                         setFlocks(prev => prev.map(f => f.id === selectedFlockId ? { ...f, iBudgetOpen: false, ...(data.ceiling ? { budgetCeiling: data.ceiling } : {}) } : f));
                         hapticSuccess();
                         showToast('Budget submitted');
-                        setShowChatPool(false);
                       } catch (err) {
                         showToast(userMessage(err, 'Could not submit your budget. Try again.'), 'error');
                       } finally {
@@ -2176,11 +2184,13 @@ export default function ChatDetail({
                       setBudgetSubmitting(true);
                       try {
                         const data = await submitBudget(selectedFlockId, { amount: 0, skipped: true });
-                        setBudgetStatus(prev => ({ ...mergeBudgetUpdate(prev, data), userSubmitted: true, userSkipped: true, userAmount: null }));
+                        if (chatStillOn(selectedFlockId)) {
+                          setBudgetStatus(prev => ({ ...mergeBudgetUpdate(prev, data), userSubmitted: true, userSkipped: true, userAmount: null }));
+                          setShowChatPool(false);
+                        }
                         // A skip is an answer, so the Nest stops asking too.
                         setFlocks(prev => prev.map(f => f.id === selectedFlockId ? { ...f, iBudgetOpen: false } : f));
                         showToast('Skipped. You will not count toward the group number.');
-                        setShowChatPool(false);
                       } catch (err) {
                         showToast(userMessage(err, 'Could not skip. Try again.'), 'error');
                       } finally {
@@ -2250,7 +2260,7 @@ export default function ChatDetail({
                             if (!hold) return;
                             try {
                               const d = await lockBudget(selectedFlockId);
-                              setBudgetStatus(prev => ({ ...prev, budgetLocked: true, ceiling: d?.ceiling ?? prev?.ceiling }));
+                              if (chatStillOn(selectedFlockId)) setBudgetStatus(prev => ({ ...prev, budgetLocked: true, ceiling: d?.ceiling ?? prev?.ceiling }));
                               showToast('Budget locked');
                             } catch (err) {
                               showToast(userMessage(err, 'Could not lock the budget. Try again.'), 'error');
@@ -2288,7 +2298,7 @@ export default function ChatDetail({
                             setBudgetResetArmed(false);
                             try {
                               await resetBudget(selectedFlockId);
-                              setBudgetStatus(prev => ({ ...prev, budgetLocked: false, ceiling: null, submissionCount: 0, isReady: false, skipCount: null, userSubmitted: false, userAmount: null, userSkipped: false }));
+                              if (chatStillOn(selectedFlockId)) setBudgetStatus(prev => ({ ...prev, budgetLocked: false, ceiling: null, submissionCount: 0, isReady: false, skipCount: null, userSubmitted: false, userAmount: null, userSkipped: false }));
                               showToast('Budget cleared. Everyone can answer again.');
                             } catch (err) { showToast(userMessage(err, "The budget didn't clear. Try again."), 'error'); }
                           }}
@@ -2381,9 +2391,9 @@ export default function ChatDetail({
                       </div>
                     )}
                     <button className="hit44 glass-btn glass-primary" disabled={billCreating || !billTotal || parseFloat(billTotal) <= 0} onClick={async () => {
-                      if (billCreatingRef.current) return;
-                      billCreatingRef.current = true;
-                      setBillCreating(true);
+                      if (billCreatingRef.current === selectedFlockId) return;
+                      billCreatingRef.current = selectedFlockId;
+                      setBillCreatingFor(selectedFlockId);
                       try {
                         const data = await createBillSplit(selectedFlockId, {
                           totalAmount: parseFloat(billTotal),
@@ -2391,24 +2401,28 @@ export default function ChatDetail({
                           splitType: 'equal',
                           paidBy: billPaidBy || authUser?.id,
                         });
-                        setBillSplit(data.bill);
-                        setShowCreateBill(false);
-                        // The form is done with: the next bill starts empty.
-                        setBillTotal('');
-                        setBillPaidBy(null);
-                        setBillTip(18);
+                        if (chatStillOn(selectedFlockId)) {
+                          setBillSplit(data.bill);
+                          setShowCreateBill(false);
+                          // The form is done with: the next bill starts empty.
+                          setBillTotal('');
+                          setBillPaidBy(null);
+                          setBillTip(18);
+                        }
                         showToast('Bill split created');
                       } catch (err) {
                         if (err?.status === 403) {
                           try {
                             const fresh = await getBillSplit(selectedFlockId);
-                            if (fresh?.bill) { setBillSplit(fresh.bill); setShowCreateBill(false); }
+                            if (fresh?.bill && chatStillOn(selectedFlockId)) { setBillSplit(fresh.bill); setShowCreateBill(false); }
                           } catch { /* the toast below still says what the server said */ }
                         }
                         showToast(userMessage(err, "That bill didn't save. Try again."), 'error');
                       } finally {
-                        billCreatingRef.current = false;
-                        setBillCreating(false);
+                        if (billCreatingRef.current === selectedFlockId) {
+                          billCreatingRef.current = null;
+                          setBillCreatingFor(null);
+                        }
                       }
                     }} style={{ ...styles.gradientButton, padding: '14px', opacity: (billCreating || !billTotal || parseFloat(billTotal) <= 0) ? 0.4 : 1 }}>
                       {billCreating ? 'Creating...' : 'Create split'}
@@ -3150,9 +3164,12 @@ export default function ChatDetail({
                     await apiLeaveFlock(flockId);
                     if (sharingLocationRef.current === flockId) stopLocationSharing();
                     setFlocks(prev => prev.filter(f => f.id !== flockId));
-                    leaveChatScreen();
-                    setCurrentScreen('main');
-                    setCurrentTab('home');
+                    // A notification can have opened another chat meanwhile.
+                    if (chatStillOn(flockId)) {
+                      leaveChatScreen();
+                      setCurrentScreen('main');
+                      setCurrentTab('home');
+                    }
                     // Notify other members via socket.
                     leaveFlock(flockId);
                   } catch (err) {

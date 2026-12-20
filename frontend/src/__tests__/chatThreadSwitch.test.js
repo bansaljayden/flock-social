@@ -163,6 +163,7 @@ function chatProps(flock, over = {}) {
     setModerationTarget: fn(),
     setNotifStatus: fn(),
     setPaymentOptions: fn(),
+    chatStillOn: () => true,
     setPendingImage: fn(),
     setPickingVenueForCreate: fn(),
     setPickingVenueForFlockId: fn(),
@@ -303,6 +304,7 @@ describe("App.js puts down the composer it holds when the open conversation chan
     'closeCameraViewfinder',
     'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
     'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBillTip', 'setBudgetAmount', 'setBudgetCustom',
+    'setShowChatPool', 'setPaymentPickerOpen',
   ];
   function leaveOpenThread({ dmSharingLocation = null, threadEpochRef = { current: 0 } } = {}) {
     const calls = {};
@@ -349,6 +351,9 @@ describe("App.js puts down the composer it holds when the open conversation chan
     // the next.
     expect(calls.setBudgetAmount).toEqual([null]);
     expect(calls.setBudgetCustom).toEqual(['']);
+    // The money sheet, and the ways to pay this plan's payer.
+    expect(calls.setShowChatPool).toEqual([false]);
+    expect(calls.setPaymentPickerOpen).toEqual([false]);
     // No live share to end.
     expect(calls.dmStopSharingLocation).toBeUndefined();
   });
@@ -401,42 +406,47 @@ describe("App.js puts down the composer it holds when the open conversation chan
     expect(effect.left).toBe(4);
   });
 
-  // The tap's plan is remembered and the panel put back once that plan is the open
+  // The tap's plan is remembered and its sheet put back once that plan is the open
   // thread.
-  test('a votes tap from another conversation still opens on the vote panel', () => {
-    const handler = APP.slice(APP.indexOf('useEffect(() => onPushNavigate((intent) => {'));
-    expect(handler).toMatch(/if \(intent\.view === 'votes'\) setShowVotePanel\(true\);[\s\S]{0,400}?if \(intent\.view === 'votes'\) pushVotesForRef\.current = intent\.flockId;/);
+  test.each([
+    ['votes', 'votes'], ['bill', 'money'], ['budget', 'money'],
+  ])('a %s tap from another conversation still opens on its sheet', (view, sheet) => {
+    // The handler's own branch for a plan, run for this view.
+    const from = APP.indexOf('        const openSheet = intent.view ===');
+    const handler = APP.slice(from, APP.indexOf("\n      }\n    } else if (intent.screen === 'flockInvite'", from));
+    expect(from).toBeGreaterThan(-1);
 
     const reset = blockFrom(APP, APP.indexOf('  React.useLayoutEffect(() => {\n    const was = openThreadRef.current;'));
-    const reapplyAt = APP.indexOf('  React.useLayoutEffect(() => {\n    const votesFor = pushVotesForRef.current;');
+    const reapplyAt = APP.indexOf('  React.useLayoutEffect(() => {\n    const held = pushSheetForRef.current;');
     expect(reapplyAt).toBeGreaterThan(APP.indexOf('const was = openThreadRef.current;'));
     const reapply = blockFrom(APP, reapplyAt);
 
-    let panel = false;
-    const setShowVotePanel = (v) => { panel = v; };
+    const shown = { votes: false, money: false };
+    const setShowVotePanel = (v) => { shown.votes = v; };
+    const setShowChatPool = (v) => { shown.money = v; };
     const openThreadRef = { current: null };
-    const pushVotesForRef = { current: null };
+    const pushSheetForRef = { current: null };
+    const tap = new Function('intent', 'setShowVotePanel', 'setShowChatPool', 'pushSheetForRef', handler);
     const runReset = new Function('openThreadRef', 'openThread', 'leaveOpenThread', reset);
-    const runReapply = new Function('pushVotesForRef', 'openThread', 'setShowVotePanel', reapply);
+    const runReapply = new Function('pushSheetForRef', 'openThread', reapply);
     const commit = (openThread) => {
-      runReset(openThreadRef, openThread, () => setShowVotePanel(false));
-      runReapply(pushVotesForRef, openThread, setShowVotePanel);
+      runReset(openThreadRef, openThread, () => { setShowVotePanel(false); setShowChatPool(false); });
+      runReapply(pushSheetForRef, openThread);
     };
 
     commit('dm:5');
     // The tap, for plan 2, over the DM.
-    setShowVotePanel(true);
-    pushVotesForRef.current = 2;
+    tap({ view, flockId: 2 }, setShowVotePanel, setShowChatPool, pushSheetForRef);
     commit('flock:2');
-    expect(panel).toBe(true);
-    expect(pushVotesForRef.current).toBe(null);
+    expect(shown).toEqual({ votes: false, money: false, [sheet]: true });
+    expect(pushSheetForRef.current).toBe(null);
 
     // A tap for the plan already open moves no thread; the next switch away
     // drops the request rather than reopening anything.
-    pushVotesForRef.current = 2;
+    tap({ view, flockId: 2 }, setShowVotePanel, setShowChatPool, pushSheetForRef);
     commit('dm:5');
-    expect(panel).toBe(false);
-    expect(pushVotesForRef.current).toBe(null);
+    expect(shown).toEqual({ votes: false, money: false });
+    expect(pushSheetForRef.current).toBe(null);
   });
 
   test('the open conversation is the screen and its id, and the clear runs before passive effects', () => {
@@ -526,6 +536,7 @@ function leaveOver(threadEpochRef, closeCameraViewfinder = () => {}) {
     'setShowDmVenueSearch', 'setDmSharingLocation', 'dmStopSharingLocation',
     'setShowFlockInviteModal', 'setFlockInviteSelected', 'setFlockInviteSearch', 'setShowVenueShareModal',
     'setShowCreateBill', 'setBillTotal', 'setBillPaidBy', 'setBillTip', 'setBudgetAmount', 'setBudgetCustom',
+    'setShowChatPool', 'setPaymentPickerOpen',
   ].forEach((n) => { scope[n] = () => {}; });
   return lifted('leaveOpenThread', scope);
 }
