@@ -27,6 +27,8 @@ const { broadcastGuestVote } = require('./venues');
 const { reconfirmState, RECONFIRM_MEMBER_WRITE_SQL } = require('../utils/reconfirm');
 const { createUserBudget } = require('../utils/probeBudget');
 const { isPlaceIdShaped } = require('../utils/places');
+const { allowPlacesSearch } = require('../utils/placesBudget');
+const { willCostUpstreamCall, fetchPlaceDetails } = require('../services/placeDetailsCache');
 // What a report names is copied out before a plan delete cascades it away.
 const { PRESERVE_REPORTED_PLAN_CONTENT_SQL, reportedPlanContentInsert } = require('../utils/reportEvidence');
 const {
@@ -51,6 +53,48 @@ const { pushIfOffline, pushIfOfflineDebounced, isPushConfigured } = require('../
 const { ownAvatar } = require('../utils/ownAvatar');
 
 const router = express.Router();
+
+// Where a place is, its address, rating and photo, for a plan given only its name and id: a vote
+// holds no more than that. Null when Google is slow or the caller's lookups are spent.
+const PLACE_WAIT_MS = 2000;
+async function placeFacts(userId, placeId) {
+  if (willCostUpstreamCall(placeId) && !allowPlacesSearch(userId)) return null;
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, PLACE_WAIT_MS); });
+  const out = await Promise.race([fetchPlaceDetails(placeId), late]);
+  clearTimeout(timer);
+  const place = out && out.ok ? out.place : null;
+  if (!place || !place.location) return null;
+  const photo = place.photos && place.photos[0] && place.photos[0].name;
+  return {
+    latitude: place.location.latitude,
+    longitude: place.location.longitude,
+    address: (place.formattedAddress || '').slice(0, VENUE_ADDRESS_MAX) || null,
+    rating: place.rating || null,
+    photo: photo ? `/api/venues/photo?ref=${encodeURIComponent(photo)}&maxwidth=400` : null,
+  };
+}
+
+// The plan's row once its place is filled in. Read again whatever came of the lookup: a later pick
+// may have been saved during the wait, and that one is what everybody is told. The pick itself is
+// already saved, so nothing that goes wrong here is the request's failure.
+async function withPlaceFacts(userId, flock) {
+  if (!flock.venue_id || (flock.venue_latitude != null && flock.venue_longitude != null)) return flock;
+  const facts = await placeFacts(userId, flock.venue_id);
+  if (facts) {
+    await pool.query(
+      `UPDATE flocks
+          SET venue_latitude = $3, venue_longitude = $4,
+              venue_address = COALESCE(NULLIF(venue_address, ''), $5),
+              venue_rating = COALESCE(venue_rating, $6),
+              venue_photo_url = COALESCE(venue_photo_url, $7)
+        WHERE id = $1 AND venue_id = $2`,
+      [flock.id, flock.venue_id, facts.latitude, facts.longitude, facts.address, facts.rating, facts.photo]
+    ).catch((err) => console.error('Place details not saved:', err.message));
+  }
+  const now = await pool.query('SELECT * FROM flocks WHERE id = $1', [flock.id]).catch(() => null);
+  return (now && now.rows[0]) || flock;
+}
 
 const RSVP_DIGEST_MS = 60 * 1000;
 const RSVP_WINDOWS_MAX = 5000;
@@ -504,6 +548,9 @@ router.post('/',
       // Photo URLs render as <img> for every member — proxy path only.
       const safePhotoUrl = safeVenuePhotoUrl(venue_photo_url);
 
+      const facts = venue_name && venue_id && (venue_latitude === undefined || venue_longitude === undefined)
+        ? await placeFacts(req.user.id, venue_id) : null;
+
       console.log('[Flock Create] User:', req.user.id, '| Name:', name, '| Venue:', venue_name || '(none)');
 
       // Who to push to once the transaction is done with, and about which flock.
@@ -519,7 +566,7 @@ router.post('/',
           `INSERT INTO flocks (name, creator_id, venue_name, venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url, event_time, budget_enabled, budget_context, ghost_mode_enabled)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
            RETURNING *`,
-          [name, req.user.id, venue_name || null, venue_address || null, venue_id || null, venue_latitude || null, venue_longitude || null, venue_rating || null, safePhotoUrl, event_time || null, !!budget_enabled, budget_context || null, budget_enabled ? !!ghost_mode_enabled : false]
+          [name, req.user.id, venue_name || null, venue_address || facts?.address || null, venue_id || null, venue_latitude || facts?.latitude || null, venue_longitude || facts?.longitude || null, venue_rating || facts?.rating || null, safePhotoUrl || facts?.photo || null, event_time || null, !!budget_enabled, budget_context || null, budget_enabled ? !!ghost_mode_enabled : false]
         );
 
         const flock = flockResult.rows[0];
@@ -1119,6 +1166,8 @@ router.put('/:id',
         }
         return res.status(409).json({ error: 'This plan is finished and cannot be reopened' });
       }
+      // After the write, so a slow lookup cannot save this pick over a later one.
+      if (venue_name) result.rows[0] = await withPlaceFacts(req.user.id, result.rows[0]);
 
       // Notify flock members of the update
       const io = req.app.get('io');
