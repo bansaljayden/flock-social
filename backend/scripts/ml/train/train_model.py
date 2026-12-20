@@ -522,7 +522,7 @@ def assert_masked_copies(masked_copy, X, feature_cols, is_realtime, per_row, cel
 
 
 # ---------------------------------------------------------------------------
-# Per-fold category baselines — the consuming half of RETRAIN.md's lever 2
+# Per-fold category baselines — see "Category baselines" in RETRAIN.md
 # ---------------------------------------------------------------------------
 # The leak this closes, and the exact sense in which it closes it.
 #
@@ -551,7 +551,7 @@ def assert_masked_copies(masked_copy, X, feature_cols, is_realtime, per_row, cel
 # that city's level straight off the feature. It also PASSES a label-perturbation
 # invariance check, which is why invariance is necessary and not sufficient and
 # why the fix below is validated against a held-out population instead. See
-# prepare_features.build_category_cell_aggregates and RETRAIN.md lever 2.
+# prepare_features.build_category_cell_aggregates and "Category baselines" in RETRAIN.md.
 #
 # The population trap this already fell into once, and the assertion that makes
 # it unrepeatable. The first version of these statistics was aggregated after the

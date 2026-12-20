@@ -139,7 +139,7 @@ test('the two category features are only ever read from cat_maps, never from a p
       + '  A per-city ("leave-one-out computed once") map applied here measured '
       + '+2.82 MAE of optimism against +0.34 for doing nothing — it is a BIGGER '
       + 'leak, because the feature then varies by city inside a fold and the '
-      + "held-out city's own level can be read back off it. See RETRAIN.md lever 2.");
+      + "held-out city's own level can be read back off it. See \"Category baselines\" in RETRAIN.md.");
   }
   const lookups = [...PREPARE_CODE.matchAll(/\.index\.map\(([^)]*)/g)].map((m) => m[1].trim());
   for (const arg of lookups) {
@@ -178,7 +178,7 @@ test('prepare_features.py and train_model.py agree about whether the leak is ope
 
 test('RETRAIN.md warns off the disproved formulation instead of just naming the lever', () => {
   assert.match(RETRAIN_MD, /per-fold refit/i,
-    'lever 2 must say the recomputation has to be PER-FOLD');
+    'it must say the recomputation has to be PER-FOLD');
   assert.match(RETRAIN_MD, /computed once/i,
     'and must name the compute-once formulation that looks equivalent and is not');
   assert.match(RETRAIN_MD, /category_cell_stats/,

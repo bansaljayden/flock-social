@@ -2869,8 +2869,8 @@ def build_category_baseline_maps(df: pd.DataFrame) -> Dict:
 # one feature matrix. What legitimately belongs here is the label arithmetic,
 # because this is the only step that still holds the labels in a frame: the
 # per-(city, cell) sums and counts below let the trainer rebuild any fold's map
-# with one subtraction and no second pass over the CSV. RETRAIN.md tracks the
-# consuming half as next lever 2.
+# with one subtraction and no second pass over the CSV. RETRAIN.md has the
+# trainer's half under "Category baselines".
 #
 # The statistics must be fitted on the same population as the feature
 # they replace, and for one round they were not. These aggregates used to be
