@@ -25,7 +25,7 @@
   --chat-notice-size: 10px;
   --chat-notice-line: 20px;
 
-  /* Reactions hang off the bottom edge of a row. */
+  /* The room under a row, and the chip that takes its place when there is a reaction. */
   --chat-reaction-h: 16px;
   --chat-reaction-overlap: 8px;
 

@@ -331,7 +331,17 @@ describe('MessageRow: reactions, photos, quotes', () => {
     expect(groupReactions([{}, null])).toEqual([]);
   });
 
-  it('keeps the reaction strip out of flow, which is why a first reaction moves nothing', () => {
+  it('gives a reaction room under the words, so the pill never hides them', () => {
+    // As markup: jsdom throws away a padding written with var().
+    const { renderToStaticMarkup } = require('react-dom/server');
+    const room = (reactions) => (
+      renderToStaticMarkup(<MessageRow message={row({ id: 'a', reactions })} />).match(/padding-bottom:([^;"]+)/) || []
+    )[1];
+    expect(room([])).toBe('var(--chat-reaction-overlap)');
+    expect(room([{ emoji: '🔥', user_id: 4 }])).toBe('calc(var(--chat-reaction-h) - 1px)');
+  });
+
+  it('draws the reaction strip at the foot of its row', () => {
     const { container } = render(
       <MessageRow message={row({ id: 'a', reactions: [{ emoji: '🔥', user_id: 4 }] })} />
     );
@@ -1214,6 +1224,28 @@ describe('MessageList: the scroller', () => {
       delete window.HTMLElement.prototype.offsetTop;
       if (saved) Object.defineProperty(window.HTMLElement.prototype, 'offsetTop', saved);
     }
+  });
+
+  it('keeps the newest message in view when a row under the reader grows, and leaves a reader further up alone', () => {
+    const grow = (from) => {
+      const { container, rerender, unmount } = render(
+        <MessageList {...listProps} rows={[row({ id: 'a' }), row({ id: 'b' })]} />
+      );
+      const scroller = container.querySelector('.chat-scroller');
+      const readTop = makeScrollable(scroller, { scrollTop: from });
+      let height = 1000;
+      Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => height });
+      // The same rows in a fresh array: the box is measured as it is now.
+      rerender(<MessageList {...listProps} rows={[row({ id: 'a' }), row({ id: 'b' })]} />);
+      expect(readTop()).toBe(from);
+      height = 1007;
+      rerender(<MessageList {...listProps} rows={[row({ id: 'a' }), row({ id: 'b', reactions: [{ emoji: '🔥', user_id: 4 }] })]} />);
+      const at = readTop();
+      unmount();
+      return at;
+    };
+    expect(grow(700)).toBe(1007); // 300 tall: the browser stops it at 707, the end
+    expect(grow(600)).toBe(600);
   });
 
   it('opens a second thread at its own newest message, not where the last one was', () => {

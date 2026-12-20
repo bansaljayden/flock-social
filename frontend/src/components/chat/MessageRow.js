@@ -316,9 +316,8 @@ function MessageRow({
       className={`chat-swipe${dragging ? ' is-dragging' : ''}`}
       style={{
         position: 'relative',
-        /* The unconditional 8. See the note at the top: this is what makes a
-           first reaction cost zero layout. */
-        paddingBottom: 'var(--chat-reaction-overlap)',
+        // A reaction gets room of its own: half over the row, it hid the words it was about.
+        paddingBottom: reactions.length > 0 ? 'calc(var(--chat-reaction-h) - 1px)' : 'var(--chat-reaction-overlap)',
         /* The last row in a run is handed 0 by MessageGroup: the gap to the next name is
            measured from the last BASELINE, and the reserved 8 above already spends most
            of it. */
@@ -408,8 +407,6 @@ function MessageRow({
       )}
 
       {reactions.length > 0 && (
-        /* Out of flow, bottom aligned to the reserved 8, 16 tall, so exactly
-           half of each pill sits over the message it belongs to. */
         <div
           style={{
             position: 'absolute',
@@ -456,8 +453,6 @@ function MessageRow({
                   outline: 'none',
                 }}
               >
-                {/* The pill as drawn: still 16 tall, still half over the message, so
-                    nothing about the layout moves. */}
                 <span
                   className="chat-reaction-pill"
                   style={{

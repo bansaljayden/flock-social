@@ -186,6 +186,11 @@ function MessageList({
         }
       } else if (list.length > prev.rows && nearBottomRef.current) {
         catchUp();
+      } else if (prev.height > 0) {
+        // A row grew where it stands (a first reaction, "Didn't send"). Whoever was at the
+        // newest message stays at it; anybody further up is left alone.
+        const grew = el.scrollHeight - prev.height;
+        if (grew > 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= grew + 1) scrollToBottom(el, false);
       }
     }
 
