@@ -1932,483 +1932,49 @@ and `initTables.js` do not declare either index — same standing caveat as
 
 ---
 
-## Measured results, 2026-08-15 retrain
+## Venue Filter harvest (2026-09-28)
 
-Full numbers, method and caveats: **`MODEL-METRICS.md`** in this directory.
-Read it before quoting any accuracy figure. Short version:
+`harvestVenueFilter.js` and `harvestVenueSearch.js` filed weekly curves for
+venues the provider already held a forecast for. The subscription behind them
+ended in November 2026, so neither can run again. The rows they wrote are
+forecasts, never observations.
 
-- Challenger beats the incumbent (MAE 29.42 vs 30.77) and beats baseline-alone
-  (31.48) on the served population: live rows, usable baseline, holdout cities.
-- Ship gate says DO NOT SHIP on one criterion only: an absolute floor of 29.2%
-  realtime within-10, which the challenger misses at 20.6%.
-- **That floor's constant is stale.** It was derived before the clock axis was
-  corrected. The incumbent, measured honestly on the same rows, scores 19.3%.
-  Re-derive the floor from measurement; do not lower it to admit a model.
-- The 85% within-10 figure reported by training is a blend dominated by rows
-  whose label equals the baseline by construction. It is not an accuracy claim,
-  and `mlPredictor.js` currently publishes that family of number to users as
-  venue-card confidence.
-
-
-
-
-## Venue Filter harvest (2026-09-28): weekly curves without spending admissions
-
-`scripts/ml/harvestVenueFilter.js` asks BestTime's Venue Filter for every
-venue BestTime holds a forecast for in a market, one weekday at a time, and
-files each curve as weekly rows. The filter bills query credits (about one per
-ten venues returned), which the package does not meter. The script cannot call
-a forecast by name, a venue search or a live endpoint (a guard refuses them
-before the request leaves, pinned in `__tests__/harvestVenueFilter.test.js`),
-so it spends none of the month's 100 admissions. Dry run is the default.
-
-### The commands
-
-One market at a time, and write down the time each `--commit` starts: every
-row it refreshes gets `collected_at` at or after that moment, which is how its
-writes are found afterwards.
+A harvested venue has `besttime_status = 'harvested'` and `is_active = false`.
+Serving leaves these venues out of the neighbour box, and the training export
+leaves them out the same way:
 
 ```bash
-# from backend/. Read each dry run in full before its --commit.
-node scripts/ml/archiveWeeklyWindow.js --suffix=<next free, e.g. w2>   # before the first --commit: keeps the current weekly rows
-node scripts/ml/harvestVenueFilter.js --city=philly                     # dry run
-node scripts/ml/harvestVenueFilter.js --city=philly --commit            # note the start time
-node scripts/ml/harvestVenueFilter.js --city=lehigh                     # dry run
-node scripts/ml/harvestVenueFilter.js --city=lehigh --commit            # note the start time
-```
-
-`--days=0` asks Monday only, for a first look. `--radius-km` is how far from
-the market's centroid it reaches: 20 by default, the circle `discoverVenues.js`
-searches and so the corpus's own footprint; `--radius-km=80` asks for
-everything the market rule (`addDemandVenues.nearestPaCity`, 80 km) accepts. A
-tile's corner reaches past the circle: a known venue found there is refreshed,
-a new one is skipped (`outsideRadius`).
-
-A new venue takes its market's time zone, not its own, so a radius must stay
-inside that zone. At 40 km every training city does but Singapore, whose circle
-reaches Batam, Indonesia (an hour behind) at about 29 km: the 40 km pass of
-2026-11-21 runs Singapore at 25 km, which adds the rest of Johor Bahru, on
-Singapore's clock. Check the map before widening a city that sits near a border.
-
-Measured on the first philly dry run (Monday, 20 km): 91 requests over 29 leaf
-tiles, about 756 query credits, 3,933 venues found; 219 known by BestTime id,
-54 by Google place id, 1 near-duplicate, 2,791 new; 73,560 weekly rows for the
-one day. A full week is about seven times the requests and credits (about 45
-minutes at one request every four seconds) and up to seven times the rows.
-Every run prints the key's counters before and after; the besttime.app
-dashboard is the authority for the admission count.
-
-The first commits, 2026-09-28, all seven days at 20 km: philly 427 requests,
-about 3,193 query credits, 586,632 weekly rows for 3,578 venues and 3,243 new
-rows, 71 minutes, gate at rotation 0 with 99.7% of cells within five and 100%
-of 276 venues; lehigh 70 requests, about 392 credits, gate 99.5% and 100% of
-142. The write phase prints nothing until its summary, so a quiet log for most
-of an hour is normal; the node process's CPU time is the progress signal.
-
-**One row was filed under the wrong venue, and repaired (2026-09-29).** The
-planner used to take place-id matches and near-duplicates in one pass, so a
-similar name 40 m away with a lower BestTime id could take a row before the
-venue whose Google place id WAS that row. The first philly commit reported it
-as one `placeClaimedTwice` beside one near-duplicate filing: that row got its
-neighbour's curves. Exact place ids now claim first (a831e358), and a full
-philly rerun at 03:18 rewrote the row with its own week (583,488 rows, 432
-new, 583,056 refreshed in place; `placeClaimedTwice 0`, `nearDupClaimed 1`).
-The same review made the harvest refuse redirects (the admission guard only
-approves the address asked for), page an unsplittable box to the cap, and
-re-check near-duplicates under the write lock. A `placeClaimedTwice` above
-zero next to a near-duplicate filing in a future run's summary is this bug
-coming back.
-
-**Judge the gate on the week, not on a Monday dry run.** Lehigh's `--days=0`
-dry run was refused at 73.2% of venues agreeing (99.6% of cells exact at
-rotation 0, no venue better at any hour shift): with one day asked, a venue
-whose days look alike ties with a whole-day rotation, and a tie does not count
-as agreeing. The seven-day dry run of the same market passed at 100%. A
-one-day refusal with the cells still exact at 0 means ask the whole week, never
-lower the threshold.
-
-### Every training city, new venues only (2026-11-17)
-
-`--city` takes any `scripts/ml/config.js` CITIES key, a comma list, or `all`
-(every key but the holdout cities, which the script reads from
-`train/export_training_data.js` HOLDOUT_CITIES, and beijing). In PowerShell
-quote a comma list (`'--city=chicago,la'`): unquoted, the comma makes an array
-and the second city arrives as a separate argument.
-
-`--new-only` writes nothing for a venue the corpus already holds (by BestTime
-id, Google place id or as a near-duplicate). Before an export whose plan is
-fixed, that is the only safe way to add curves: every weekly row the plan was
-measured on stays as it was, and only venues new to the corpus are added.
-
-**The gate under `--new-only` judges the hour origin, not agreement with old
-curves.** Denver's first commit (2026-11-18) was refused at 88.1% of cells
-within five points, though rotation 0 fitted 528 of 540 venues best (r 0.972
-against 0.884 at +1): its stored curves were months older than PA's, so the
-within-five share measured curve drift as much as the hour origin. A
-`--new-only` commit writes nothing for those venues, so the only question is
-whether the NEW venues' curves start at the right hour and day, and it passes
-when rotation 0 is the best pooled rotation, rotation 0's r beats every other
-rotation's by at least 0.05, at least 20 venues were compared, and the venue
-share holds on two questions, each at 90%:
-
-- **The hour:** of all compared venues, those whose best rotation is 0 or a
-  whole number of days from it.
-- **The day:** a venue votes only if it holds all 168 cells on both sides and
-  its stored week differs from itself a whole number of days on by at least 3
-  points (MAE, at the closest such rotation); at least 20 must vote. A voter
-  lines up when its best is a whole number of days and its fit at rotation 0
-  is within 1 point of that best. The share is taken over every compared
-  venue, so one that cannot vote counts against it.
-
-A commit without `--new-only` refreshes known venues' rows and keeps the 90%
-within-five rule unchanged; the rule above for a one-day refusal ("ask the
-whole week, never lower the threshold") still holds for it.
-
-**Amended 2026-11-18, after NYC's refusal: the venue share asks the hour and
-the day separately.** As first written the share counted only venues best at
-rotation 0, and NYC's commit was refused at 89.0% (404 of 454). A dry rerun
-from its cache compared 462 venues: 411 best at 0, 41 best or tied a whole day
-off, 10 an hour off, r 0.939 at 0 against 0.854 at +1 and 0.843 at ±24. A
-venue whose days look alike fits a day off nearly as well, and on months-old
-stored curves some tip over: the 38 best a whole day off fitted rotation 0
-worse by a median of 0.36 points (90th percentile 1.49). The same count would
-have refused PA's reference run (189 of 216 at 0, the rest tied with a whole
-day).
-
-Review dropped four looser versions before anything was committed:
-- Counting every whole-day best passes a city with some venues really a day
-  off.
-- A one-point tolerance alone passes a day error on venues whose days differ
-  by a single spike, since rotation 0 still fits those within a point.
-- A contrast floor with the share taken over the voters alone, or measured
-  over a partial week, lets the venues that can speak decide for the rest.
-- Two 90% floors (enough voters, then enough voters lined up) passed 19% of
-  venues exactly a day off: the two allowances added up.
-
-Read with no drift, a voter really a day off misses the one point by its own
-day contrast (3 or more), because its best fits exactly and rotation 0 by that
-contrast. Only drift can admit one: drift that brings rotation 0 within a point
-of the true rotation hides that venue's error, and no tolerance can tell the
-two apart. So the gate's power against a partial day error is measured, not
-bounded:
-- On NYC: 452 of 462 (97.8%) by hour. The 462 venues' days differ by a median
-  of 7.9 (10th percentile 5.2), 461 hold whole weeks on both sides, 459 vote on
-  the day, and 441 of the 462 (95.5%) line up by day.
-- With a one-day error planted on NYC's own harvested weeks (+24 or -24, ten
-  spreads each), 11.7% of venues still line up by day, and the gate refused
-  every trial with 8% or more of the venues a day off, 15 of 20 at 7%, 3 of 20
-  at 6% and none at 5% or less.
-- A city that is all a day off is refused by the pooled tests.
-
-The 90% floor is unchanged; the 1-point tolerance and the 3-point floor were
-chosen after seeing NYC's numbers, from the distributions above. The proof
-prints "By hour: ... By day: ..." under its table.
-`--cache-dir=<dir>` keeps every filter answer (key stripped) and answers a
-repeated question from disk, unbilled and outside `--result-budget`, so a run
-that is refused, budget-stopped or killed never wastes what it fetched: rerun
-the same scope with the same directory. `--result-budget` (default 60,000)
-stops before a page could pass it and keeps every venue's week whole; a
-request that may have been billed without an answer (a timeout, a 5xx, a
-dropped body) reserves a page against it.
-
-**The first all-city runs, 2026-11-18** (20 km, all seven days, `--new-only`):
-denver + seattle + part of chicago 9,129 new venues and 1,533,528 weekly rows
-(1,166 requests, 89,909 results, gate 96.7% of 1,446 venues at rotation 0);
-the rest of chicago + most of la 8,821 venues and 1,481,928 rows (gate 97.6% of
-4,116); la's remainder was cut short when the machine ran low on memory and
-its process was stopped mid-write, so a rerun with the same `--cache-dir`
-finishes it unbilled. BestTime held about 3,800 to 14,800 venues per market
-against the 600 to 1,100 the corpus held. The filter took about 180,000 results
-that month without refusing, so on this package it is unmetered in practice.
-`repairBestTimeDiscoveredVenues.js` (report only) afterwards: 0 BestTime ids on
-more than one row.
-
-### Spending the rest of a month's admissions, after a harvest
-
-The admissions reset on the 1st (UTC) and do not carry over. Once a market's
-harvest has landed, what is left of the month goes to the active venues that
-still have no weekly curve, most reviewed first:
-
-```bash
-# from backend/. N = the month's unspent admissions (the dashboard's number).
-node scripts/ml/collectWeekly.js --city=philly --skip-collected --without-weekly --order=reviews --limit=N --max-new=N
-```
-
-`--without-weekly` is what makes this safe after a harvest. A venue the
-harvest matched by place id or as a near-duplicate has its curves and no
-BestTime id, so `--skip-collected` alone would select it and pay an admission
-for a week the corpus already holds. `--order=reviews` puts the places BestTime
-is likeliest to find first; a 404 still spends the lookup.
-
-Under `--order=reviews` and `--order=served`, a venue whose last lookup by
-name got no answer (a 503, a 429, a timeout) goes after the rest, oldest
-failure first, so a limited run moves on instead of asking the same venue
-first every time; it is still offered, and an answer since then (a 404, say)
-puts it back in its place. `--order=stalest` already did this.
-
-Duplicates in the never-asked list (a Places row beside a harvested row of the
-same venue that holds an id) are asked as they come. A lookup that finds a
-venue BestTime already has does not count against the month (the counter read
-0/100 after such hits on 2026-10-06), so a duplicate costs one free call. A
-filter that leaves them out by name and distance was tried and dropped: no
-address rule told a mall's two branches, two terminals or two floors apart
-from one venue's two rows reliably, and a wrong match would never ask a real
-venue at all.
-
-After the September harvests that selection was empty in both markets: every
-active venue had an id, a curve or an attempt, and addDemandVenues had nothing
-new in the area. What remains is the venues that answered 404 before and still
-have no curve (283 lehigh, 225 philly that night). The retry command is:
-
-```bash
-node scripts/ml/collectWeekly.js --city=lehigh --skip-collected --retry-404 --without-weekly --order=reviews --limit=N --max-new=N
-```
-
-Measured that night, it is close to worthless: 1 found in 21 of the most
-reviewed lehigh 404s (Whitehall Plaza), and every miss carried the same reason,
-"Venue found, but could not forecast this venue ... too new, or does not have
-enough visitor volume". The collector now logs which of BestTime's known
-answers a failure was, as a fixed label beside the status; it never logs the
-body's own text, because the key rides in the query string. That answer is
-BestTime's data, not our address, so no rewrite fixes it.
-A retry skips anything attempted in the last 30 days (`--retry-404-after-days`,
-0 for the old behaviour): without that, the second pass re-selected the nine
-venues the first had just been refused on. The besttime.app counter read
-0 / 100 after all of it, so whether these lookups spend admissions at all is
-not settled; read the dashboard before assuming either way.
-
-### What every run proves and prints before anything is written
-
-- **The axis.** The curves are read from `day_raw_whole` and mapped through
-  collectWeekly's 6 AM transform. For every venue the corpus holds by BestTime
-  id, the curve the run would write is compared with the weekly rows already
-  stored for it (collectWeekly wrote those from forecasts) at every rotation of
-  the 168-hour week, and the table is printed. The first philly dry run: at
-  rotation 0, 5,184 cells, MAE 0.06, 99.6% exact, 99.7% within five points, r
-  0.999, 189 of 216 venues best at 0 (the rest tied with a whole-day rotation);
-  at +/-6, 42% within five and r 0.19. **`--commit` refuses** unless at least
-  20 venues can be compared, rotation 0 is the best, at least 90% of cells are
-  within five points there, and at least 75% of venues agree best there; a dry
-  run that would be refused exits nonzero. Lehigh's own dry run shows whether
-  it holds 20 comparable venues; if it does not, the gate refuses it, and that
-  is the answer, not a threshold to lower.
-- **The peak hour** of each category on the venue clock (bars peak in the
-  evening, cafes around noon). The first run: restaurants mode 18h, bars 19h,
-  cafes and dessert 12h, fast food 15h, parks 18h.
-- **Place-id agreement** for the venues known by BestTime id (first run: 201 of
-  219 carry the stored id, 18 are stored under a `bt_` pseudo id, none differ),
-  and the heads of any place id refused as not Google-shaped (only `ChIJ...`
-  and `GhIJ...` are accepted).
-- **Near-duplicates**: a venue with no row by either id that sits within 40 m
-  of an existing row with a similar name is filed under that row (no new row,
-  no BestTime id stamped) or skipped when that row holds another BestTime id;
-  two new listings of one venue keep the lower BestTime id (first run: 1 filed,
-  2 skipped, 16 second listings).
-
-### What a `--commit` writes
-
-- Weekly rows through collectWeekly's slot transform and upsert key, labelled
-  the way collectWeekly labels them: `collection_mode = 'weekly'`,
-  `hour_axis = 'venue_local'`, `label_source` NULL, events_observed false with
-  `'no_observation_date'`. A new row's `besttime_epoch` is NULL (the filter
-  does not name the analysis); a refreshed row keeps the epoch it stores. A
-  rerun refreshes in place, newest wins, which is why the archive comes first.
-- A new `ml_venues` row only for a venue with a Google-shaped place id that the
-  corpus holds under neither id nor as a near-duplicate, inside the radius. New
-  rows are `is_active = false`, `besttime_status = 'harvested'`: the hourly live
-  sweep reads active rows with a BestTime id and refuses above 2,500 of them.
-- A known venue matched by place id or as a near-duplicate gets its curves and
-  no BestTime id: a stamped id would put it in the hourly sweep, and whether a
-  live call on a venue first forecast by another account spends an admission
-  is not documented.
-
-### What changes once it lands, and what does not
-
-Once its baseline is built each harvested venue has a served curve and a
-model-backed score for its own hours. That is the deploy; a full week's commit
-means several hundred thousand `ml_venue_baselines` rows to write (when, below).
-Since 2026-11-18 a harvested venue's stamp does not make the hourly run
-rebuild (each city's commit had cost the next hourly sweep: a rebuild of that
-size ran 7 to 43 minutes, past the next :07), so that rebuild is the daily one
-at 09:00 UTC, or any hourly one a non-harvested write makes due, or
-`buildBaselines.js` by hand. Since 2026-11-19 the hourly run's rebuild is the
-targeted one (buildBaselines.js, THE TARGETED REBUILD): before the sweep, up
-to four minutes, it averages only venues whose stamp is newer than their own
-baseline, a few thousand per due run, the rest at the next one. A big
-harvest's curves can take days that way, so after a harvest, and before
-promoting harvested venues, run `node scripts/ml/buildBaselines.js --targeted`
-by hand: it averages every venue left, in short transactions the collectors
-can interleave with. Promoting moves no row, so nothing else is needed.
-
-Since 2026-11-21 the hourly run's rebuilds leave harvested venues out
-entirely (`includeHarvested: false`): their curves had grown the curve table
-to 27 million rows, nine tenths of it theirs, and the collector's hourly
-recent-deviation rebuild, which reads the whole table, ran past its cap.
-`node scripts/ml/setAsideHarvestedCurves.js --commit` swapped the table for a
-copy without them and kept the old one whole as
-`ml_venue_baselines_set_aside`. So the step before promoting is now:
-`node scripts/ml/setAsideHarvestedCurves.js --restore` (each place the live
-table has no curve for gets its set-aside curve back, whole), then
-`node scripts/ml/buildBaselines.js --targeted` by hand (it includes harvested
-venues, and averages those harvested after the set-aside), then the status
-change.
-
-What does not change is anybody else's score. `log_neighbor_count` and
-`neighbor_baseline_same_hour` are inputs of the shipped model, and
-`services/mlPredictor.js` leaves `besttime_status = 'harvested'` out of the
-neighbour box (both statements), so no existing venue's features move. The
-training export leaves them out the same way:
-
-```bash
-node scripts/ml/train/export_training_data.js                        # harvested venues EXCLUDED (the default)
+node scripts/ml/train/export_training_data.js                        # harvested venues left out (the default)
 node scripts/ml/train/export_training_data.js --include-harvested    # a retrain that measures them
 ```
 
-Each export prints how many harvested venues and rows its choice covered. A
-model trained with `--include-harvested` saw them as neighbours while serving
-does not, so it ships only together with the status change that lets serving
-see them too, in the same deploy window:
+A model trained with `--include-harvested` saw them as neighbours while serving
+does not, so it ships only together with the status change that lets serving see
+them too:
 
 ```sql
 UPDATE ml_venues SET besttime_status = 'harvest_measured' WHERE besttime_status = 'harvested';
 ```
 
-After that the default export includes them as well, and the rollback below
-must name `'harvest_measured'`.
+Their curves were moved out of the live table into
+`ml_venue_baselines_set_aside`. `setAsideHarvestedCurves.js --restore` puts them
+back, and `buildBaselines.js --targeted` then averages the rest.
 
-`addDemandVenues.js` lists the harvested rows real users served, voted on or
-checked into as PROMOTION CANDIDATES, apart from the venues it stages.
-Promoting one is a hand-made `UPDATE ml_venues SET is_active = true WHERE id IN
-(...)`, which puts it in the hourly live sweep; do a few on purpose, never the
-list.
-
-### Rollback
+To remove the harvest, check first that none of its venues was made active, then:
 
 ```sql
 DELETE FROM ml_venues WHERE besttime_status = 'harvested';
 ```
 
-That removes every row the harvest added. Their weekly rows go with them:
-`ml_training_data.venue_id` references `ml_venues(id)` `ON DELETE CASCADE`
-(migration 006), and nothing else holds a foreign key to `ml_venues`. Their
-`ml_venue_baselines` rows are keyed by place id with no foreign key, so they
-stay served until a full baseline refresh removes every `collected` slot left
-without weekly rows (the hourly run's targeted one never looks at a place
-with no `ml_venues` row). Deleting harvested venues does not move the stamp the
-hourly run reads (2026-11-18, above), and a deletion is the one change the
-targeted rebuild cannot see (2026-11-19), so run the full one,
-`node scripts/ml/buildBaselines.js`, at once. On production it holds the
-corpus lock 20 minutes or more and every collector write waits, so start it
-right after an hourly sweep ends (about :03). Check first that none was promoted
-(`SELECT id, name FROM ml_venues WHERE besttime_status = 'harvested' AND
-is_active`), because a promoted row goes too. Not undone by the DELETE: the
-weekly rows the harvest refreshed on venues the corpus already held (known by
-BestTime id, by place id or as a near-duplicate). Those are the rows of
-existing venues with `collection_mode = 'weekly' AND collected_at >= <the
-noted start>`, and their previous values are in the archive taken first.
+Their weekly rows go with them (`ON DELETE CASCADE`, migration 006). Their
+`ml_venue_baselines` rows stay until a full `buildBaselines.js` run, which the
+targeted rebuild does not replace.
 
-It exits nonzero on an abort, on a dry run with nothing to write or that the
-axis proof would refuse, and on a `--commit` that wrote nothing or failed a
-write.
+## Past events cannot be backfilled (measured 2026-09-01)
 
-**Monthly.** BestTime deletes a stored forecast after 31 days, and the filter
-only returns venues whose forecast still exists. Harvest both markets in the
-first week of every calendar month (dry run, then `--commit`, one market at a
-time). Our own venues' forecasts are renewed only by a forecast call by id,
-`collectWeekly.js --city=... --only-found` (unlimited on the package); run it
-inside the same 31 days or they drop out of the filter too, and with them the
-venues the axis proof compares against.
-
-**Settled by the first dry run:** the filter answers `day_raw_whole` (never
-`day_raw`, which is therefore not read) and a place id under one of the field
-names the script reads, so new venues can be added. `own_venues_only=False` is
-sent in BestTime's True/False spelling. The 500 cap is the account's limit, not
-the documentation's (which allows `limit` up to 10,000); `--result-cap` and
-`--page-size` change it, and `venues_n` is read as a box total only when it is
-larger than the page. If BestTime ever answers 400, `--no-place-id` runs
-without the place-id flag (refresh only) and `--all-types` without the types
-list.
-
-### Venues only a Venue Search finds (2026-11-19)
-
-The filter lists only venues BestTime already holds a forecast for, so a venue
-nobody has forecast never reaches the harvest. BestTime's Venue Search (5,000
-normal units a month on the package, one unit per 20 results, `fast=false`;
-the default is the fast search at five units) looks venues up and forecasts
-them, and `scripts/ml/harvestVenueSearch.js` files what a search run saved:
-
-```bash
-node scripts/ml/harvestVenueSearch.js --dir=<search run dir>            # dry run
-node scripts/ml/harvestVenueSearch.js --dir=<search run dir> --commit   # writes, once the axis proof passes
-```
-
-It makes no request itself. A search answer has no Google place id, but a
-BestTime venue id is one, hex-encoded backwards: it decoded to the stored place
-id on all 119,266 corpus rows that store a real one. Planning, the weekly rows
-and the new rows' labels are the filter harvest's `--new-only` ones, with one
-difference: a venue BestTime types BEER (pubs and beer halls beside beer shops)
-or OTHER, which the filter's type map leaves out, takes its category from the
-Google types BestTime lists beside it (`searchCategory`: addDemandVenues' map,
-Google's primary type first, never a shop's or a stadium's, nor a venue whose
-primary type is a shop, a BEER venue never a cafe). On the 2026-11-20 run that filed 688 of 842 such venues, 468 of them
-bars and 88 restaurants. Everything above about `'harvested'` venues
-(inactive, out of the neighbour box and the default export, the rollback)
-applies unchanged. The axis proof compares only against stored rows no search
-produced: forecast-stamped cells, and venues the filter harvest created before
-the searches began and never updated since (the script's header gives the rule
-and why). Its first proof compared 1,329 venues: best at rotation 0, 99.9% of
-cells exact.
-
-### When the subscription ends (2026-11-24)
-
-The package ends on the November export day, and Stripe ends it the moment it
-is cancelled, not at the end of the paid month. So the order is: stop anything
-still asking BestTime, cancel, then run the export. What stops with it, and
-what does not:
-
-- **Live readings stop.** Once BestTime refuses the key, the collector treats
-  the refusal as fatal (`classifyHttpFailure`: a 401, 402 or 403 ends the run),
-  so each hourly run aborts and writes nothing. The nowcast reads the
-  last few hours' readings, so it stops applying within hours of the last one,
-  and serving refuses an offset older than seven days (`DEVIATION_MAX_AGE_MS`).
-  The model keeps answering from the stored curves. Pause the cron, or unset
-  its key, once the export is done, so it does not fail every hour.
-- **Nothing on a request path calls BestTime.** The only other caller is the
-  money hub's read of the key, which will then report a refused key.
-- **The stored curves stay.** Every weekly row the corpus holds stays usable;
-  what ends is a refresh by id, a new admission and the venue filter.
-- **Filter answers kept before the end.** The harvests' own answers
-  (`--cache-dir`) and, for cities no harvest covered, the same questions asked
-  city by city, are kept outside the database in the harvest's cache format.
-  They are forecasts, never observations. The holdout cities' answers are among
-  them and must never reach anything a model trains on.
-  `harvestVenueFilter.js --cache-dir` cannot import them once the key is gone,
-  because it checks the key before its first question, so an import needs a
-  path of its own.
-- **The cost line.** `services/costModel.js` lists the package as a monthly
-  cost; end it the day the subscription ends.
-
-
-
-## Ticketmaster backfill: CLOSED, impossible (measured 2026-09-01)
-
-The backlog carried "Philly Ticketmaster event backfill + ablation" since
-2026-08-28. A research pass killed it with a clean experiment: Discovery v2
-returns ZERO events for any past window (June mid-corpus window: 0; a window
-that ended ten days ago: 0) while an identical future-window control returned
-77 events across 16 pages, so the key and query shape are proven good and
-the API simply drops events once they occur, on every tier. No call budget
-fixes unfetchable data. The intended experiment, real historical event
-signal on PA rows then ablate, is exactly what the sports pipeline already
-delivers (62 distinct game-days, 119 games, inside the corpus window of
-2026-03-10 to 2026-05-18, counted from sports_events.csv on 2026-09-01; an
-earlier version of this line said 146, which no count of the file supports,
-real schedules,
-no attendance guessing) via FLOCK_SPORTS_FEATURES=1 plus sports_ablation.py.
-The only path to real GENERAL event features is forward accumulation:
-collectEvents.js is currently wired into nothing; putting it on a cadence
-would let post-045 provenance stamp future rows honestly. That is a decision
-for when collection economics are settled, not a backfill.
+Ticketmaster's Discovery API returned no events for any past window, while the
+same query for a future window returned 77. Event columns can only be collected
+as the events happen.
 
 ## user_report interlock: what actually lifts it (scoped 2026-09-01)
 
@@ -2425,4 +1991,15 @@ work is sequenced AFTER two to four weeks of live pilot accumulation, as a
 measurement first and an export change second. Do not lift it by guess; the
 locks exist because a wrong mapping trains worse than no rows.
 
+## Game nights: what was measured (2026-08-30)
 
+On Pennsylvania rows matched by weekday and hour, game nights run 7.1 points
+busier than the same hour without a game, and 8.9 points busier in the evening.
+That is the effect across the whole market. The effect close to the stadiums is
+not measured: 213 of 30,420 rows sit within 3 km of them.
+
+A model trained with the six `sports_*` columns did not gain from them on that
+corpus: within-10 was flat (95% interval -0.25 to +0.19 points) and MAE was
+0.250 worse (+0.152 to +0.357) over 22,533 rows. The fit side held about 19 days
+of games, too few to learn from. `FLOCK_SPORTS_FEATURES=0` leaves the columns
+out, and `sports_ablation.py` runs the comparison.
