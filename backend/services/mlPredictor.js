@@ -3659,10 +3659,11 @@ function stripBase(startHour, baseTimestamp) {
   return base;
 }
 
-// One event call for a run of hours. When it fails, each hour asks for itself.
+// One event call for a run of hours. When it fails, each hour asks for itself. Only the
+// model reads events.
 async function seedSlotEvents(lat, lng, slots, options) {
   try {
-    if (!slots.length) return;
+    if (!useML || !slots.length) return;
     const firstMs = slots[0].instantMs;
     const lastMs = slots[slots.length - 1].instantMs;
     await prefetchEventRange(
@@ -3682,7 +3683,7 @@ async function prefetchStripEvents(venue, startHour, count, baseTimestamp, optio
     const lat = venueCoordinate(venue.location?.latitude, venue.latitude, venue.lat);
     const lng = venueCoordinate(venue.location?.longitude, venue.longitude, venue.lng);
     await init();
-    if (!useML || !hasCoordinates(lat, lng)) return;
+    if (!hasCoordinates(lat, lng)) return;
     const slots = forecastSlots(venue, stripBase(startHour, baseTimestamp), count);
     if (!slots.length) return;
     // With the first hour in hand the score needs no call, and the strip buys the rest itself.

@@ -100,7 +100,7 @@ test('a neighbourhood whose current hour is stored buys no day for its pins', as
   assert.strictEqual(eventCalls.length, 1, 'only the big card needs the rest of the day');
 });
 
-test('without the model, which is what reads events, nothing is bought for the pins', async () => {
+test('without the model, which is what reads events, nothing is bought', async () => {
   const id = require.resolve('../services/mlPredictor');
   const ortId = require.resolve('onnxruntime-node');
   const kept = [require.cache[id], require.cache[ortId]];
@@ -108,7 +108,9 @@ test('without the model, which is what reads events, nothing is bought for the p
   require.cache[ortId] = { id: ortId, loaded: true, exports: { get InferenceSession() { throw new Error('no runtime'); } } };
   try {
     const venue = { location: { latitude: 44.98, longitude: -93.27 }, utcOffsetMinutes: -360 };
-    await require('../services/mlPredictor').prefetchStripEvents(venue, 20, 24, new Date(), { anonymous: true });
+    const ruleEngine = require('../services/mlPredictor');
+    await ruleEngine.prefetchStripEvents(venue, 20, 24, new Date(), { anonymous: true });
+    assert.strictEqual((await ruleEngine.predictHourlyForecast(venue, null, 20, 12, new Date(), { anonymous: true })).length, 12);
     assert.strictEqual(eventCalls.length, 0);
   } finally {
     require.cache[id] = kept[0];
