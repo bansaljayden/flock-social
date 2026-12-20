@@ -10,6 +10,7 @@ const UPSTREAM_TIMEOUT_MS = Object.freeze({
   // Roost's own deadline, and the reason it is not the one above.
   geminiAdvisor: 30000,
   email: 8000,         // Resend
+  emailRetry: 4000,    // the second try of an SOS email
   // Image moderation + link unfurling.
   moderation: 15000,
   cardAssets: 3000,

@@ -34,16 +34,23 @@ const RESEND_PATH = require.resolve('resend');
 
 // `error` makes every send come back as a provider refusal, which is what an
 // expired key (401) and a lapsed domain (403) both look like from here.
-function stubResend({ error = null } = {}) {
+// `answers` scripts each address instead: one entry per try, an error to refuse with, 'lost' for a
+// reply that never came, or null for accepted.
+function stubResend({ error = null, answers = {} } = {}) {
   const realEntry = require.cache[RESEND_PATH];
   const sends = [];
+  const keys = [];
   class FakeResend {
     constructor(key) {
       this.key = key;
       this.emails = {
-        send: async (payload) => {
+        send: async (payload, options = {}) => {
+          const script = answers[payload.to];
+          const said = script ? script[sends.filter((s) => s.to === payload.to).length] : error;
           sends.push(payload);
-          if (error) return { data: null, error };
+          keys.push(options.idempotencyKey);
+          if (said === 'lost') return { data: null, error: { name: 'application_error', statusCode: null, message: 'no reply' } };
+          if (said) return { data: null, error: said };
           return { data: { id: `msg_${sends.length}` }, error: null };
         },
       };
@@ -54,6 +61,7 @@ function stubResend({ error = null } = {}) {
   };
   return {
     sends,
+    keys,
     restore() {
       if (realEntry) require.cache[RESEND_PATH] = realEntry;
       else delete require.cache[RESEND_PATH];
@@ -139,6 +147,56 @@ test('development with no key stays quiet, because that is the ordinary state th
     });
     assert.doesNotMatch(cap.text(), /🛡️ EMAIL:/);
   } finally { cap.restore(); }
+});
+
+test('an SOS email is tried twice, and "not sent" is only said when it is known', async () => {
+  resetWorld();
+  const tooMany = { statusCode: 429, message: 'rate_limit_exceeded' };
+  const busy = { statusCode: 409, message: 'concurrent_idempotent_requests' };
+  const bad = { statusCode: 422, message: 'validation_error' };
+  const down = { statusCode: 503, message: 'unavailable' };
+  // [what each try got, how many tries, what the caller is told]
+  const cases = {
+    'limited@example.com': [[tooMany, null], 2, { sent: true }],
+    'lost-reply@example.com': [['lost', null], 2, { sent: true }],
+    'gateway@example.com': [[down, null], 2, { sent: true }],
+    'silent@example.com': [['lost', 'lost'], 2, { sent: false }],
+    'lost-then-limited@example.com': [['lost', tooMany], 2, { sent: false }],
+    'still-working@example.com': [['lost', busy], 2, { sent: false }],
+    'lost-then-bad@example.com': [['lost', bad], 2, { sent: false, refused: true }],
+    'limited-twice@example.com': [[tooMany, tooMany], 2, { sent: false, refused: true }],
+    'bad@example.com': [[bad], 1, { sent: false, refused: true }],
+  };
+  const r = stubResend({ answers: Object.fromEntries(Object.entries(cases).map(([to, [script]]) => [to, script])) });
+  const cap = silence();
+  try {
+    await withEnv({ RESEND_API_KEY: 'k' }, async () => {
+      emailService.resetClient();
+      await Promise.all(Object.entries(cases).map(async ([to, [, tries, want]]) => {
+        const out = await emailService.sendEmail({ to, subject: 'Emergency', html: '<p>x</p>', category: EMERGENCY });
+        assert.deepStrictEqual({ sent: out.sent, ...(out.refused ? { refused: true } : {}) }, want, to);
+        const keys = r.keys.filter((_, i) => r.sends[i].to === to);
+        assert.strictEqual(keys.length, tries, `${to} was tried ${keys.length} times`);
+        assert.ok(keys[0] && new Set(keys).size === 1, `${to}: every try carries the one key, so it cannot arrive twice`);
+      }));
+      assert.strictEqual(new Set(r.keys).size, Object.keys(cases).length, 'and no two emails share a key');
+      assert.strictEqual(emailService.emailHealthStatus().failed, 6, 'an email counts once however often it was tried');
+    });
+  } finally { cap.restore(); r.restore(); }
+});
+
+test('ordinary mail gets one try, as before', async () => {
+  resetWorld();
+  const r = stubResend({ error: { statusCode: 429, message: 'rate_limit_exceeded' } });
+  const cap = silence();
+  try {
+    await withEnv({ RESEND_API_KEY: 'k' }, async () => {
+      emailService.resetClient();
+      const out = await emailService.sendEmail({ to: 'a@example.com', subject: 's', html: '<p>x</p>' });
+      assert.strictEqual(out.refused, true);
+      assert.deepStrictEqual(r.keys, [undefined]);
+    });
+  } finally { cap.restore(); r.restore(); }
 });
 
 test('a run of provider failures raises the alarm and names what the provider said', async () => {
