@@ -23,7 +23,10 @@ frontend/build/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-development setup
+
+# Editor and tool settings
+/.*/
+!/.github/
 
 # Database backups hold live credentials. Never commit one.
 backend/backups/
@@ -71,43 +74,21 @@ __pycache__/
 *.pyc
 frontend/public/birdie/flap-src.png
 
-# Working notes that stay on disk
-ADVERSARIAL-REVIEW.md
-CHAT-REBUILD-PLAN.md
-APP-STORE-SUBMISSION.md
-# Screen recordings for App Review. They show a password being typed.
+# The pages that belong in the root. Any other note there stays on disk.
+/*.md
+!/CONTRIBUTING.md
+!/HOW-IT-WORKS.md
+!/MODERATION-LEGAL.md
+!/README.md
+!/SECURITY.md
+
+# Screen recordings. Some show a password being typed.
 apple-review-recording*.mp4
-APPLE-2.1-REPLY.md
-DEFERRED.md
-DOMAIN.md
-FRIEND-FEEDBACK.md
-OSS-SECRET-SCAN.md
-PAYWALL-DECISION.md
-PAYWALL.md
-PRODUCT.md
-PUSH-SETUP.md
-REVIEW-ROUND*.md
-STAGING.md
-PUBLIC-REPO-AUDIT.md
-SUBMISSION-PACKET.md
-SUBMISSION.md
-TASKS.md
-JAYDEN-TODO.md
-TESTFLIGHT_TEST_INFO.md
-/README
-/.specify/
-/seo-audit/
-OSS-READINESS.md
+flock-walkthrough-*.mp4
 
 # The old React Native app. The iPhone app is in frontend/ios.
 /mobile/
 
-project notes
-
-# Security notes. Never commit one.
-SECURITY-AUDIT-*.md
-PRESHIP-SWEEP.md
-VIDEO-NOTES-*.md
 backend/scripts/ml/models/incumbent/
 
 # Everything in train/ is ignored unless it is allowed here, so a data file can never slip in. A
@@ -121,27 +102,9 @@ backend/scripts/ml/train/*
 # The hashes test_stream_prep.py expects
 !backend/scripts/ml/train/test_stream_prep_goldens.json
 
-# Private notes
-PAYMENTS-ROUTING.md
-VENUE-ADVISOR.md
-MODEL-EPOCH-FINDING.md
-VENUE-TOS-DRAFT.md
-MAP-VISIBILITY-DECISION.md
-PRO-VS-PREMIUM.md
-ADVISOR-GROUNDING.md
-ADVISOR-PRODUCT-SHAPE.md
-ADVISOR-WHY-LAYER.md
-ROOST-OWNER-INPUT.md
-PITCH.md
-VENUE-PRICING.md
-CONSUMER-VALUE-CASE.md
-PITCH-CRAFT.md
-flock-walkthrough-*.mp4
-
 # A proxy for local screenshots. react-scripts loads it by itself, so a committed copy would
 # redirect every dev server.
 frontend/src/setupProxy.js
-AUDIT-ROTATION.md
 
 # What the browser tests build and write. Their source in tools/e2e is tracked.
 tools/e2e/build/
