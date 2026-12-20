@@ -36,7 +36,7 @@ const INVENTORY = [
     denominator: 'successful sign-ins per unique verified credential',
     bound: '20k keys, soonest-to-expire-first, TTL exp+5min clamped to [60s, 70min]',
     verdict: 'SAFE',
-    why: 'Fully provider-derived; flooding it costs 20k real credentials Google or Apple will actually validate, and fresh junk always expires later than the entry it would need to displace. (An earlier change R4-A1 is about WHEN the entry is written, not the key.) An earlier change R5-H2 added the Google access-token branch to it: that branch took no claim at all, so one captured access token minted an unbounded run of sessions each carrying a fresh iat, which is the whole sudo-mode proof for an OAuth account.',
+    why: 'Fully provider-derived: flooding it costs 20k real credentials Google or Apple will actually validate, and fresh junk always expires later than the entry it would need to displace. Google access tokens are claimed here too, because an unclaimed one could mint session after session, each with a fresh iat.',
   },
   {
     file: 'routes/auth.js', name: 'oauthNonces', kind: 'counter',
@@ -66,19 +66,19 @@ const INVENTORY = [
     denominator: 'distinct refused identities (presence + expiry, not a count)',
     bound: '20k keys total, split into two independently-budgeted classes: email 18k/low-water 16.2k, ip 2k/low-water 1k; expire-then-longest-remaining-first WITHIN a class, never across',
     verdict: 'FIXED',
-    why: 'An earlier change removed the last surviving wholesale clear() here: 20,001 refused signups with distinct emails wiped every remembered under-13 refusal, IP blocks included, so the age gate on a 13+ service was resettable on demand by an unauthenticated caller. An earlier change (A5-2) then falsified HALF of what an earlier change claimed for the replacement. Its eviction sorted one undivided map by longest remaining lifetime and claimed that every write a flooder makes expires LATER than the block they aim at, so the flood evicts itself. TRUE for a single source address (600,000 refusals never reached the victim). FALSE with rotating addresses: one refusal writes TWO entries, and the 15-minute IP entry sorts to the immune end of the shared ordering, so every pass spent its whole budget on email entries while only half that many arrived. The auditor evicted a victim 24-hour email block in 18,009 requests. FIXED by giving the two classes independent budgets: neither can spend a deletion on the other, and within a class every TTL is identical, so longest-remaining-first IS newest-first and a flood is always ahead of anything that predates it in its own eviction order. WHAT IT NOW GUARANTEES, pinned by __tests__/underageFloodSegmentation.test.js at the auditor own scale and past it: no flood, at any address-rotation rate, evicts an entry older than itself, in either class. WHAT IT DOES NOT GUARANTEE, which is the residual and not the finding: a flood holding a class at its ceiling crowds out refusals recorded DURING the flood, because those are the newest entries. That is inherent to a bounded in-heap map, and the fix for it is moving this map to Postgres or Redis rather than another ordering. ROUND 5 (R5-H1) then found the OTHER problem with the email half, which no eviction ordering could have fixed: POST /api/auth/signup wrote a 24-hour block against an address that is nothing but a string in an unauthenticated body, so one request denied any chosen person an account on all three doors, renewably, with no self-service escape. The memory is now split by whether the address was PROVED (a completed sign-in, or a provider-vouched token — a stranger cannot seed one) or merely ASSERTED (scoped to the source IP, so it bites the caller who typed it and nobody else). Residual: an attacker sharing a NAT with their victim can still pin that victim address from that NAT for 24 hours, which is narrower than the 15-minute IP block they could already impose on everyone there.',
+    why: 'Two classes with independent budgets. One refusal writes an email entry and a 15-minute address entry, and in a single shared map a flood from rotating addresses could evict a real 24-hour email block. Inside a class every lifetime is the same, so a flood never evicts an entry older than itself (__tests__/underageFloodSegmentation.test.js). A block on an address alone needs proof of that address (a completed sign-in or a provider signature); a typed one is scoped to the caller\'s IP, so one request cannot lock a stranger out. Residuals: a flood that holds a class at its ceiling crowds out refusals recorded during it, which only moving the map to Postgres would fix, and somebody on the victim\'s own network can block that address from that network for 24 hours.',
   },
 
   // ── routes/badge.js ───────────────────────────────────────────────────────
   {
     file: 'routes/badge.js', name: 'cache', kind: 'cache',
-    key: 'req.params.placeId, now gated by utils/places.js isPlaceIdShaped before anything reads it',
+    key: 'req.params.placeId, checked by utils/places.js isPlaceIdShaped before anything reads it',
     callerControls: 'all of it, and UNAUTHENTICATED — but only within PLACE_ID_RE',
     protects: 'a paid Google Place Details call, a weather call and an ML prediction, plus one unauthenticated Postgres query per miss',
     denominator: 'cached SVGs; the spend leg is allowGlobalPlacesCall(1) per miss, now under allowBadgeMiss (120/IP/hr, 600/day)',
     bound: 'BADGE_CACHE_MAX 500, low-water 450, expire-then-oldest-first with delete-before-set; each entry lives 15 min or to the next turn of the hour, or to :03 when made in its first three minutes (utils/liveReadingsClock.js)',
     verdict: 'FIXED',
-    why: 'Three things were missing and all three are in now. (1) It was the one paid Places surface with no isPlaceIdShaped check, so any 300-char string bought an unauthenticated Postgres lookup; the shape gate refuses those for free and answers 404, the same answer an unknown venue already gets, so it is not a new oracle. (2) The map had no maxEntries and no sweep at all — the verified-venue set bounded it in practice, which is an argument about the data rather than a bound in the code; it now has the house eviction, and delete-before-set so a refreshed badge is not treated as the oldest. (3) It was the only unauthenticated Places door with NO caller dimension whatsoever, so allowBadgeMiss adds a per-IP hourly gate on the MISS (hits stay free) plus a BADGE_DAILY sub-ceiling pinned BELOW GLOBAL_DAILY.',
+    why: 'The shape gate refuses a made-up id for free, with the 404 an unknown venue gets, so it tells the caller nothing. Delete-before-set keeps a refreshed badge from being treated as the oldest. The door has no account, so allowBadgeMiss meters the misses (hits are free) per address and per day.',
   },
 
   {
@@ -89,7 +89,7 @@ const INVENTORY = [
     denominator: 'badge cache MISSES per address per rolling hour (120), under a 600/UTC-day badge leg',
     bound: '5k addresses, expire-then-least-consumed-first, low-water 4.5k',
     verdict: 'SAFE',
-    why: 'Added this round because the badge was the only unauthenticated Places door with no caller dimension at all. Cache hits are free and never counted, so an embed on a busy venue page serves its whole audience off one entry; only the metered miss can be flooded. Least-consumed eviction means a spray of fresh addresses deletes its own one-hit entries before any spent counter, and BADGE_DAILY(600) is pinned by a test below UNAUTH_DAILY(1800), the aggregate ceiling on every door with no account, so the badge can never spend more than a third of the unauthenticated share and never touches the authenticated reserve at all (M5-1).',
+    why: 'The badge needs no account, so the source address is the only dimension it has. Cache hits are free and never counted, so an embed on a busy page serves everybody from one entry and only the metered miss can be flooded. Least-used entries go first, so a spray of fresh addresses deletes its own. BADGE_DAILY(600) is pinned by a test below UNAUTH_DAILY(1800), so the badge never spends more than a third of what the doors with no account share, and never touches the share kept for signed-in people.',
   },
 
   // ── routes/budget.js ──────────────────────────────────────────────────────
@@ -145,7 +145,7 @@ const INVENTORY = [
     denominator: 'cached predictions; the spend meter is allowPlacesSearch (30/user/hr)',
     bound: '200 entries shared by every prefix, expire-then-oldest-first, 10 min TTL; full: and alt: entries also end at the next turn of the hour, or at :03 when made in its first three minutes (utils/liveReadingsClock.js)',
     verdict: 'SAFE',
-    why: 'Each venue has one live key per prefix and the venue half is shape-checked, so a key cannot be walked. It was not SAFE on the old keys: the caller\'s localHour/localDay made 168 keys per venue for one answer (the venue clock overrides both before scoring), and once the Place Details and neighbour search were warm a miss spent no Places unit, so one account could flush the map every card shares for free. The card moved to the server clock first; /alternatives followed on 2026-09-27.',
+    why: 'Each venue has one live key per prefix and the venue half is shape-checked, so a key cannot be walked. The hour is the server\'s: a caller-sent hour would make 168 keys a venue for one answer, and misses that cost no Places unit could then flush the map every card shares.',
   },
 
   // ── routes/events.js ──────────────────────────────────────────────────────
@@ -199,7 +199,7 @@ const INVENTORY = [
     denominator: 'one open window per flock, first RSVP sent immediately and the rest collapsed into one digest 60s later',
     bound: '5000 windows, oldest closed first (each entry holds a live unrefed timer, so the ceiling bounds timers as well as memory)',
     verdict: 'SAFE',
-    why: 'DB-derived key, and a miss makes the app QUIETER rather than louder: the failure mode of losing a window is one extra "X is going" push, never an unbounded fan-out. PER-PROCESS ON PURPOSE, and that is the difference from crowd_alert_sends (migration 007), which had to be durable because its miss RE-SENDS an alert every member already has on their lock screen. Here a second Railway instance splits the RSVPs between two windows, so a ten-person flock costs at most two digests instead of one, against nine before this existed; a Postgres claim row would be a write on every RSVP to save a notification that is already collapsed 80% of the way. If the RSVP rate ever justifies it, the durable version is the crowd_alert_sends shape and the key is the same flock id.',
+    why: 'The key comes from the database, and a miss makes the app quieter: losing a window costs one extra "X is going" push, never an unbounded fan-out. Per process on purpose, unlike crowd_alert_sends (migration 007), whose miss re-sends an alert every member already has. A Postgres claim row would be a write on every answer to save a notification that is already collapsed most of the time.',
   },
   {
     file: 'routes/flocks.js', name: 'inviteBudget', kind: 'counter',
@@ -383,7 +383,7 @@ const INVENTORY = [
     denominator: 'cache entries, 20/10 min TTL',
     bound: '500 entries, expire-then-soonest-to-expire-first',
     verdict: 'OPEN',
-    why: 'Key space is effectively unbounded and a miss is a paid call, so the cache is not the control — the 20/IP/hr and 600/day counters are, and they hold today. Two residuals: ~30 source addresses spend the whole 600/day global and deny the demo for everyone, and placeId is the one paid Places surface here with no isPlaceIdShaped check, so a 200-char junk id mints a key and a wasted call. NOT FIXED HERE — outside this change\'s permitted files. Fix: add isPlaceIdShaped (free refusal, no charge), and give the global daily leg a per-IP sub-ceiling.',
+    why: 'The key space is unbounded and a miss is a paid call, so the cache is not the control: 20 requests an hour per address and 600 a day are, and an id that is not shaped like one is refused before it costs anything. OPEN because about 30 addresses can spend the whole 600 and leave the demo dark for everybody else that day. Fix: give the daily leg a ceiling per address.',
   },
 
   // ── routes/safety.js ──────────────────────────────────────────────────────
@@ -437,7 +437,7 @@ const INVENTORY = [
     denominator: 'card opens at somebody else (self is free)',
     bound: 'probeBudget: 20k, least-consumed-first',
     verdict: 'SAFE',
-    why: 'Charged before the query and folded into the existing 404, so the refusal is not a new oracle; an earlier change attacked this on body, status, headers, query count and timing and it held.',
+    why: 'Charged before the query and folded into the existing 404, so a refusal looks the same as a card that is not there.',
   },
   {
     file: 'routes/users.js', name: 'searchProbeBudget', kind: 'counter',
@@ -447,7 +447,7 @@ const INVENTORY = [
     denominator: 'searches, charged per REQUEST not per row',
     bound: 'probeBudget: 20k, least-consumed-first',
     verdict: 'FIXED',
-    why: 'R4-I1. Refusal is 200 {users: []}, byte-identical to an ordinary no-matches answer, so it is not a new oracle. Unlike /card the query does NOT run on refusal, because here the query is the metered resource rather than a PK seek.',
+    why: 'A refusal is 200 {users: []}, the same as an ordinary no-matches answer, so it tells the caller nothing. The query does not run on a refusal, because here the query is the cost; on /card it is a primary-key seek.',
   },
 
   // ── routes/venueDashboard.js ──────────────────────────────────────────────
@@ -469,7 +469,7 @@ const INVENTORY = [
     denominator: 'cache entries, 60 min TTL',
     bound: '500 entries, expire-then-hard-oldest-first',
     verdict: 'SAFE',
-    why: 'Two keys per venue profile, gated behind requirePro (Roost) plus a verified claim, and a relink flood is bounded by the shared Places budget. Since 2026-11-03 an intel: entry can also hold a build still under way (venueIntelligence), so the dashboard and Roost\'s cards and chips, which open together, share one Places lookup; a build that fails or is refused is removed, so it is never served as a result and the next ask pays as it always did. Since 2026-11-04 the Monday email reads the same entry for a venue with no crowd history, for its money move and (2026-11-05) its Week ahead section (services/venueDigest.js shownWeekFor), once per venue per sweep for both, behind the email\'s own Roost, opt-in and verified-claim gates, charged to the owner\'s Places budget like the dashboard.',
+    why: 'Two keys per venue profile, behind requirePro (Roost) and a verified claim, and a relink flood is bounded by the shared Places budget. An intel: entry can hold a build still under way (venueIntelligence), so the dashboard and Roost\'s cards, which open together, share one Places lookup; a build that fails or is refused is removed and never served. The Monday email reads the same entry for a venue with no crowd history (services/venueDigest.js shownWeekFor), once per venue per sweep, on the owner\'s Places budget.',
   },
 
   // ── routes/venueSearch.js ─────────────────────────────────────────────────
@@ -481,7 +481,7 @@ const INVENTORY = [
     denominator: 'cache MISSES per IP per hour (100), under a derived daily brake',
     bound: '5k entries, expire-then-least-consumed-first',
     verdict: 'SAFE',
-    why: 'Least-consumed eviction; a flood self-evicts before any real counter. THIS ROW NO LONGER CARRIES THE MONEY. It used to be half of a control that was also trying to be a budget: 300 requests/IP/hour under a PUBLIC_PHOTO_BUDGET of 1500/day, both in heap. 1500 a day is 45,656 a month, which is $311 a month at $7.00 per 1,000, and both counters were destroyed by every deploy, so the day ceiling was reached by re-buying the SAME photos after a restart rather than by real demand, and when it bound, a real person saw a venue card with no picture. The invoice ceiling moved to services/photoStore.js: a real count of billable fetches in Postgres, derived from ONE annual dollar figure, surviving deploys and shared across instances. What is left here is purely an abuse rate, on cache MISSES only, tightened from 300 to 100 because it now sits under a few hundred fetches a day rather than 1500.',
+    why: 'An abuse rate and not the budget: 100 cache misses an hour per address. What Google may bill is held in services/photoStore.js, a count of paid fetches in Postgres derived from one yearly dollar figure, so a deploy does not reset it. Least-consumed eviction, so a flood evicts itself before any real counter.',
   },
   {
     file: 'routes/venueSearch.js', name: 'photoCache', kind: 'cache',
@@ -491,7 +491,7 @@ const INVENTORY = [
     denominator: 'cached BYTES, 30d TTL, only status-200 responses cached',
     bound: '32MB total, 2MB per entry, expire-then-least-recently-used to a 90% low-water mark',
     verdict: 'SAFE',
-    why: 'An earlier change applied the fix this row prescribed. The cap was 500 ENTRIES against a full image buffer apiece, so the bytes were unbounded, and single-key eviction let a churn of valid refs push hot photos out one at a time. It is now a byte budget with a per-entry ceiling, a hit re-inserts its key so eviction is least-recently-used rather than FIFO, and eviction runs to a low-water mark so a full cache does not pay the expired-entry scan on every insert. The same round fixed the COST half nobody had filed: the TTL was 1 HOUR on bytes that are immutable by construction: a photo resource name is a handle for one specific photo and Google mints a new name rather than swapping the bytes behind an old one: so a venue card on screen across a day was re-bought roughly 24 times. AND THE LARGER HALF NEITHER ROUND CAUGHT: this map is HEAP, so every Railway deploy threw the whole cache away and re-bought all of it (fifteen deploys in one night on 2026-08-19), which is what was actually reaching the daily cap. It is now L1 in front of a durable L2 in Postgres (services/photoStore.js, migration 046), so a deploy costs nothing. TTL is 30 consecutive calendar days: the Places terms grant that window to latitude and longitude specifically (Maps Service Specific Terms 14.3) and grant photo bytes no caching window at all, so 30 days is the longest window the Places section names for anything rather than an allowance anyone has for this. The clauses are quoted in the photoStore.js header. The key is hashed because the Place Photos reference says a photo NAME cannot be cached. Pinned by __tests__/photoCacheCost.test.js.',
+    why: 'A byte budget with a per-entry ceiling. A hit re-inserts its key, so eviction is least recently used, and it runs to a low-water mark so a full cache does not scan on every insert. It sits in front of a copy in Postgres (services/photoStore.js, migration 046), so a deploy does not buy every photo again. 30 days, because a photo\'s resource name is a handle for one photo whose bytes never change, and 30 days is the longest window the Places terms name for anything (Maps Service Specific Terms 14.3, quoted in photoStore.js); they grant photo bytes none. The key is hashed because the Place Photos reference says a photo NAME cannot be cached. Pinned by __tests__/photoCacheCost.test.js.',
   },
   // ── services/proBilling.js ────────────────────────────────────────────────
   {
@@ -524,7 +524,7 @@ const INVENTORY = [
     denominator: 'n/a, not a counter: one held answer per question, 5 minutes after a good vendor read and 1 minute after a failed one, and the database round trip under the same two holds; the served-forecast check is held for an hour after a good answer, because the readings it scores against land hourly; a read in flight is shared only by requests asking the same question',
     bound: 'one settled answer per source: storing an answer deletes every other settled key of that source, so at rest the map holds at most five keys, one per source, plus a read in flight for a question asked mid-read',
     verdict: 'SAFE',
-    why: 'The inputs are in the key because the reads depend on them: under a fixed key, the first read after midnight on the 1st served last month\'s balance as this month\'s, and a RevenueCat tally taken before somebody subscribed kept not counting them until it expired. The model check keys on its window and on the ladder it scores with, so a re-cut ladder is a new question rather than an old answer. The round trip has a constant key because it has no input: it times the pool this process already holds, so there is one question and one answer to it. No input comes from the request, so a caller cannot grow the map, and an answer to a question nobody can ask again is dropped the moment a newer one lands. It lives in this process: a deploy empties it, and a second instance would hold its own copy and read the vendors, and run the check, on its own schedule. This app runs on one instance (numReplicas 1 on Railway), and the cost of a second would be one extra read per source per hold, not a hole.',
+    why: 'The inputs are in the key because the reads depend on them: under a fixed key, the first read after midnight on the 1st would serve last month\'s balance as this month\'s. The round trip has a constant key because it takes no input. No input comes from the request, so a caller cannot grow the map, and an answer to a question nobody can ask again is dropped when a newer one lands. It lives in this process, which is enough on one instance (numReplicas 1 on Railway); a second would cost one extra read per source per hold.',
   },
 
   // ── services/photoStore.js ────────────────────────────────────────────────
@@ -541,7 +541,7 @@ const INVENTORY = [
     denominator: 'wall-clock hours per reason',
     bound: 'three keys, by construction',
     verdict: 'SAFE',
-    why: 'The key space is a closed set of literals written in this file. No caller input reaches it, so it cannot grow, and nothing is refused on the strength of it, because throttling the log never throttles a request. It is listed because a keyed Map that protects an operator signal is exactly the kind of thing the four audit rounds found unlisted, and because the signal itself matters: a budget that is being reached is information an operator needs to act on, so the throttle exists to keep that line readable rather than to hide it.',
+    why: 'The key space is a closed set of literals written in this file. No caller input reaches it, so it cannot grow, and nothing is refused on the strength of it: it keeps the line that says a budget is spent down to one an hour.',
   },
 
   // The state, the claims and the counts are Postgres (migration 130, push_debounce), so
@@ -615,17 +615,17 @@ const INVENTORY = [
     denominator: 'places, one entry each holding the photoCacheKey hashes of the current photo at 160 and 400 (or null when there is nothing to show), a count of billed Google faults in a row, up to ten positions in the place\'s photo list whose photo answered "Photo not found" (each skipped for a day), and two times: the hold (24h; a refusal\'s own wait, from 1h to 24h; or 1h doubling to 24h after each fault) and the end of the entry, a day past its last write while a fault streak or a skip is kept',
     bound: 'MAX_HEALED_PLACES = 5000, oldest out first with delete-before-set; cleared on restart',
     verdict: 'SAFE',
-    why: 'Writes are bounded by money already spent: a place gets an entry only while one of its names is a known dead name, and a name becomes dead only after chargePhotoFetch let its metadata call through, so the places that get entries in a day are at most PHOTO_FETCH_BURST_PER_DAY (451) however many addresses ask, against a ceiling of 5000. The entry is also what holds a place to one lookup a day: it is stamped when the lookup is charged, and while it lives no second lookup is charged. A purchase of the current photo refused by a gate, the shared ledger or the photo budget holds the place for that refusal\'s own wait, from an hour to a day, so one address cannot hold a place off for everybody until tomorrow and a spent budget is not retried every hour until it resets; a billed Google fault backs off 1h, 2h, 4h and so on to a day, so a day-long outage costs a place five tries, not twenty-four; Google refusing the photo, or answering that it has no image, forgets the photo and keeps the day. Only the heal that wrote the entry may change it once its purchase answers, so a late answer cannot undo a newer heal. The hold is checked again right before buying, so a place whose photo names come free (a venue card cached in the last ten minutes) is not bought again while it is held, whatever names that answer carries: Google names the same photo anew on every answer, so a hold matched by hash let each reopened card buy again. "Photo not found" stays on the entry as a skip the heal\'s pick passes over, by the photo\'s position in the list because its name is new in every answer, never in the shared dead-name memory, which a live request for the name would also read. It holds hashes, list positions and place ids only. A place id is the part of Places content the terms let us keep, and photoCacheKey cannot give the name back, so nothing here widens what services/photoStore.js keeps or for how long. Pinned by __tests__/photoHeal.test.js.',
+    why: 'A place gets an entry only once one of its photo names is known dead, and a name is known dead only after chargePhotoFetch paid for the call that said so, so a day adds at most PHOTO_FETCH_BURST_PER_DAY (451) entries against a ceiling of 5000, however many addresses ask. The entry holds a place to one lookup a day. A purchase refused by a gate or a spent budget holds the place only for that refusal\'s own wait, so one address cannot hold a place off for everybody until tomorrow, and a billed Google fault backs off 1h, 2h, 4h and so on to a day. Only the heal that wrote the entry may change it, so a late answer cannot undo a newer heal, and the hold is checked again right before buying. It holds hashes, list positions and place ids, never a photo name, so it keeps nothing the Places terms do not allow. Pinned by __tests__/photoHeal.test.js.',
   },
   {
     file: 'routes/venueSearch.js', name: 'venueCache', kind: 'cache',
-    key: '`search:${normalized}|${lat2dp,lng2dp}` (the `detail:${placeId}` half moved to services/placeDetailsCache.js on 2026-08-20, so the duplicate Place Details call the venue detail screen was making could be collapsed onto one shared payload)',
+    key: '`search:${normalized}|${lat2dp,lng2dp}`; a place\'s details are in services/placeDetailsCache.js',
     callerControls: 'the ~80-char free-text query',
     protects: 'paid Places Text Search + Place Details',
     denominator: 'cache entries, 5 min TTL',
     bound: 'VENUE_CACHE_MAX 750, low-water 675, expire-then-oldest-first with delete-before-set',
     verdict: 'FIXED',
-    why: 'The key and the eviction ORDER were always fine; the CAP was the weak number — 200 entries against an 80-char free-text key space meant a few hundred unique queries flushed the SHARED cache, and every flushed entry is a fresh paid call the next user makes. Every write here is one allowPlacesSearch unit, so an account\'s writes ARE its Places allowance, which makes the ceiling pinnable as an inequality: PER_USER_HOURLY(30) x 24 = 720 < VENUE_CACHE_MAX(750). One account spending every unit it has, around the clock, still cannot evict the shared working set. Same shape as EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500), and the test reads PER_USER_HOURLY from placesBudget rather than retyping 30. The 24 is the pessimistic reading (the 5-minute TTL means the real figure is 30) because a TTL is a freshness decision somebody will change.',
+    why: 'Every write is one allowPlacesSearch unit, so an account\'s writes are its Places allowance: PER_USER_HOURLY(30) x 24 = 720 < VENUE_CACHE_MAX(750), and one account spending every unit it has around the clock cannot evict the shared set. Same shape as EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500), and the test reads PER_USER_HOURLY from placesBudget. The 24 is the pessimistic reading (with the 5-minute TTL the real figure is 30), because a TTL is a freshness setting somebody will change.',
   },
 
   // ── routes/waitlist.js ────────────────────────────────────────────────────
@@ -707,7 +707,7 @@ const INVENTORY = [
     denominator: 'conversation turns (150/day premium, 10 free, 15/min)',
     bound: '20k / 18k, evict-least-consumed before insert',
     verdict: 'SAFE',
-    why: 'Account-keyed with a server clock; no caller-varied component. The day count survives a restart since migration 075 (services/usageStore.js writes it through and loads it back at boot), so a deploy is no longer a fresh daily allowance; an evicted entry comes back from its stored row at the next boot.',
+    why: 'Keyed on the account with a server clock, so nothing in it is the caller\'s to vary. The day count is written through to Postgres and loaded back at boot (services/usageStore.js, migration 075), so a deploy does not hand out a fresh day, and an evicted entry comes back from its row at the next boot.',
   },
   {
     file: 'services/birdieUsage.js', name: 'geminiUserSpend', kind: 'counter',
@@ -729,7 +729,7 @@ const INVENTORY = [
     denominator: 'messages of one category to one address (300 per 24h), charged before the provider is called. The emergency category is counted and NOT capped.',
     bound: '5k entries, expired-first sweep',
     verdict: 'SAFE',
-    why: 'It is a BACKSTOP, not the control: every caller already has its own throttle (waitlist 3/IP/hr + 500/day, moderation 40/hr, reset debounced hourly, digest one marker per venue per week), and this exists to bound the loop that spans two of them or the caller added later with none. Naming your own address only ever spends YOUR OWN allowance, so the one caller-chosen key is a self-denial-of-service and nothing else. TWO CORRECTIONS, an earlier change. This row used to read "60 per 24h" and justify it with "the busiest legitimate recipient is a moderation address at 40/hr", which is 960 a day: the backstop was an order of magnitude BELOW the ceiling of the caller it was written to back up, so it was cutting the operator inbox off at message sixty-one and dropping every content report, child-safety alert and venue verification claim after it. And this row claimed the ceiling was set so that "it cannot silently swallow an SOS", which was not true of the code: the emergency category bypassed the suppression list and did not bypass this counter, so an SOS alert and, worse, the stand-down that tells a parent it is over, were both eatable by a marketing loop-breaker. Emergency is now uncapped (bounded instead by the five-minute per-user cooldown routes/safety.js holds in Postgres, which survives a deploy as this map does not) and reported when it crosses the number every other category stops at. The key now carries the category, so a flood of one kind of mail to an address can never be the reason a password reset to that same address is refused.',
+    why: 'A backstop, not the control: every caller has its own throttle (waitlist 3/IP/hr + 500/day, moderation 40/hr, reset debounced hourly, digest one marker per venue per week), and this bounds a loop that spans two of them or a caller added later with none. Naming your own address only spends your own allowance. Emergency mail is counted and never refused, so an SOS and its stand-down always go out; routes/safety.js holds its cooldown in Postgres, and passing the number every other category stops at raises an alarm. The key carries the category, so a flood of one kind of mail never stops a password reset to the same address.',
   },
 
   {
@@ -740,7 +740,7 @@ const INVENTORY = [
     denominator: 'not a counter. One entry per condition, holding a date string',
     bound: '2k entries, stale-first sweep (entries whose day is not today); never cleared wholesale',
     verdict: 'SAFE',
-    why: 'This is the only map in this file that cannot refuse anything. Nothing reads it to decide whether a message goes out; it decides whether the log has already said this today, so the worst an attacker gets by flooding distinct keys is an alarm repeated, which is the direction that makes a problem MORE visible rather than less. It is swept stale-first rather than cleared for the rule rather than for the risk. Added in an earlier change with the alarm itself: every caller in this codebase fails soft on a mail failure, correctly and independently, and the sum of that was a product where an expired Resend key meant no account could be created, no password could be recovered and no parent was told their child raised an alarm, with nothing on any screen looking wrong and nobody told.',
+    why: 'It cannot refuse anything. Nothing reads it to decide whether a message goes out, only whether the log has already said this today, so flooding it with distinct keys at worst repeats an alarm. Swept stale first, like the others. The alarm is there because every caller fails soft on a mail failure: an expired Resend key would otherwise stop sign-ups, password resets and SOS emails with nothing on any screen looking wrong.',
   },
   {
     file: 'services/emailService.js', name: 'alarmPaged', kind: 'cache',
@@ -786,7 +786,7 @@ const INVENTORY = [
     denominator: 'distinct venues charged (30 free per calendar month; reopening one already charged is free)',
     bound: 'NO size ceiling; an hourly interval drops previous-month entries',
     verdict: 'SAFE',
-    why: 'One entry per authenticated account per month, so growth costs an account each; the only map here with no maxEntries, and it is a paywall meter rather than a security control. Survives a restart since migration 075 (services/usageStore.js), so the month is no longer an allowance per deploy.',
+    why: 'One entry per signed-in account per month, so growing it costs an account each. It has no maxEntries because it is a paywall meter and not a security control. It survives a restart (services/usageStore.js, migration 075).',
   },
 
   // ── services/usageStore.js ────────────────────────────────────────────────
@@ -850,7 +850,7 @@ const INVENTORY = [
     denominator: 'uncached DB lookups — 1500/hr, 5000/day per account',
     bound: 'boundedSet at PREDICTOR_CACHE_MAX = 2000, 24h TTL',
     verdict: 'FIXED',
-    why: 'Found by this round\'s sweep, never reported: 20 venues a request x 3 place-keyed caches was up to 60 forced round trips per request, unmetered, at 3000 req/15min. Now gated by allowVenueLookup — a free shape refusal (a non-shaped id cannot match a row) plus a charged per-account budget, both in front of the query so a refused caller neither queries nor writes.',
+    why: '20 venues a request across 3 place-keyed caches is up to 60 round trips, so allowVenueLookup stands in front of the query: a free shape refusal (an id that is not shaped like one cannot match a row) plus a charged per-account budget. A refused caller neither queries nor writes.',
   },
   {
     file: 'sockets/handlers.js', name: 'dmShareCounts', kind: 'cache',
@@ -868,12 +868,7 @@ const INVENTORY = [
       + 'every socket decrements its own entries on disconnect, so the map can '
       + 'never hold more entries than there are live DM shares',
     verdict: 'SAFE',
-    why: 'Added from the code review of 2026-09-05: the share was tracked per '
-      + 'socket while the stop is an account-level event, so a phone dropping '
-      + 'told the peer the laptop had stopped too, and a stale socket timing out '
-      + 'after a reconnect cleared the pin of the new session. The only way to grow it '
-      + 'is to open sockets and start shares, which the handshake ceiling and '
-      + 'the dm_location rate limit already meter.',
+    why: 'Counted per account because stopping a share is an account-level event: one phone dropping must not tell the peer that the laptop stopped too. The only way to grow it is to open sockets and start shares, which the handshake ceiling and the dm_location rate limit already meter.',
   },
   {
     file: 'sockets/handlers.js', name: 'flockPinHolders', kind: 'cache',
@@ -894,13 +889,7 @@ const INVENTORY = [
       + 'drops each of their entries on disconnect, so the map never outlives the '
       + 'sockets that are sharing',
     verdict: 'SAFE',
-    why: 'Added with the fix that made the flock stop reach a peer who was blocked '
-      + 'mid-share: the pin went to them before the block and the app only clears a '
-      + 'pin on the stop, which the block filter then withheld. A caller can make an '
-      + 'entry only for a flock they are an accepted member of, at the '
-      + 'update_location rate limit (30/10s a socket, 60 an account), and the '
-      + 'entry is roster-sized and cleared with the share, so there is no key to '
-      + 'invent and no miss to force.',
+    why: 'Remembers who holds a live pin, so a stop still reaches somebody blocked mid-share: the pin went to them before the block, and the app only clears a pin on the stop. A caller can make an entry only for a flock they are an accepted member of, at the update_location rate limit (30/10s a socket, 60 an account), and the entry is roster-sized and cleared with the share.',
   },
   {
     file: 'sockets/handlers.js', name: 'shareEndMarks', kind: 'cache',
@@ -921,10 +910,7 @@ const INVENTORY = [
       + 'minutes (far longer than any tick\'s reads take) is deleted on the next write; '
       + 'a pruned mark reads as 0, which can only drop a tick, never keep one',
     verdict: 'SAFE',
-    why: 'Added with the fix for a position posted after its share ended. Entries are '
-      + 'created only by ending a share, which needs an account and an accepted '
-      + 'membership or a live socket, so there is no key to invent, and the counter '
-      + 'only rises, so a mark is never reused.',
+    why: 'Keeps a position posted after its share ended from drawing a pin. An entry is created only by ending a share, which needs an account and an accepted membership or a live socket, so there is no key to invent, and the counter only rises, so a mark is never reused.',
   },
   {
     file: 'services/mlPredictor.js', name: 'deviationCache', kind: 'cache',
@@ -975,17 +961,17 @@ const INVENTORY = [
     denominator: 'uncached DB lookups — shares the 1500/hr, 5000/day venue-lookup budget',
     bound: 'boundedSet at 2000, 1h TTL',
     verdict: 'FIXED',
-    why: 'Same finding, same gate. Refusal returns the documented noFeedback, which is what a query error already returns.',
+    why: 'Same gate as baselineCache. A refusal returns the documented noFeedback, which is what a query error already returns.',
   },
   {
     file: 'services/mlPredictor.js', name: 'neighborCache', kind: 'cache',
     key: '`${lat.toFixed(3)}_${lng.toFixed(3)}` — coordinates only; the entry holds the box a weekday at a time (at most seven, each with its own age)',
-    callerControls: 'ALL of it. This is the whole point of R4-I2: an earlier change removed place_id from the key and what replaced it is just as much the caller\'s number (~648M reachable buckets at crowd.js\'s 2dp rounding).',
+    callerControls: 'all of it: a coordinate the caller sends, about 648M reachable buckets at crowd.js\'s 2dp rounding',
     protects: 'a bounding-box RANGE SCAN over ml_venues JOIN ml_venue_baselines on the primary pool',
     denominator: 'uncached ~1 km buckets — 120/hr, 400/day per account',
     bound: 'boundedSet at 2000, 24h TTL',
     verdict: 'FIXED',
-    why: 'R4-I2. No part of the key is server-derived, so the cache cannot be the control. In-flight coalescing makes the legitimate 20-venue batch one scan; a per-account budget on MISSES bounds the walk at ~2 scans/min instead of ~4,000. A refused miss writes no entry, which closes the eviction-churn half too. The self-subtraction arithmetic (parity with prepare_features.py add_neighbor_features) is untouched.',
+    why: 'No part of the key is server-derived, so the cache cannot be the control. A per-account budget on misses is: about 2 scans a minute instead of about 4,000, and a refused miss writes no entry. Requests for a box already being read share that scan, so an ordinary 20-venue batch costs one. The self-subtraction arithmetic matches prepare_features.py add_neighbor_features.',
   },
   {
     file: 'services/mlPredictor.js', name: 'selfBaselineCache', kind: 'cache',
@@ -995,7 +981,7 @@ const INVENTORY = [
     denominator: 'uncached DB lookups — shares the venue-lookup budget',
     bound: 'boundedSet at 2000, 24h TTL',
     verdict: 'FIXED',
-    why: 'Same finding, same gate. Refusal returns null, so nothing is subtracted and the neighbour count is one too high rather than wrong in the model\'s favour — the failure direction the file already documents.',
+    why: 'Same gate as baselineCache. A refusal returns null, so nothing is subtracted and the neighbour count is one too high, which is the failure direction the file documents.',
   },
   {
     file: 'services/mlPredictor.js', name: 'neighborInflight', kind: 'inflight',
@@ -1005,7 +991,7 @@ const INVENTORY = [
     denominator: 'in-flight promises',
     bound: 'none, deleted in a finally',
     verdict: 'FIXED',
-    why: 'Added with the R4-I2 fix. Bounded by concurrency; a rejection cannot leave a poisoned key.',
+    why: 'Bounded by concurrency, and a rejection cannot leave a poisoned key behind.',
   },
   {
     file: 'services/mlPredictor.js', name: 'curveCache', kind: 'cache',
@@ -1025,16 +1011,7 @@ const INVENTORY = [
       + 'spend getBaseline already applies to its own hits',
     bound: 'boundedSet at CURVE_CACHE_MAX = 50, delete-then-set, oldest-first, 10 minute TTL',
     verdict: 'SAFE',
-    why: 'Fifty entries is far below the hourly lookup allowance of one account, so a '
-      + 'flooding caller CAN churn this map, and churn is the entire cost: an evicted curve '
-      + 'is re-read by whoever asks next, on the budget that already meters that read, and '
-      + 'no eviction can publish a wrong number. What is remembered is the ROWS and not the '
-      + 'fact that a prime happened, so a replay writes only slots the venue really has a '
-      + 'row for and an evicted baselineCache slot still takes the honest path. A refused '
-      + 'caller writes nothing here, because allowVenueLookup sits in front of the query and '
-      + 'only the resolved query writes the entry. The ceiling is 50 rather than the 2000 its '
-      + 'siblings carry because these entries hold real rows, up to 168 each, so a large '
-      + 'ceiling would cost memory instead of saving a round trip.',
+    why: 'One account\'s hourly lookups are far more than fifty, so a flooding caller can churn this map, and churn is the whole cost: an evicted curve is read again on the budget that already meters that read, and no eviction can publish a wrong number. What is kept is the rows, so a replay writes only slots the venue really has a row for. A refused caller writes nothing, because allowVenueLookup sits in front of the query. 50 and not the 2000 its siblings carry, because an entry holds up to 168 real rows.',
   },
   {
     file: 'services/mlPredictor.js', name: 'curveInflight', kind: 'inflight',
@@ -1061,11 +1038,7 @@ const INVENTORY = [
     denominator: 'in-flight reads',
     bound: 'none, created when primeVenueCurve sends a read and deleted in its finally',
     verdict: 'SAFE',
-    why: 'Written only by primeVenueCurve, after allowVenueLookup has charged the read, and '
-      + 'deleted when that read settles, so it can never hold more entries than reads in flight. '
-      + 'A bounded map of marks was tried first and lost a held read\'s mark to fifty other reads '
-      + '(review of bb5bb9b7, an earlier change); the worst a caller can do is mark a read it raced, which '
-      + 'only sends that strip\'s unmeasured hours back to their own queries.',
+    why: 'Written only by primeVenueCurve, after allowVenueLookup has charged the read, and deleted when that read settles, so it never holds more entries than reads in flight. The worst a caller can do is mark a read it raced, which only sends that strip\'s unmeasured hours back to their own queries.',
   },
   {
     file: 'services/mlPredictor.js', name: 'curvePresenceCache', kind: 'cache',
@@ -1139,7 +1112,7 @@ const INVENTORY = [
     denominator: 'cache entries, 10 min TTL',
     bound: 'PLACE_DETAILS_CACHE_MAX 500, low-water 450, expire-then-oldest-first with delete-before-set',
     verdict: 'FIXED',
-    why: 'This map is why the venue detail screen costs ONE Place Details call instead of two. routes/venueSearch.js /details and routes/crowd.js were each buying the same payload for the same place id in the same tick (App.js openVenueDetail fires both in one Promise.allSettled), with the crowd mask a strict subset of the details mask, from two caches that could not see each other. The KEY drops the hour that routes/crowd.js carries on its own full:placeId:localHour:localDay entries: that hour protects the DERIVED PREDICTION, which really does change hour to hour, and never protected the Places payload, which does not — so the old key re-bought an identical response on every hour boundary. The CAP is sized the way VENUE_CACHE_MAX is, against what one account can mint: every write is behind one allowPlacesSearch unit and PER_USER_HOURLY is 30 against a 10-minute TTL, so a single account can hold at most 30 live entries against a ceiling of 500. One caller cannot evict the shared working set. The TTL is bounded by currentOpeningHours.openNow, the only field Google computes at request time; everything else in the payload is immutable or moves over days. Birdie\'s get_crowd_prediction (routes/ai.js) reads the same entries: it charges the same per-user allowPlacesSearch ledger, shape-checks the id first, and charges only when willCostUpstreamCall says a new call will be made, so the per-account bound above covers it unchanged. The photo proxy\'s heal (fetchPlacePhotos) also reads an entry\'s photos when one is fresh, and never writes one: its own photos-only answers stay out of this map, so nothing unauthenticated adds an entry, and its read only ever drops one already past the TTL.',
+    why: 'One Place Details payload per place for the venue screen, the crowd card and Birdie, which would otherwise each buy the same answer. No hour in the key, because the hour changes the prediction and not the payload. Every write is behind one allowPlacesSearch unit and PER_USER_HOURLY is 30 against a 10-minute TTL, so one account holds at most 30 live entries of 500 and cannot evict the shared set. The TTL is bounded by currentOpeningHours.openNow, the only field Google works out at request time. The photo proxy\'s heal (fetchPlacePhotos) reads an entry and never writes one, so nothing unauthenticated adds here.',
   },
   {
     file: 'services/placeDetailsCache.js', name: 'detailsInflight', kind: 'inflight',
@@ -1149,7 +1122,7 @@ const INVENTORY = [
     denominator: 'in-flight promises',
     bound: 'none, deleted on settle',
     verdict: 'FIXED',
-    why: 'The load-bearing half. The two duplicate requests are simultaneous, so the second one looks at a cache the first has not filled yet — deduplication has to happen on the FLIGHT. The leader charges utils/placesBudget.js and calls Google; every follower rides the same promise for nothing, which is the round-18 reading of "charge what you spend". Self-draining: the worker never rejects, so the cleanup .then() cannot leak, and a FAILED fetch is never written to the cache, so a bad minute is not pinned for a whole TTL.',
+    why: 'The duplicate requests arrive together, so the second one looks at a cache the first has not filled yet, and the sharing has to happen on the flight. The leader charges utils/placesBudget.js and calls Google; every follower rides the same promise for nothing. The worker never rejects, so the cleanup cannot leak, and a failed fetch is never written to the cache, so a bad minute is not kept for a whole TTL.',
   },
   {
     file: 'services/placeDetailsCache.js', name: 'gonePlaceIds', kind: 'cache',
@@ -1159,7 +1132,7 @@ const INVENTORY = [
     denominator: 'NOT_FOUND answers (and INVALID_ARGUMENT naming the place id), 6h TTL',
     bound: 'GONE_PLACE_MAX = 2000, oldest out first with delete-before-set',
     verdict: 'SAFE',
-    why: 'Written only after Google answered NOT_FOUND, or INVALID_ARGUMENT with a message naming the place id and no API key reason (utils/placesHealth.js isPlaceNotFoundAnswer), to a call the caller was already charged a unit for. The two cards and Birdie all charge allowPlacesSearch, so one account can hold at most PER_USER_HOURLY x 6 = 180 entries across all three. A 429, a 5xx, a timeout, a dead API key\'s INVALID_ARGUMENT and every other failure are never written, so a healthy id is never answered from here. Expiring, bounded, cleared on restart. The photo proxy\'s heal (fetchPlacePhotos) reads it to skip a lookup for a place Google retired and never writes it, so the writers and the bound above are unchanged.',
+    why: 'Written only after Google answered that the id is gone (NOT_FOUND, or INVALID_ARGUMENT naming the place id and no API key reason: utils/placesHealth.js isPlaceNotFoundAnswer), to a call already charged a unit, so one account holds at most PER_USER_HOURLY x 6 = 180 entries across the two cards and Birdie. Every other failure is never written, so a healthy id is never answered from here. The photo proxy\'s heal reads it and never writes it.',
   },
   {
     file: 'services/placeDetailsCache.js', name: 'photosInflight', kind: 'inflight',
@@ -1213,7 +1186,7 @@ const INVENTORY = [
     denominator: 'SOS pushes still waiting on the provider, per person and sender',
     bound: 'self-draining: a push leaves its slot once its send has answered and the retry and ledger row that answer calls for are written, and a slot is deleted once its last push has answered and every device it reached agrees with Postgres or is still registered and waiting on the retry its own failed correction queued; hard ceiling SOS_SLOTS_MAX 5000 slots, past which a push is sent unregistered; per slot, one entry per device (a person has at most 20 device rows, MAX_TOKENS_PER_USER), the ids the slot\'s pushes were addressed to (at most 20 per push), and one all-clear; the corrections it sends are counted in sosCorrections, and none is started past the alert\'s deadline, six hours from its created_at (rule 5); at most three re-checks (SOS_RECHECK_DELAYS_MS) when Postgres cannot be read',
     verdict: 'SAFE',
-    why: 'Only an SOS or its stand-down can open a slot, and /alert holds each account to one send per sixty second floor and six attempts per fifteen minutes, each fanned out to the flockmates on a confirmed plan within twelve hours; the stand-down is metered as well, three that reach somebody and twelve attempts per fifteen minutes. A push stays in its slot as long as one provider send and the bookkeeping that follows its answer (its retry and its ledger row, a few statements whose failures are caught), and the send always settles: on firebase-admin\'s own retries and timeouts, or, past the 8 second deadline, through `settled`, which never rejects. A slot that could not read Postgres waits at most three times (five seconds, thirty, two minutes) before it is let go. The slot ceiling covers sends that stop answering altogether and gives up only the correction, never a push; the per-device count in sosCorrections covers a truth that keeps moving and a device the provider keeps refusing inside the alert\'s window, and rule 5 starts no link of any chain after the alert\'s deadline, which is read from Postgres and which nothing in memory can reset, so neither a slot nor a chain of them can send without end. One instance is enough because this app runs one (numReplicas 1 on Railway): every SOS push starts in this process. At two instances a push running on the other one would not be in this slot; rules 1 and 3, which read Postgres before each send, would still hold there, and only the correction would be lost.',
+    why: 'Only an SOS or its stand-down can open a slot, and both are metered per account (/alert: one send a minute and six attempts per fifteen minutes; the stand-down: three that reach somebody and twelve attempts per fifteen minutes), each fanned out to the flockmates on a confirmed plan within twelve hours. A push leaves its slot once its send has settled and its retry and ledger row are written, and the send always settles. A slot that could not read Postgres waits at most three times. The ceiling covers sends that stop answering and gives up only the correction, never a push, and rule 5 starts nothing after the alert\'s deadline, which is read from Postgres. It needs the one instance this app runs (numReplicas 1 on Railway): at two, a push running on the other would not be in this slot, rules 1 and 3 would still hold there, and only the correction would be lost.',
   },
   {
     file: 'services/pushHelper.js', name: 'sosCorrections', kind: 'counter',
@@ -1223,7 +1196,7 @@ const INVENTORY = [
     denominator: 'devices corrected to one SOS push inside the stand-down window',
     bound: 'at most SOS_CORRECTIONS_PER_KEY (3) corrections per key; SOS_CORRECTIONS_MAX 5000 keys, the least recently corrected out first (delete-before-set); an entry older than SOS_ALERT_WINDOW_MS (six hours, CANCEL_WINDOW_MS in routes/safety.js) is not used and is deleted when read. The count is the fine bound, not the last one: whatever it holds, no correction is started, and nothing is queued or released, past the alert\'s deadline (rule 5)',
     verdict: 'SAFE',
-    why: 'Only a correction adds to it, and corrections follow SOS pushes, which /alert and the stand-down meter per account, so the key space is bounded by real alerts, their flockmates\' devices (at most 20 each) and one account key per target. An entry past six hours has nothing left to correct: rule 5 starts no correction, and queues or releases no SOS push, past six hours from the alert\'s created_at. An eviction is not harmless on its own: the key\'s count starts again, and more than 5000 keys corrected inside one window could push one another out for as long as their corrections kept failing, so this count alone does not end a chain. The alert\'s deadline does. It is read from Postgres on every check and every queued row, no eviction moves it, and an eviction can add corrections only inside that window. It lives in this process like the slot it serves; a deploy empties it, and a correction after that starts its count again, inside the same deadline.',
+    why: 'Only a correction adds to it, and corrections follow SOS pushes, which are metered per account, so the key space is bounded by real alerts and their flockmates\' devices (at most 20 each). An evicted key starts its count again, so the count alone does not end a chain; the alert\'s deadline does. It is six hours from the alert\'s created_at, read from Postgres on every check and every queued row (rule 5), and no eviction moves it. A deploy empties the map, and the same deadline still holds.',
   },
   {
     file: 'services/pushHelper.js', name: 'sosAlarmCopies', kind: 'cache',
@@ -1245,7 +1218,7 @@ const INVENTORY = [
     denominator: 'cache entries; misses charge allowWeatherFetch',
     bound: 'MAX_CACHE_ENTRIES 1000, 30 min TTL, expire-then-oldest-first',
     verdict: 'FIXED',
-    why: 'Was R4-I2\'s shape on a different map: ~6.5e8 reachable keys at 0.01 degrees against a 100-entry cache, so about three requests\' worth of fresh coordinates evicted every entry and every other consumer\'s crowd score lost its weather. Bucketing was the first move and it is NOT sufficient on its own: the key was already on the 2dp (~1.1 km) grid publicCrowd and the crowd batch route use, and 2dp still leaves 6.5e8 buckets — coarsening further would buy key space with accuracy the ML feature vector is trained on. What bucketing DID fix is that the rounding is now single-sourced (bucketCoord) instead of three independent toFixed(2) sites, so the key and the coordinate actually sent upstream cannot drift apart. The control is the CAP: every write here follows a charged allowWeatherFetch unit, so the pin WX_DAILY(950) < MAX_CACHE_ENTRIES(1000) means a whole UTC day of paid calls cannot evict one unexpired entry. Same shape as EVENT_USER_DAILY < EVENT_CACHE_MAX.',
+    why: 'The cap is the control, not the rounding. At 2 decimals (about 1.1 km) there are still about 6.5e8 reachable buckets, and coarser rounding would cost the model accuracy. Every write follows a charged allowWeatherFetch unit, so WX_DAILY(950) < MAX_CACHE_ENTRIES(1000) means a whole UTC day of paid calls cannot evict one unexpired entry. Same shape as EVENT_USER_DAILY < EVENT_CACHE_MAX. bucketCoord rounds both the key and the coordinate sent upstream, so the two cannot drift apart.',
   },
   {
     file: 'services/weatherService.js', name: 'wxUserHits', kind: 'counter',
@@ -1307,7 +1280,7 @@ const INVENTORY = [
     denominator: 'cached connected/not-connected answers, 30s TTL',
     bound: '5000 entries, expire-then-oldest-first',
     verdict: 'SAFE',
-    why: 'The twin of blockCache and read at the same call sites, so the same reasoning applies: the key space is every (me, arbitrary id) pair, but a miss is two indexed lookups and every reader sits behind the per-USER socket token buckets, which survive a reconnect. Unreadable ids never reach the cache at all — they are refused before the key is built, so the an earlier change defect in utils/blocks.js has no counterpart here. It is a positive cache for a gate whose OTHER half (blocks) is checked first and separately, so a stale entry can only delay a new relationship starting, never keep one alive past a block.',
+    why: 'The twin of blockCache, read at the same call sites: the key space is every (me, arbitrary id) pair, but a miss is two indexed lookups, and every reader sits behind the per-USER socket token buckets, which survive a reconnect. An unreadable id is refused before the key is built. Blocks are checked first and separately, so a stale entry can only delay a new relationship, never keep one alive past a block.',
   },
   {
     file: 'utils/places.js', name: 'knownVenueCache', kind: 'cache',
@@ -1337,7 +1310,7 @@ const INVENTORY = [
     denominator: 'paid calls',
     bound: 'reset on UTC date change or process restart',
     verdict: 'OPEN',
-    why: 'The file calls this "THE REMAINING HOLE". An earlier change closed the half that could be closed and states plainly why the other half cannot be. A per-ACCOUNT ceiling is not available on a door with no account, so the honest dimension is the source address, and all three unauthenticated doors carry one AND a daily sub-ceiling: publicCrowd 20/IP/hr under 600/day, the photo proxy 300/IP/hr under 1500/day (the leg was 4000 — above the 3000 it was meant to be under, so it never bound), and badge 120/IP/hr under 600/day. An earlier change (M5-1) corrected what those three numbers actually buy: 600 + 1500 + 600 = 2700 is 90% of 3000, which left the authenticated product 300 calls a day, reachable with about 40 addresses — an improvement on the pre-delta state, but not the "cannot starve the signed in product" the commit message claimed. The guarantee now comes from unauthDayCount below rather than from an inequality between three constants in three route files. STILL OPEN, and only for the reason the file gives itself: the counter is in heap, so it resets on every deploy and divides by the instance count, which makes it a brake rather than a cap no matter how well the doors are dimensioned. Fix: move dayCount to Postgres (single row, INSERT ... ON CONFLICT DO UPDATE ... RETURNING), keeping the in-memory counter in front of it as a cheap first gate.',
+    why: 'A per-account ceiling is not available on a door with no account, so each of the three is limited by source address and by a daily sub-ceiling: public demo 20/IP/hr under 600/day, badge 120/IP/hr under 600/day, photo proxy 100/IP/hr under 451/day (from the yearly photo budget). That is 1,651 of the 3,000, and unauthDayCount below holds the share kept for signed-in people whatever the doors add up to. OPEN because the counter is in heap: it resets on every deploy and divides by the instance count, which makes it a brake and not a cap. Fix: move dayCount to Postgres (one row, INSERT ... ON CONFLICT DO UPDATE ... RETURNING) and keep the in-memory counter in front of it as a cheap first gate.',
   },
   {
     file: 'utils/placesBudget.js', name: 'unauthDayCount (global)', kind: 'counter',
@@ -1347,7 +1320,7 @@ const INVENTORY = [
     denominator: 'paid calls made through allowGlobalPlacesCall, which is the only entry point a caller with no account has',
     bound: 'UNAUTH_DAILY = 1800 of GLOBAL_DAILY = 3000; reset on UTC date change or process restart',
     verdict: 'OPEN',
-    why: 'Added an earlier change for M5-1. Per-door sub-ceilings bound each door but not their SUM, and three constants living in three route files is an invariant maintained by hand — a fourth unauthenticated door added later inherits nothing. This counter is the invariant instead: every door with no account charges it, so the reserve holds however many doors there are and however many addresses they come from. 1800 rather than 1500 because the largest per-door sub-ceiling is the photo proxy at 1500 and a sub-ceiling above the ceiling it sits under never binds, which was an earlier change own finding about PUBLIC_PHOTO_BUDGET at 4000; 1800 is the smallest round number that keeps every per-door limit strictly binding, so it is the largest reserve available. OPEN for the same single reason as dayCount above and not for a second one: it is in heap, so it resets on every deploy and divides by the instance count. Fix: it moves to Postgres in the same row as dayCount (a units_unauth column on places_spend), charged in the same INSERT ... ON CONFLICT DO UPDATE ... RETURNING round trip.',
+    why: 'Per-door sub-ceilings bound each door but not their sum. Every door with no account charges this one, so the share kept for signed-in people holds however many doors there are and however many addresses they come from. 1800 is above every door\'s own ceiling, because a sub-ceiling that is not below the ceiling it sits under never binds. OPEN for the same reason as dayCount above. Fix: move it to Postgres in the same row (a units_unauth column on places_spend), charged in the same statement.',
   },
   {
     file: 'utils/visionBudget.js', name: 'dayCount (global)', kind: 'counter',
@@ -1357,7 +1330,7 @@ const INVENTORY = [
     denominator: 'billed images (2000/UTC day = $3.00)',
     bound: 'reset on UTC date change',
     verdict: 'OPEN',
-    why: 'An earlier change R4-I3, a documented residual rather than an oversight: fail-closed means ~34 cooperating accounts (2000/60) turn off every image upload until 00:00 UTC for about three dollars. Failing open would be worse — it would convert a spend cap into a moderation bypass anyone could buy. An earlier change asked the per-IP question that was asked of the Places leg and answered NO, with the reason: there is no unauthenticated Vision door. allowVisionCall has exactly one caller, utils/moderation.js moderateImage, and its callers are routes/messages.js, routes/stories.js, routes/users.js and sockets/handlers.js — every one of them behind authenticate or a verified socket, every one passing req.user.id, all four under the account-keyed imageSpendLimiter (10/min, mounted once globally so alternating doors cannot buy their sum). A per-IP budget here would be a control with nothing to control: it would refuse nobody the account budget does not already refuse, and adding it would make the row LOOK closed while changing nothing, which is the failure this whole inventory exists to prevent. STILL OPEN, and what is missing is still not a different policy but an alarm. Fix: emit a real alert (Sentry, or the moderation alert channel) when the global leg crosses 80%, rather than a throttled console.error nobody reads, so the denial is noticed on the day it happens instead of through user reports.',
+    why: 'Fails closed on purpose: about 34 cooperating accounts (2000/60) can turn off every image upload until 00:00 UTC for about three dollars, but failing open would let anybody buy their way past image moderation. There is no unauthenticated Vision door: allowVisionCall has one caller, utils/moderation.js moderateImage, and everything that calls it is signed in and under imageSpendLimiter (10/min, mounted once so switching doors cannot add up). A per-IP budget would refuse nobody the account budget does not. OPEN for want of an alarm. Fix: send a real alert (Sentry, or the moderation alert channel) when the global leg crosses 80%, not only the log line, so it is noticed the day it happens.',
   },
   {
     file: 'utils/visionBudget.js', name: 'userBudget', kind: 'counter',
@@ -1472,7 +1445,7 @@ const INVENTORY = [
     denominator: 'n/a (not a counter)',
     bound: '500 keys, low-water 450, oldest-first, 5 min TTL',
     verdict: 'SAFE',
-    why: 'The caller picks the whole key, so this is an optimisation and not a control, and it is written so that it does not have to be one. A caller who defeats it by varying the query or the coordinates only buys a MISS, and every miss still passes through allowPlacesSearch exactly as it did before the cache existed, so the paid call is metered by the same per-user allowance either way. A HIT is served before that gate on purpose, because it makes no upstream call and spends nothing. The cache therefore cannot be used to spend more than the gate allows, only to spend less (2026-09-01). The entry is shared by everyone in the square, so no caller is ever handed the stored objects: a hit, the leader of a miss and a caller that joined its flight each get their own copy (copySearchResult). The tool loop writes a crowd reading onto the venues it collects for the cards, and while it held the stored objects that reading reached the next account\'s card and its model context with no source beside it.',
+    why: 'The caller picks the whole key, so this is an optimisation and not a control. Varying the query or the coordinates only buys a miss, and every miss passes allowPlacesSearch, so the paid call is metered either way. A hit is served before that gate because it spends nothing. The entry is shared by everyone in the square, so a hit, the leader of a miss and a caller that joins its flight each get their own copy (copySearchResult): the tool loop writes a crowd reading onto the venues it collects, and on a shared object that reading would reach another account\'s card.',
   },
   {
     file: 'routes/ai.js', name: 'birdieSearchInflight', kind: 'cache',
@@ -1490,9 +1463,9 @@ const INVENTORY = [
     callerControls: 'which columns a partial update names: routes/venueProfile.js and the payment-handle route in routes/users.js build `UPDATE ... SET` from the fields a request carries, so a signed-in caller can mint a new text per combination of fields. Column names come from fixed lists and values travel as parameters, so no request text reaches the SQL itself',
     protects: 'CPU: the dangerous-statement guard scanned each statement a character at a time on every call (4% of the API under the chat history read)',
     denominator: 'n/a (not a counter)',
-    bound: 'GUARD_CACHE_MAX_ENTRIES 1000 texts, and only texts up to GUARD_CACHE_MAX_TEXT 16384 characters; past either bound a text is checked every time, as before',
+    bound: 'GUARD_CACHE_MAX_ENTRIES 1000 texts, and only texts up to GUARD_CACHE_MAX_TEXT 16384 characters; past either bound a text is checked every time',
     verdict: 'SAFE',
-    why: 'The verdict is a pure function of the text, so remembering it cannot change an answer: an allowed text stays allowed and a refused text stays refused, and ALLOW_DROP_TABLES is still read before the cache on every call. The fixed statements in the code are a few hundred texts. The partial updates above add one text per combination of fields, so a caller who varies the fields sent can fill the cache to its cap; past that point new texts are checked every call, which is where every text was before the cache. Filling it costs speed, never a wrong verdict, and memory stays within the two bounds.',
+    why: 'The verdict is a pure function of the text, so remembering it cannot change an answer, and ALLOW_DROP_TABLES is still read before the cache on every call. The fixed statements in the code are a few hundred texts. The partial updates above add one per combination of fields, so a caller who varies the fields sent can fill the cache to its cap; past it new texts are checked every call. Filling it costs speed, never a wrong verdict.',
   },
 ];
 
@@ -1515,7 +1488,7 @@ const LIMITERS = [
     mounts: ['(app-wide, the FIRST middleware on the app: ahead of cors and ahead of the body parsers)'],
     protects: 'the process itself, and specifically the four surfaces that had NO ceiling of any kind',
     verdict: 'SAFE',
-    why: 'Before this existed there was no app-wide ceiling: apiLimiter is one shared instance across ~25 routers (so those DO share one 3000/15min bucket), but /api/revenuecat, /api/email-events, GET /api/health and EVERY unmatched path that falls through to the 404 handler were mounted with no limiter at all, and a caller could spend each per-route ceiling in full and then flood 404s without limit. The number is DERIVED, not chosen: the sum of every other limiter\'s 15-minute-equivalent allowance is 10,656 (apiLimiter 3000 + venueSearch 1800 + venueDashboard 1800 + tablesPublic 1800 + venueProfile 450 + ai 450 + proLimiter 450 + advisor 300 + digestOptOut 300 + authLimiter 150 + imageSpend 150 + advisorQuestion 3 + clientCrash 3) and 10700 is that rounded up to the next hundred (it was 8,500 over 8,403 until proLimiter arrived on 2026-09-24, and 8,900 over 8,856 until tablesPublicLimiter arrived on 2026-10-23), so by construction it cannot refuse a caller every per-route limiter would have allowed. __tests__/rateLimiterInventory.test.js recomputes that sum and fails if a new limiter pushes it past this number. One correction to that word by construction, measured 2026-08-26: the MemoryStore in express-rate-limit 7.5.1 starts each KEY window at that key first hit, so these ten windows are not aligned with each other or with this one, and a caller bursting at every seam can fit sixteen one-minute windows and two whole apiLimiter windows into one fifteen-minute window here, about a third more than the sum. The number is deliberately left at the sum anyway: the only caller who reaches that is sustaining thirteen requests a second across every surface of the app at once, and being wrong in that direction costs them a 429 saying try again. It keys on the ACCOUNT where there is one for billedImageKey\'s reason, which also means a NAT full of signed-in users gets a bucket each rather than one to fight over; unauthenticated callers land in `addr:` and are bounded far tighter by apiLimiter first, so this can never be the limiter that bites them. It is mounted AHEAD of express.json, which no other limiter is: a refusal here is the only one in the file that stops the body being read. It is also mounted ahead of cors(), and that was WRONG for the first nine hours of its life: cors does not fall through, it ANSWERS, so a preflight (204, preflightContinue defaults to false) and, far worse, any request carrying an Origin the allowlist does not hold (next(new Error) with the CORS refusal message, straight to the error handlers at the bottom of server.js) both skipped this limiter entirely. That Error carries no status, so Sentry.setupExpressErrorHandler captures it: one request header on any URL, unauthenticated, bought an unbounded stream of Sentry events, which is strictly worse than the unrouted-404 hole this limiter was written to close. The single exemption is skip(): a preflight from an ALLOWED origin, because it carries no Authorization header and therefore keys to addr:, and counting those would put a whole bar of Capacitor clients into one bucket for a request cors answers without reading a body. A preflight cors is about to refuse is not exempt.',
+    why: 'The ceiling for what no other limiter covers: /api/revenuecat, /api/email-events, GET /api/health and every unmatched path. The number is derived: the sum of every other limiter\'s 15-minute allowance is 10,656, and 10700 is that rounded up to the next hundred, so it never refuses a caller the per-route limiters would allow (__tests__/rateLimiterInventory.test.js recomputes it). Windows start at each key\'s first hit and do not line up, so a caller bursting at every seam can fit about a third more than the sum; that takes thirteen requests a second across the whole app, and costs them a 429. Keyed on the account where there is one; callers without one land in addr:, where apiLimiter is far tighter. Mounted ahead of express.json, so a refusal stops the body being read, and ahead of cors(), because cors answers a preflight itself and turns an unknown Origin into an error that Sentry records. skip() exempts only a preflight from an allowed origin, which carries no Authorization header and is answered without reading a body.',
   },
   {
     name: 'apiLimiter',
@@ -1534,7 +1507,7 @@ const LIMITERS = [
     ],
     protects: 'a flood valve on the whole authenticated product; not a spend control, every paid surface behind it carries its own in-route budget',
     verdict: 'SAFE',
-    why: 'ONE rateLimit instance mounted on every path above, so all of them share a single 3000/15min bucket per address rather than getting one each — worth stating because the opposite reading (a bucket per mount) is the natural one and would make this 23 x 3000. 200 requests a minute is generous for a chat and feed client and is deliberately not the money ceiling: utils/placesBudget.js, utils/visionBudget.js and services/birdieUsage.js are. The dimension is the weak part rather than the number: one school or one bar behind a NAT shares this bucket, which is why every authenticated meter added since keys on the account instead.',
+    why: 'ONE instance mounted on every path above, so all of them share one 3000/15min bucket per address and not one each. 200 requests a minute is generous for a chat and feed client and is not the money ceiling: utils/placesBudget.js, utils/visionBudget.js and services/birdieUsage.js are. A school or a bar behind one address shares this bucket, which is why the signed-in meters key on the account.',
   },
   {
     name: 'authLimiter',
@@ -1546,7 +1519,7 @@ const LIMITERS = [
     mounts: ['/api/auth'],
     protects: 'the pure-JS bcrypt compare, which is denominated in milliseconds of the only thread, and the signup/login/reset doors generally',
     verdict: 'SAFE',
-    why: 'The address is the CORRECT dimension here and the only one available: there is no authenticated identity at a login, a signup or a password reset, so an account key would be a key the caller mints for free. An earlier change R4-A2: this is the only bound on the bcrypt compare. The NAT cost is real and accepted — ten sign-ins a minute for a whole school is tight — and is the reason routes/auth.js layers per-address AND per-canonical-email counters underneath rather than leaning on this alone. That acceptance covers the credential doors ONLY, and for a while it covered more: mounted on the whole router with no skip, this also metered GET /me, which every app launch sends, so ten cold starts behind one school or venue address emptied the bucket and the eleventh phone got a 429 that App.js reads as the network being down. skip() now exempts the routes routes/auth.js lists in SIGNED_IN_ROUTES (GET /me, both sign-outs, the verification resend), all of which run behind authenticate, and in SESSION_RENEWAL_ROUTES (POST /refresh, whose proof is a 256-bit refresh credential compared by hash, with no bcrypt behind it, and which every launch after a day away sends before GET /me), and apiLimiter is mounted beside this one so they keep a ceiling. __tests__/authLimiterScope.test.js holds the first list to routes that mount authenticate and the second to the renewal alone.',
+    why: 'The address is the only dimension available: nobody is signed in at a login, a signup or a password reset, and an account key would be one the caller mints for free. This is the only bound on the bcrypt compare. Ten sign-ins a minute for a whole school is tight, which is why routes/auth.js keeps per-address and per-canonical-email counters underneath. skip() exempts SIGNED_IN_ROUTES (GET /me, both sign-outs, the verification resend), which run behind authenticate, and SESSION_RENEWAL_ROUTES (POST /refresh, a 256-bit credential compared by hash, with no bcrypt behind it), because launches send those and ten cold starts behind one school address would empty the bucket. apiLimiter is mounted beside this one so they keep a ceiling (__tests__/authLimiterScope.test.js).',
   },
   {
     name: 'venueSearchLimiter',
@@ -1618,7 +1591,7 @@ const LIMITERS = [
     mounts: ['(app-wide, conditional on the normalised path /api/venue/advisor/question)'],
     protects: 'at least two model calls per typed question, over a prompt carrying the owner\'s own words',
     verdict: 'SAFE',
-    why: 'The ONE advisor path the caller shapes, so it gets an HOUR window rather than a minute: advisorLimiter\'s 20 a minute is 1,200 an hour and a question is a thought. Mounted ahead of the advisor router and therefore charged IN ADDITION to advisorLimiter, tighter one first, which is the right precedence. Matched on the path with runs of slashes collapsed (imageRoutePath), because /api/venue/advisor//question reaches the same handler and a mount at the literal path never charged it. Its sentence names the hour, which is more than most 429s in this codebase do — see the handoff list in the round-24 report. It sits UNDER the per-venue daily cap in migration 039 rather than replacing it: this one is per process and a restart clears it, the Postgres one is not.',
+    why: 'The one advisor path the caller shapes, so it gets an hour window: advisorLimiter\'s 20 a minute is 1,200 an hour. Mounted ahead of the advisor router and charged in addition to advisorLimiter, tighter one first. Matched on the path with runs of slashes collapsed (imageRoutePath), because /api/venue/advisor//question reaches the same handler. It sits under the per-venue daily cap in migration 039: this one is per process and a restart clears it, the Postgres one is not.',
   },
   {
     name: 'venueDashboardLimiter',
@@ -1654,7 +1627,7 @@ const LIMITERS = [
     mounts: ['/api/sensors/tables/summaries', '/api/sensors/:placeId/tables/summary'],
     protects: 'Postgres: each public table summary is a scan of the venue\'s recent seatings (the turn medians) and 28 days of its readings (the busy hours), and the batch route does both across up to fifty venues in one request',
     verdict: 'SAFE',
-    why: 'The two public table routes on the sensors router answer any signed-in user with counts and minutes about a venue\'s tables (routes/sensors.js, services/tableHistory.js), and the app reads them as a venue card opens and as a list scrolls. They sat behind the shared apiLimiter alone, an address meter sized for chat and feed traffic, in front of a read that aggregates a month of rows per venue. Sized like venueSearchLimiter, the other public venue read, and account-keyed for billedImageKey\'s reason: the routes are authenticated and an address meter on an authenticated route is a meter IP rotation defeats. Mounted on the two paths ahead of the sensors router, so a request is charged here and then once more to apiLimiter at its real mount, tighter one first.',
+    why: 'The two public table routes answer any signed-in user with counts and minutes about a venue\'s tables (routes/sensors.js, services/tableHistory.js), and the app reads them as a venue card opens and as a list scrolls. Each read aggregates a month of rows, so they have a meter of their own, sized like venueSearchLimiter. Keyed on the account, because changing address defeats an address meter on a signed-in route. Mounted ahead of the sensors router, so a request is charged here and then to apiLimiter, tighter one first.',
   },
   {
     name: 'digestOptOutLimiter',
@@ -1666,7 +1639,7 @@ const LIMITERS = [
     mounts: ['/api/venue-digest', '/api/unsubscribe', '/api/key-approval'],
     protects: 'an open unauthenticated endpoint being used as free load',
     verdict: 'SAFE',
-    why: 'The two unsubscribe surfaces are the venue and waitlist doors with NO login, so the address is all there is to key on. Both authorise on an HMAC that is not guessable, so this is not a brute-force gate — and one instance across both mounts, so they share the bucket. The admin key approval link (routes/keyApproval.js) joined them on 2026-11-05: also no login, also authorised by an unguessable token (32 random bytes, one use, 15 minutes), and also in the same bucket. NOTE the interaction with RFC 8058 one-click POST: Gmail and Apple Mail send those from THEIR egress addresses, not the reader\'s, so a large send could in principle put many unrelated unsubscribes into one bucket. At this list size it cannot; if the list ever grows, this is the row to revisit and the evidence that settles it is the source addresses in the Railway access log for a Monday send.',
+    why: 'The two unsubscribe surfaces and the admin key approval link (routes/keyApproval.js) have no login, so the address is all there is to key on, and one instance covers all three. Each is authorised by something unguessable (an HMAC, or a one-use token of 32 random bytes), so this is not a brute-force gate. One-click unsubscribes (RFC 8058) arrive from Gmail\'s and Apple Mail\'s own addresses, so a very large send could put many of them in one bucket; at this list size it cannot.',
   },
   {
     name: 'clientCrashLimiter',

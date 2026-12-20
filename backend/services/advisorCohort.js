@@ -302,21 +302,15 @@ async function cohortNightAggregate({ city, category, askingOwnerId, tz, night, 
      middle AS (
        SELECT COUNT(*)::int AS owners,
               COUNT(*) FILTER (WHERE owner IS NOT DISTINCT FROM $7::int)::int AS you,
-              -- percentile_DISC, not _cont. Guard 1: _cont interpolates on an
-              -- even count and returns the mean of the two middle readings,
-              -- which is exactly invertible from either one of them. _disc
-              -- returns a value a reporter actually posted.
+              -- percentile_DISC, not _cont. Guard 1: _cont returns the mean of the two middle
+              -- readings on an even count, which can be inverted from either one. _disc returns a
+              -- value somebody actually posted.
               percentile_disc(0.5) WITHIN GROUP (ORDER BY peak) AS median_peak
          FROM reporters
      ),
      shown AS (
-       -- ::numeric BEFORE the ROUND, and it is load-bearing. round() on a
-       -- double is the C library's rint(), which breaks a tie to EVEN: a middle
-       -- reading of 45 would round to 40 there and to 50 in roundToGrid(),
-       -- which is Math.round and breaks ties upward. Guard 8 would then have
-       -- been counted around a number the owner never sees, one grid step away
-       -- from the one printed. round() on a numeric breaks ties away from zero,
-       -- which is what JavaScript does for the 0-100 values this column holds.
+       -- ::numeric BEFORE the ROUND: round() on a double breaks a tie to even, while roundToGrid()
+       -- breaks it upward, so guard 8 would be counted around a number the owner never sees.
        SELECT owners, you, median_peak,
               ROUND(median_peak::numeric / $8::numeric) * $8::numeric AS grid
          FROM middle
@@ -324,11 +318,8 @@ async function cohortNightAggregate({ city, category, askingOwnerId, tz, night, 
      SELECT s.owners,
             s.you,
             s.median_peak,
-            -- Guard 8, whole. The reading has to round to the SAME grid value
-            -- the card prints, which is bucket equality rather than a distance
-            -- test: a reading exactly half a step above the value rounds to the
-            -- next bucket up, and counting it here would have credited the
-            -- printed number with support that belongs to its neighbour.
+            -- Guard 8. The reading has to round to the same grid value the card prints. A distance
+            -- test would count a reading that belongs to the next value up.
             (SELECT COUNT(*) FROM reporters n
               WHERE ROUND(n.peak / $8::numeric) * $8::numeric = s.grid)::int AS at_value
        FROM shown s`,

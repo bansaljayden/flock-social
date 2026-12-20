@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { getVenueBillingStatus, startVenueCheckout, openVenuePortal } from '../../services/api';
 import { isNativeShell } from '../../lib/nativeShell';
 
-// the venue has a Stripe subscription still running (canManage: active, trialing, past
-// due or unpaid): Manage billing.
+// Manage billing shows while the venue's Stripe subscription is still running (canManage: active,
+// trialing, past due or unpaid).
 
 // One read shared by every consumer that mounts while it is in flight: the plans sheet
 // mounts two (its price and these buttons), and opening it asks once.

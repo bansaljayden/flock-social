@@ -717,6 +717,26 @@ test('an unreadable push ledger leaves the block absent rather than reporting ze
     'a panel that prints 0 delivered when it could not read the table is reporting an outage as a product failure');
 });
 
+test('GET /costs calls the purchase webhook configured only when the webhook itself would', async () => {
+  const before = process.env.REVENUECAT_WEBHOOK_SECRET;
+  const error = console.error;
+  console.error = () => {};
+  try {
+    for (const [value, want] of [[undefined, false], ['   ', false], ['Bearer ', false], ['short', false], ['x'.repeat(32), true]]) {
+      if (value === undefined) delete process.env.REVENUECAT_WEBHOOK_SECRET;
+      else process.env.REVENUECAT_WEBHOOK_SECRET = value;
+      handlers = EMPTY_LEDGERS;
+      const res = await get('/api/admin/costs');
+      assert.strictEqual(res.status, 200, res.text);
+      assert.strictEqual(res.body.plans.revenuecatConfigured, want, `a secret of ${JSON.stringify(value)}`);
+    }
+  } finally {
+    console.error = error;
+    if (before === undefined) delete process.env.REVENUECAT_WEBHOOK_SECRET;
+    else process.env.REVENUECAT_WEBHOOK_SECRET = before;
+  }
+});
+
 test('the per-venue spend query carries a LIMIT', async () => {
   handlers = EMPTY_LEDGERS;
   const res = await get('/api/admin/costs');

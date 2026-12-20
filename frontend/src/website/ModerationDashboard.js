@@ -145,11 +145,7 @@ const daysWaiting = (t) => {
 };
 
 export default function ModerationDashboard() {
-  // over a queue that had loaded perfectly and was genuinely empty — and the
-  // sentence it replaced, "Queue is clear.", is the one sentence on this screen
-  // that must never be wrong in either direction. The reads were also
-  // sequential inside one try, so a failure on the queue meant the audit log
-  // was never fetched at all and then reported as having failed.
+  // Each read keeps its own error, so a failed one never shows as "Queue is clear."
   const [queue, setQueue] = useState({ reports: [], counts: [], hasMore: false, error: '' });
   const [log, setLog] = useState({ actions: [], error: '' });
   // The window the console is asking the server for.

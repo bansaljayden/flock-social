@@ -786,8 +786,7 @@ describe('contact discovery is opt-in, keyed, and erasable', () => {
 
 describe('house copy rules', () => {
   test.each(Object.keys(PAGES))('%s contains no em dash', (name) => {
-    // house rules A2/H18. The legal pages are the easiest place for one to creep
-    // back in, because legal prose invites them.
+    // The legal pages are the easiest place for one to creep in: legal prose invites them.
     expect(PAGES[name]).not.toMatch(/—/);
   });
 

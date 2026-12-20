@@ -327,7 +327,7 @@ test('the unverified reason names the request path, and switches once the reques
   assert.strictEqual(copy.unverifiedReason(null), before);
 });
 
-test('no copy string breaks house rule 1 or promises a turnaround nobody enforces', () => {
+test('no copy string has an em dash or promises a turnaround nobody enforces', () => {
   for (const s of copy.__copyStrings()) {
     assert.ok(!s.includes('—'), `em dash found in: ${s}`);
     assert.ok(!/seamless|effortless|unlock/i.test(s), `class word found in: ${s}`);

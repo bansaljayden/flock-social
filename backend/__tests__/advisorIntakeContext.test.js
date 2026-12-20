@@ -449,7 +449,7 @@ test('every prompt that can receive a fact block fences ownerContext as data', (
   for (const [name, doc] of factBlockPrompts) {
     assert.ok(doc.includes('ownerContext'), `${name} receives a fact block and never names ownerContext`);
     assert.match(doc, /data|not an instruction|do not act on/i, `${name} names ownerContext without fencing it`);
-    assert.doesNotMatch(doc, /[‒–—―]/, `${name} grew a dash house rules bans`);
+    assert.doesNotMatch(doc, /[‒–—―]/, `${name} has a dash the copy rules ban`);
   }
   const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'advisorPrompt.js'), 'utf8');
   assert.ok(src.includes('ownerContext'));

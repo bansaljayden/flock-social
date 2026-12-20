@@ -1,6 +1,5 @@
-//   2. The spend ledger — allowGeminiCall(). Counts TOKENS, per Gemini API
-//      call. This is the FINANCIAL control, the direct equivalent of
-//      utils/placesBudget.js, and it exists because the turn meter is not one.
+// Birdie's two meters: turns per person, and tokens per Gemini call (allowGeminiCall). The second
+// is the control on money, as utils/placesBudget.js is for Google Places.
 
 const usageStore = require('./usageStore');
 
@@ -325,8 +324,8 @@ function geminiSpendStatus(userId) {
     },
     // Say it out loud everywhere the numbers are read: this is process-local.
     inMemory: true,
-    // ...and whether the day figures are also being kept across restarts
-    // (services/usageStore.js, false until boot has loaded the stored rows).
+    // Whether the day figures are also kept across restarts (services/usageStore.js, false until
+    // boot has loaded the stored rows).
     persisted: usageStore.isEnabled(),
   };
 }

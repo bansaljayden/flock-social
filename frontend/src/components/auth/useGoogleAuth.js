@@ -183,8 +183,7 @@ export default function useGoogleAuth({ onSuccess, onError, setBusy, reconfirm, 
     }
   };
 
-  // Web / Android / anything that is not native iOS: byte-for-byte the flow
-  // these screens already shipped — GIS popup, access token, same api call.
+  // Web, Android, anything that is not native iOS: the GIS popup and its access token.
   const startWebGoogle = useWebGoogleLogin({
     onSuccess: (tokenResponse) =>
       exchange((dob, dobGranularity, postIntent) => googleLoginWithToken(tokenResponse.access_token, dob,

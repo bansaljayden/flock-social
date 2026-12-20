@@ -872,8 +872,7 @@ test('venue_profiles.tier has two writers: the admin route behind requireAdmin, 
 });
 
 test('the entitlement machinery itself only ever reads', () => {
-  // A service that decides who has paid must never be able to change who has
-  // paid. Scoped to the files this audit owns.
+  // A service that decides who has paid must never be able to change who has paid.
   for (const rel of ['services/entitlements.js', 'services/venueEntitlements.js', 'routes/entitlements.js']) {
     const code = codeOf(fs.readFileSync(path.join(BACKEND, rel), 'utf8'));
     assert.ok(!/\b(UPDATE|INSERT|DELETE|TRUNCATE|ALTER)\b/i.test(code),

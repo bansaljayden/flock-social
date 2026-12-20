@@ -836,12 +836,12 @@ test('migration 093 adds the offset readings column additively, in ASCII, and de
 });
 
 const RECORDED = {
-  off: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  off_qmapoff: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  co: ['5564d0b2d46b702bd99265a9a556d5f38b8e28c54d4cda7a0fd3fdc6ea8311cd', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
-  conow: ['02bd2b6d78d6e1fb42b27275004b13cf1e9f99d7b810b164a9bc314652d03f51', '80b3c413e5f577ef1f7ff7767c75ca1586818aa3ad8845bd010c0876c4ad9e6b'],
-  now: ['64ec2747edf55d6b7b372655692cb739e70766db1a0b6c21f93c1e117c68e653', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
-  now_qmapoff: ['64ec2747edf55d6b7b372655692cb739e70766db1a0b6c21f93c1e117c68e653', '977432f8bd4fad5a94ca588f21bab570e5ea192a65b478baab79a28fa21fd19c'],
+  off: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', 'c68932a97bff5ba2d5c01aaf4caf3ebceaac0031df1d7a65a0fa495e6bcd7124'],
+  off_qmapoff: ['dd01bcbd7bb1ab8e20db70e8414ac0a92b3a898d71436dc2c403b8934e46f067', 'c68932a97bff5ba2d5c01aaf4caf3ebceaac0031df1d7a65a0fa495e6bcd7124'],
+  co: ['5564d0b2d46b702bd99265a9a556d5f38b8e28c54d4cda7a0fd3fdc6ea8311cd', '8d35587bd60eb712df5877337520b6c3248ede90de903b384b80da806e937ac0'],
+  conow: ['02bd2b6d78d6e1fb42b27275004b13cf1e9f99d7b810b164a9bc314652d03f51', '8d35587bd60eb712df5877337520b6c3248ede90de903b384b80da806e937ac0'],
+  now: ['64ec2747edf55d6b7b372655692cb739e70766db1a0b6c21f93c1e117c68e653', 'c68932a97bff5ba2d5c01aaf4caf3ebceaac0031df1d7a65a0fa495e6bcd7124'],
+  now_qmapoff: ['64ec2747edf55d6b7b372655692cb739e70766db1a0b6c21f93c1e117c68e653', 'c68932a97bff5ba2d5c01aaf4caf3ebceaac0031df1d7a65a0fa495e6bcd7124'],
 };
 const RECORDED_ENV = {
   off: {},
@@ -862,7 +862,9 @@ test('the served artifact serves byte for byte what was recorded for it, under e
   assert.equal(I.artifactReadsSportsFeatures(meta), true);
   assert.equal(I.artifactLearnsOffset(meta), true);
   for (const [name, env] of Object.entries(RECORDED_ENV)) {
-    const { out, sql, version } = await serveFixture(env);
+    const { out, sql: sent, version } = await serveFixture(env);
+    // `--` notes are left out: they change nothing Postgres is asked.
+    const sql = sent.map((s) => s.replace(/\r\n/g, '\n').replace(/\n[ \t]*--[^\n]*/g, ''));
     if (version !== GOLDEN.version) assert.fail(`the served artifact is ${version}; re-record RECORDED for it`);
     assert.equal(sha(JSON.stringify(out, (k, v) => (k === 'asOf' ? null : v))), RECORDED[name][0], `${name}: responses`);
     const stripped = sql.map((s) => s.replace(/\r?\n[ \t]*AND v\.besttime_status IS DISTINCT FROM 'harvested'/g, '').replace(/\r?\n[ \t]*AND b\.day_of_week = \$4/g, ''));

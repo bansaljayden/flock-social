@@ -39,14 +39,9 @@ const MAX_CAPTION_LENGTH = 300;
 // body at 1mb, so this also keeps a legitimate post from dying as a bare 413.
 const MAX_IMAGE_DATA_URL_BYTES = 700 * 1024;
 
-// This sentence was reported as a straight contradiction — it said "under about
-// 500 KB" while the line below enforced 700 KB — and it is worth recording that
-// it was NOT one, because the obvious fix is actively harmful. The two numbers
-// are in different units. The ceiling is on the base64 DATA URL, and base64
-// inflates by 4/3; the user picks a PHOTO. Quote 700 to them and a person with
-// a 700 KB photo does exactly what they were told, encodes to ~933 KB, and is
-// refused a second time by the same message. routes/users.js runs the identical
-// convention for avatars (600 KB enforced, "about 400 KB" advertised).
+// The limit is on the base64 data URL, and the person picks a photo, which base64 makes a third
+// bigger. So the message quotes the photo size that fits (about 500 KB) and not the limit itself.
+// routes/users.js does the same for avatars.
 const DATA_URL_PREFIX_BYTES = 'data:image/jpeg;base64,'.length; // the longest we accept
 const ADVERTISED_PHOTO_KB =
   Math.floor(Math.floor((MAX_IMAGE_DATA_URL_BYTES - DATA_URL_PREFIX_BYTES) / 4) * 3 / 1024 / 50) * 50;
@@ -105,21 +100,14 @@ function storyLimitRefusal(res, row, overHour, overActive) {
     `You have posted ${STORIES_PER_HOUR} stories in the last hour, which is the most per hour. You can post again ${waitPhrase(ms)}.`);
 }
 
-// accepts arbitrary trailing junk after the payload, which is a place to park
-// markup that some future consumer renders.
+// Anchored at both ends: a looser pattern would accept anything after the payload, markup included.
 const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-//                   Deleting it would erase the only copy of the content a
-//                   moderator is being asked to judge. Known limit: once that
-//                   report is resolved or dismissed, the row purges after the
-//                   grace window like any other — so the ONE-YEAR preservation
-//                   that 18 U.S.C. § 2258A(h) attaches to content behind a
-//                   CyberTipline report cannot rest on this table (nor can it
-//                   survive the author deleting their account, which cascades
-//                   this row away regardless of report status). The control
-//                   that satisfies § 2258A(h) is MODERATION-LEGAL.md step 2:
-//                   export the evidence out of the database BEFORE resolving
-//                   the report or touching the account.
+// A story with an open report is not purged: deleting it would erase the only copy of what a
+// moderator is asked to judge. Once the report is closed the row purges like any other, so this
+// table is not the one-year record 18 U.S.C. 2258A(h) asks for behind a CyberTipline report. That
+// evidence is exported before the report is resolved or the account touched (MODERATION-LEGAL.md
+// step 2).
 const PURGE_BATCH = 500;
 const MAX_PURGE_GRACE_HOURS = 30 * 24;
 const PURGE_GRACE_HOURS = (() => {

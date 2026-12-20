@@ -85,12 +85,9 @@ function cityQuery(city, optional = {}, { includeHarvested = false } = {}) {
   return {
     text: `
       SELECT
-        -- venue_id is what prepare_features.smooth_baseline_hours
-        -- keys the neighbouring-hour baseline blend on. Without it the block
-        -- was silently skipped, so the model learned deltas against RAW
-        -- baselines while mlPredictor.getBaseline serves a smoothed one
-        -- (current*0.6 + prev*0.2 + next*0.2). Exported as an identifier only —
-        -- prepare_features excludes it from the feature set.
+        -- venue_id keys the neighbouring-hour baseline blend
+        -- (prepare_features.smooth_baseline_hours), the one mlPredictor.getBaseline
+        -- serves. An identifier only: prepare_features keeps it out of the features.
         t.venue_id,
         t.day_of_week, t.hour, t.month, t.season,
         t.is_holiday, t.is_school_break,
@@ -103,27 +100,17 @@ function cityQuery(city, optional = {}, { includeHarvested = false } = {}) {
         -- The anchor production serves. See the header block.
         COALESCE(b.baseline, 0) AS baseline_busyness,
         t.collection_mode,
-        -- collection_mode='realtime' only says WHEN the row was
-        -- taken, not whether the number is an observation. collectRealtime.js
-        -- falls back to BestTime's own forecast when live data is unavailable,
-        -- and those rows used to be exported as is_realtime=1 and weighted 1.0
-        -- in training — a vendor's prediction carrying more confidence than
-        -- anything else in the corpus. label_source records the truth.
+        -- collection_mode='realtime' says WHEN the row was taken, not that the
+        -- number was observed: collectRealtime.js falls back to BestTime's own
+        -- forecast when live data is missing. label_source says which it is.
         ${has('label_source', 't.label_source')},
-        -- BestTime's forecast for the same moment, stored by
-        -- collectRealtime.js on every realtime row whatever its label_source.
-        -- Carried to the CSV as-is; see the header block for why it is not a
-        -- feature. Absent on a database that has not applied migration 025, and
-        -- selecting a column that does not exist is a hard SQL error, so it is
-        -- probed like the other optionals rather than assumed.
+        -- BestTime's forecast for the same moment, on every realtime row. Carried
+        -- to the CSV, and not a feature (see the header). Probed, because a
+        -- database without migration 025 has no such column.
         ${has('vendor_forecast_pct', 't.vendor_forecast_pct')},
-        -- whether the six event columns above are a measurement.
-        -- enrichWithEvents.js writes it from migration 045 onward; NULL on
-        -- every row enriched before that, and NULL is the honest value for
-        -- them, because an observed false and a defaulted false left the same bytes.
-        -- Probed like the other optionals: selecting a column that does not
-        -- exist is a hard SQL error, and a database that has not booted 045
-        -- must still export.
+        -- Whether the six event columns above are a measurement. NULL on rows
+        -- enriched before migration 045, where an observed false and a defaulted
+        -- one look the same. Probed like the other optionals.
         ${has('events_observed', 't.events_observed')},
         -- 2026-09-26 (migration 094): what BestTime's live answer said the
         -- reading is about, the hour it starts and whether the venue was
@@ -152,31 +139,17 @@ function cityQuery(city, optional = {}, { includeHarvested = false } = {}) {
       LEFT JOIN pg_timezone_names tz ON tz.name = v.timezone
       CROSS JOIN LATERAL (SELECT ${rowHourStart} AS hour_start) rm
       -- ONE ROW PER REPORTER PER VENUE, ONLY RECENT ONES, AND ONLY WHAT EXISTED
-      -- BEFORE THE ROW'S OWN HOUR, in parity with
-      -- services/mlPredictor.getUserFeedback. Without the dedupe a single
-      -- verified account can be 100% of a venue's feature values (one row per
-      -- person per venue per two hours is allowed, forever), and without the
-      -- window nothing ages out, so one report steers that venue's anchor for
-      -- good. The published score has carried all of these guards for rounds;
-      -- the features had none of them on either side.
+      -- BEFORE THE ROW'S OWN HOUR, as services/mlPredictor.getUserFeedback
+      -- does. Without the dedupe one account could be all of a venue's feature
+      -- values, and without the window one report would steer it for good.
       --
-      -- THE CUTOFF IS THE ROW'S HOUR, NOT TODAY (PRE-RETRAIN-AUDIT finding 13,
-      -- closed 2026-10-14). Serving reads the reports of the 28 days before
-      -- the moment it scores, so a training row may read only the reports of
-      -- the 28 days before ITS moment: created strictly before the start of
-      -- its hour. This used to be one aggregate per venue over the 28 days
-      -- before the export ran, joined to every row of the venue whatever its
-      -- date, so a September reading carried October's reports, and
-      -- avg_prediction_error (a report minus the score shown) is a label proxy.
-      -- No verified report existed when it was fixed, so no exported value
-      -- changed; the leak would have armed with the first one.
+      -- The cutoff is the row's hour and not today: serving reads the 28 days
+      -- before the moment it scores, so a later report would leak the label
+      -- (avg_prediction_error is a report minus the score shown).
       --
-      -- verified and the owner-card exclusion are applied BEFORE the per-user
-      -- dedupe, as getUserFeedback applies them, so a reporter's newest
-      -- QUALIFYING report is the one that counts. Unverified rows let Sybil
-      -- accounts poison training features (REVIEW-ROUND5), and a report left
-      -- against a card whose score came from the venue's own live slider is not
-      -- model error.
+      -- verified and the owner-card exclusion come BEFORE the per-user dedupe,
+      -- so a reporter's newest QUALIFYING report is the one that counts. A
+      -- report against the venue's own live slider is not model error.
       LEFT JOIN LATERAL (
         SELECT AVG(fq.crowd_level)::numeric(4,1) AS avg_user_crowd,
           COUNT(*)::int AS user_feedback_count,
@@ -545,8 +518,7 @@ const FEEDBACK_CLOCK_REFUSAL_MESSAGE =
   + 'Those bucket keys are on the UTC clock '
   + '(routes/feedback.js wrote EXTRACT(DOW/HOUR FROM NOW()) before the venue-local fix), so '
   + 'exporting them would put a second clock in the hour column — the disease migration 023 '
-  + 'cured for ml_training_data, and the exact risk PRE-RETRAIN-AUDIT finding 13 raised '
-  + 'against this export path. Apply migration 021_backfill_feedback_local_buckets.sql '
+  + 'cured for ml_training_data. Apply migration 021_backfill_feedback_local_buckets.sql '
   + '(it runs on server boot and is idempotent), then export again.';
 
 // Export every eligible feedback cell for one city onto `stream`. Returns

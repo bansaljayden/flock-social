@@ -50,7 +50,7 @@ describe('the venue logo is picked from the listing photos the server vouches fo
 
   test('without a linked listing the logo box is not a control', () => {
     // A picker over listing photos cannot succeed with no listing, and a
-    // control that cannot succeed is a defect (house rule 5).
+    // control that cannot succeed is a defect.
     expect(app).toMatch(/\{venueLogoPlaceId \? \(\s*\n\s*<button/);
     expect(app).toMatch(/openVenueLogoPicker = async \(\) => \{\s*\n\s*if \(!venueLogoPlaceId\) return;/);
   });

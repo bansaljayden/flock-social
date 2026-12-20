@@ -12,8 +12,8 @@ test('only production reports, and the suite never does', () => {
   assert.strictEqual(analyticsEnvAllowed({ NODE_ENV: 'development' }), false);
   assert.strictEqual(analyticsEnvAllowed({ NODE_ENV: 'staging' }), false);
 
-  // node --test, which additionally must never open the client's background
-  // flush timer: it holds the event loop and the run never ends.
+  // A test run must never open the client's flush timer: it holds the event loop
+  // and the run never ends.
   assert.strictEqual(analyticsEnvAllowed({ NODE_ENV: 'test' }), false);
 });
 

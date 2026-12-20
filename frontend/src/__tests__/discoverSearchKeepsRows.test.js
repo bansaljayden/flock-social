@@ -1,4 +1,4 @@
-/** A tester typed "tor", then "torre". */
+// Typing more of a search keeps the rows on screen until the new ones answer.
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ExploreScreen from '../screens/ExploreScreen';

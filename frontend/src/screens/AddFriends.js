@@ -772,8 +772,7 @@ export default function AddFriends({
 
             return (
               <div>
-                {/* The list is feed-shaped, so the wait draws the rows it is
-                    about to fill rather than a spinner (house rule 10). */}
+                {/* The wait draws the rows it is about to fill, not a spinner. */}
                 {contactsLoading && (
                   <SkeletonStatus label="Checking your contacts" style={{ marginTop: '16px' }}>
                     <div style={GROUP}>
@@ -842,11 +841,9 @@ export default function AddFriends({
                   </div>
                 )}
 
-                {/* STATE 3: matches. Flock name and photo only. The heading is
-                    worded as what the server knows: numbers on profiles are not
-                    verified, so a match is somebody using a number from the
-                    address book, not the contact itself. It used to say so
-                    under every row. */}
+                {/* STATE 3: matches. Flock name and photo only. Numbers on profiles are not
+                    verified, so a match is somebody using a number from the address book, not the
+                    contact itself. */}
                 {!contactsLoading && !denied && result && matches.length > 0 && (
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', margin: '20px 0 8px' }}>

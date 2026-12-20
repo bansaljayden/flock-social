@@ -6,8 +6,8 @@
  * hand-rolled a footer, and the copies had drifted three ways: About and
  * Support had the mailbox but no legal links, Privacy had legal links but no
  * mailbox, and Terms, Guidelines and Delete account had nothing but a
- * copyright line. house rules A5 requires the real legal links on the public
- * site, and /delete-account is the public URL Google Play requires, so the
+ * copyright line. The public site has to carry the real legal links, and
+ * /delete-account is the public URL Google Play requires, so the
  * footer is the surface that has to carry them everywhere. The extraction into
  * src/website/SiteFooter.js is only worth anything if the hand-rolled copies
  * cannot quietly come back, which is what this file pins.
@@ -101,7 +101,7 @@ describe('the contract every footer carries', () => {
 
     for (const href of LEGAL_HREFS) {
       if (!hrefs.includes(href)) {
-        throw new Error(`${name}: footer is missing the ${href} link (house rules A5)`);
+        throw new Error(`${name}: footer is missing the ${href} link`);
       }
     }
 
@@ -116,8 +116,7 @@ describe('the contract every footer carries', () => {
     for (const a of footer.querySelectorAll('a')) {
       expect(a.textContent.trim().length).toBeGreaterThanOrEqual(3);
     }
-    // house rules A2 covers the component's copy too; the page-level scans in
-    // the other suites no longer see this text because it left those files.
+    // The page-level scans in the other suites do not see this text.
     expect(footer.textContent).not.toMatch(/—/);
     expect(footer.textContent).toContain('Flock Social LLC.');
     unmount();
@@ -199,7 +198,7 @@ describe('SiteFooter.js source hygiene', () => {
     for (const address of addresses) expect(address).toBe('social@flockcorp.com');
   });
 
-  test('no em dash outside comments (house rules A2)', () => {
+  test('no em dash outside comments', () => {
     expect(code).not.toMatch(/—/);
   });
 

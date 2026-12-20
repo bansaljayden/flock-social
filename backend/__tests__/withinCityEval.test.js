@@ -64,7 +64,7 @@ test('within_city_eval imports the serving population rather than redefining it'
     src, /from prepare_features import serving_population_mask/,
     'within_city_eval.py must import serving_population_mask from '
     + 'prepare_features — the same predicate prepare_features filters TRAINING '
-    + 'with and quick_eval.py gates on (audit finding 6).');
+    + 'with and quick_eval.py gates on.');
   assert.doesNotMatch(
     src, /^def serving_population_mask/m,
     'within_city_eval.py defines its OWN serving_population_mask. Two '

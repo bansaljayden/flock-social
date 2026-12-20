@@ -7,19 +7,14 @@ Training metrics: re-uses LOCO CV numbers from model_metadata.json (already
 computed honestly in train_model.py).
 Holdout: one forward pass with the full-trained model.
 
-Two audit fixes live here:
+The gate slice is the population production serves: mlPredictor routes a venue
+with no baseline to the rule engine, so the gate filters to baseline > 0 as
+training does, with the filter imported from prepare_features so the two cannot
+drift.
 
-  Finding 6 — the gate slice is now filtered to the population production
-  actually serves. mlPredictor routes any venue with no baseline to the rule
-  engine, and prepare_features filters TRAINING to baseline > 0 for exactly that
-  reason; the gate did not, so it was decided partly on rows the product never
-  scores with this model. The filter is not re-implemented here — it is imported
-  from prepare_features so the two cannot drift.
-
-  Finding 7 — the incumbent comparison now exists. RETRAIN.md claimed this
-  script "re-runs the incumbent on the same holdout every time"; it never loaded
-  a second model, so a retrain worse than v2.5 that still beat the raw baseline
-  would have shipped. The incumbent is required by default.
+The incumbent is loaded and scored on the same holdout, and is required by
+default, so a retrain that beats the raw baseline but not the model it would
+replace cannot ship.
 """
 
 import json
@@ -298,7 +293,7 @@ def compare_incumbent(gate_mask, hold_y_actual, challenger_pred, current_feature
         comparable = True
         rows_note = None
     else:
-        # Case B — the feature set changed (findings 4 and 5 both change columns).
+        # Case B — the feature set changed.
         # The honest comparison is the incumbent run through its OWN preserved
         # holdout pickle, on the same holdout ROWS.
         inc_hold_path = INCUMBENT_DIR / 'features_holdout.pkl'

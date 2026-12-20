@@ -310,7 +310,7 @@ const { buildAlertMessage, pickPeak, hasEnoughData } = crowdAlerts.__testables;
 function score(n, label) { return { score: n, label }; }
 
 test('no crowd alert copy contains an em dash', () => {
-  // house rule 1, and this string went to a lock screen.
+  // These go to a lock screen.
   const cases = [
     buildAlertMessage({ venueName: 'The Pearl', currentScore: score(30, 'Not Busy'), eventScore: score(90, 'Very Busy'), peak: null }),
     buildAlertMessage({ venueName: 'The Pearl', currentScore: score(30, 'Not Busy'), eventScore: score(60, 'Moderate'), peak: null }),

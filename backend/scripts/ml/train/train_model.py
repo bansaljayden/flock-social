@@ -8,11 +8,9 @@ appear on both sides.
 
 WHAT THIS FILE REFUSES TO DO
 ----------------------------
-The 2026-08-15 pre-retrain audit found the rest of the pipeline degrading in
-silence, and `prepare_features.py` was hardened to fail loud. This script was
-the last hop with no checks at all: it accepted whatever the pickle held, fit a
-model, and wrote numbers into `model_metadata.json` that nothing verified. Every
-guard below was written against a defect reproduced on a synthetic fixture:
+`prepare_features.py` fails loud, and so does this script, the last hop before
+numbers reach `model_metadata.json`. Each guard below was written against a defect
+reproduced on a synthetic fixture:
 
   * a feature matrix that carries `baseline_busyness` (or the label, or the
     target) back in under any name — the popular_times leak the retrain doctrine
@@ -130,7 +128,7 @@ FORBIDDEN_FEATURES = {
     'sample_weight': 'the training weight — encodes the label regime',
     'label_provenance': 'encodes the label regime',
     'is_realtime': ('1 on every prediction serving makes, so as a feature it encodes only the '
-                    'label regime of a training row (PRE-RETRAIN-AUDIT finding 18); carried in '
+                    'label regime of a training row; carried in '
                     'the pickle, read through prepare_features.realtime_flags'),
     'venue_id': 'an identifier — as a feature it is pure venue memorization',
     # geographic overfitting: lat/lng act as a city lookup table
@@ -166,9 +164,8 @@ def assert_no_forbidden_features(feature_cols) -> None:
 def assert_no_label_shaped_feature(X, feature_cols, probes, rows=None) -> dict:
     """Value-level leak guard: catch a forbidden quantity that arrived renamed.
 
-    The name guard above only knows the names an earlier change knew. This one compares
-    every feature column against the baseline, the label and the target and
-    refuses any column that reproduces one of them on essentially every row —
+    The name guard above only knows the names it lists. This one compares every
+    feature column against the baseline, the label and the target, and refuses any column that reproduces one of them on essentially every row —
     which is what a re-derived `baseline_busyness` looks like no matter what it
     is called. Deterministic subsample so two runs of the same data agree.
 
@@ -1412,9 +1409,8 @@ def slice_report(y_actual, absolute, is_realtime, baseline, masked_copy=None) ->
 def resolve_device() -> tuple:
     """Pick the training device, explicitly, and say so.
 
-    Audit finding 19: device was probed at runtime with no record, so the same
-    code and the same seed produced a different model on a CPU box than on the
-    RTX 5080. Measured on a synthetic fixture: max |cpu - cuda| prediction gap
+    The same code and the same seed produce a different model on a CPU box than on
+    the RTX 5080, so the choice is recorded. Measured on a synthetic fixture: max |cpu - cuda| prediction gap
     2.02 busyness points, which is a whole label band on some venues.
     """
     choice = os.environ.get('FLOCK_TRAIN_DEVICE', 'auto').strip().lower()
@@ -1546,11 +1542,8 @@ def size_overrides() -> dict:
 def run_hyperparameter_search(base_model, X, y, cv, groups, sample_weight) -> tuple:
     """Grouped randomized search, with the weights routed into each fold.
 
-    Audit finding 19: this object used to be CONSTRUCTED and never fitted on the
-    weighted path, while `metadata['best_params']` presented a hardcoded dict as
-    its output. The reason it was never fitted is real — without metadata routing
-    sklearn hands the FULL sample_weight to a fold fitting on a subset — so the
-    routing is switched on here rather than the search being faked.
+    Without metadata routing sklearn hands the FULL sample_weight to a fold fitting
+    on a subset, so the routing is switched on here.
 
     scoring is MAE, not RMSE. On a delta model the two error scales are the same
     quantity: y_actual - (baseline + delta_hat) == (y_actual - baseline) - delta_hat,

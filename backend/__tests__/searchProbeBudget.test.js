@@ -113,8 +113,8 @@ test('the two-character substring walk is cut off at the ceiling', async () => {
   let served = 0;
   let harvested = 0;
 
-  // The audit's walk, verbatim in shape: iterate short substrings, keep the
-  // rows. 676 combinations is one 15-minute apiLimiter window.
+  // A walk over short substrings, keeping the rows. 676 combinations is one
+  // 15-minute apiLimiter window.
   outer:
   for (const a of letters) {
     for (const b of letters) {

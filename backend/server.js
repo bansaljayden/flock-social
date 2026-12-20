@@ -219,9 +219,8 @@ for (const extra of EXTRA_CORS_ORIGINS) allowedOrigins.push(extra);
 
 const isAllowedOrigin = (origin) => allowedOrigins.includes(origin);
 
-//   * The global error handler at the bottom of this file fell through to its
-//     "genuine server fault" branch: `console.error` with the whole stack, and
-//     a 500 body.
+// Marks a refused origin, so the error handler at the bottom of this file answers it as a refusal
+// and not as a server fault.
 const CORS_REFUSED = 'cors.origin.refused';
 
 const corsOptions = {
@@ -641,8 +640,8 @@ const advisorQuestionLimiter = isDev ? (_req, _res, next) => next() : rateLimit(
   message: { error: 'That is a lot of questions in one hour. Give it a little while and ask again.' },
 });
 
-//   /api/venue-profile    every save re-checks corpus membership, which is an
-//                         EXISTS plus a COUNT(*) over ml_venue_baselines.
+// Also covers /api/venue-profile, where every save re-checks corpus membership (an EXISTS plus a
+// COUNT(*) over ml_venue_baselines).
 const venueDashboardLimiter = isDev ? (_req, _res, next) => next() : rateLimit({
   windowMs: 60 * 1000,
   max: 120,

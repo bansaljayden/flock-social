@@ -157,8 +157,7 @@ test('quick_eval loads and scores the incumbent artifact', () => {
   assert.match(QUICK_EVAL, /INCUMBENT_DIR = MODELS_DIR \/ 'incumbent'/);
   assert.match(QUICK_EVAL, /def compare_incumbent\(/);
   assert.match(QUICK_EVAL, /inc_model = inc_data\['model'\]/,
-    'a SECOND model must actually be loaded — the audit found quick_eval.py loaded ' +
-    'exactly one model and one baseline while RETRAIN.md claimed otherwise');
+    'a SECOND model must actually be loaded, or the incumbent was never compared');
   assert.match(QUICK_EVAL, /inc_model\.predict\(/);
   // Both honest bases, and the refusal when neither is available.
   assert.match(QUICK_EVAL, /same_rows_same_features/);
@@ -306,9 +305,9 @@ test('every name excused as expected-sparse carries a reason and a fill-in condi
   // each entry stop being constant, or it becomes permanent.
   assert.match(block[1], /FILLS IN/,
     'an entry that does not say what makes it fill in is an excuse, not an inventory');
-  assert.match(block[1], /audit finding 13/i,
-    'the four venue_feedback slots must keep pointing at the lookahead leak that ' +
-    'arms on the very day they stop being constant');
+  assert.match(block[1], /No lookahead: each row reads only the verified reports/,
+    'the four venue_feedback slots must keep saying which reports a row may read, ' +
+    'since that starts to matter on the day they stop being constant');
 });
 
 test('the dead-slot hatch defaults to require and is recorded in the artifact', () => {

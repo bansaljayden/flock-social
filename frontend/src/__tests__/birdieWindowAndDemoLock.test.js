@@ -776,7 +776,7 @@ describe('the memory marker in the transcript', () => {
     expect(trimAiHistory([...atBoundary, { role: 'user', text: 'next' }])[0].text).toBe('m1');
   });
 
-  test('none of the new Birdie copy carries an em dash (house rules A2/H18)', () => {
+  test('none of the new Birdie copy carries an em dash', () => {
     // App.js as a whole cannot be swept: the admin-only moderation console uses '—' as an
     // empty-value placeholder.
     const added = [
@@ -863,7 +863,7 @@ describe('the locked-forecast copy', () => {
   });
 
   test('it promises nothing that does not exist', () => {
-    // No price, no trial, no "unlimited", no "forever". house rule 5.
+    // No price, no trial, no "unlimited", no "forever".
     for (const claim of ['free trial', 'trial', 'forever', '$', 'unlimited', '/mo', 'per month', 'sign up free']) {
       expect(LOCKED_FORECAST_COPY.toLowerCase()).not.toContain(claim);
     }
@@ -875,7 +875,7 @@ describe('the locked-forecast copy', () => {
     }
   });
 
-  test('no em dash, anywhere in the new copy (house rules A2/H18)', () => {
+  test('no em dash, anywhere in the new copy', () => {
     expect(LOCKED_FORECAST_COPY).not.toMatch(/[—–]/);
   });
 

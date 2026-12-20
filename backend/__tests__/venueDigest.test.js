@@ -172,7 +172,7 @@ function assertNoInventedDigits(rendered, input) {
     assert.ok(
       allowed.includes(run),
       `rendered digest contains "${run}", which appears nowhere in the fact fixtures. ` +
-      'Every figure must come from a fact object (house rule 5; the Pro Tips precedent).'
+      'Every figure must come from a fact object.'
     );
   }
 }
@@ -315,7 +315,7 @@ test('no digit in the rendered digest is absent from the fixtures, both tiers, b
   }
 });
 
-test('no em dash anywhere in the rendered digest (house rule 1)', () => {
+test('no em dash anywhere in the rendered digest', () => {
   resetWorld();
   for (const tier of ['pro', 'premium']) {
     const input = { ...RENDER_INPUT_PRO, tier };

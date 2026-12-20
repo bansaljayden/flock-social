@@ -249,8 +249,8 @@ function weekdaysNamed(question) {
   return [...a.named];
 }
 
-// put today in; "besides tonight", "other than today", "the rest of the week after today"
-// leave it out.
+// Words that put today in. "Besides tonight", "other than today" and "the rest of the week after
+// today" leave it out (TODAY_LEFT_OUT below).
 const TODAY_W = "(?:today|tonight|this\\s+(?:evening|afternoon|morning))\\b(?!')";
 // "Not including tonight" leaves today out, and is read before the
 // "including" inside it.

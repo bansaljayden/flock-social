@@ -10,8 +10,7 @@
 //   the logs. See the [CHILD-SAFETY] line in moderateImage.
 const { Filter } = require('content-checker');
 
-// Text screening only. content-checker's hosted image endpoint pointed at
-// OpenModerator, which no longer exists; images go through Cloud Vision below.
+// Text screening only. Images go through Cloud Vision below.
 const filter = new Filter();
 
 // Text a map provider wrote is not text a person typed. The general list above refuses "Dick's

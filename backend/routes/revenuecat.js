@@ -28,15 +28,8 @@ function constantTimeEquals(presented, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-// CROSS-FILE, and it needs someone to close it: services/entitlements.js
-// paywallEnabled() warns when PAYWALL_ENABLED=true and the webhook secret is
-// missing — the "wall with no door in it" preflight — but it tests
-// `!process.env.REVENUECAT_WEBHOOK_SECRET`, raw. A blank or too-short value
-// looks SET to that check and unconfigured to this one, so the preflight would
-// stay quiet in exactly the case it exists to catch: metering every account
-// while no purchase can lift any of them. That file is not this audit's to edit;
-// the fix there is one line, calling this module's view of "configured" instead
-// of its own.
+// Anything shorter is treated as not set. Other files ask configuredSecret(), never the raw
+// variable, so a blank or short value reads the same everywhere.
 const MIN_SECRET_LENGTH = 16;
 
 // `Bearer` plus at least one space. Case-insensitive because the scheme name is
@@ -156,12 +149,8 @@ function isAnonymousSubscriber(value) {
   return typeof value === 'string' && ANONYMOUS_ID_RE.test(value.trim());
 }
 
-// This is the only field on this route that reaches a query as a SET rather than
-// as a single value, and it had no maximum of its own: the webhook parser in
-// server.js is 256KB, so `transferred_to` could carry tens of thousands of ids
-// and one request would rewrite is_premium on tens of thousands of rows. That
-// ceiling is not this route's to own, and it moves whenever somebody tunes the
-// parser for an unrelated reason.
+// The only field on this route that reaches a query as a set, so it has a maximum of its own: one
+// request must not rewrite is_premium on thousands of rows.
 const MAX_TRANSFER_IDS = 50;
 
 // How many Flock accounts one TRANSFER may re-read from RevenueCat, which is a different

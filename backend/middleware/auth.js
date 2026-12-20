@@ -128,24 +128,14 @@ const UNVERIFIED_DENY = [
   // 3. Flock membership — routes/flocks.js. Creating a flock makes you its
   //    first member, so it belongs on the list next to join and invite.
   { method: 'POST', pattern: /^\/api\/flocks$/ },
-  //    `rerun` is the "Do it again" door added with friend flock history: it
-  //    creates a NEW flock from an old one with the caller as an accepted
-  //    member, which is the same thing POST /api/flocks does and therefore the
-  //    same reason to be here. It mounts requireVerified explicitly in
-  //    routes/flocks.js, so it is gated today; what it was missing is the
-  //    SECOND gate the other four doors have. This list is the backstop for
-  //    exactly the case where a refactor drops a requireVerified from a
-  //    handler's argument list, and a door protected by one gate fails open
-  //    silently when that happens while the other four do not.
+  // `rerun` makes a new flock from an old one with the caller as its member. routes/flocks.js
+  // mounts requireVerified on all four; this list is the second gate, for a refactor that drops
+  // one.
   { method: 'POST', pattern: /^\/api\/flocks\/[^/]+\/(join|invite|invite-link|rerun)$/ },
-  //    The SECOND door into accepted membership, added with the invite-link
-  //    join (routes/guest.js POST /:token/join). It has to be on this list for
-  //    the same reason as the four above: POST /api/feedback is off the list only
-  //    because an unverified account cannot join a flock.
+  // Joining by invite link is the other way in (routes/guest.js POST /:token/join). POST
+  // /api/feedback is not listed only because an unverified account cannot join a flock.
   { method: 'POST', pattern: /^\/api\/guest\/[^/]+\/join$/ },
-  //    The venue side's two doors. Both mount requireVerified explicitly in
-  //    routes/venueProfile.js; this is the second gate every other door on
-  //    this list has, for the reason the header of this list gives.
+  // The venue side. routes/venueProfile.js mounts requireVerified on both; this is the second gate.
   { method: 'POST', pattern: /^\/api\/venue-profile$/ },
   { method: 'POST', pattern: /^\/api\/venue-profile\/request-verification$/ },
 ];

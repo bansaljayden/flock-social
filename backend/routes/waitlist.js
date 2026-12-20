@@ -49,9 +49,6 @@ function refundWaitlistSend() {
   if (dailySends.count > 0) dailySends.count -= 1;
 }
 
-// waitlist table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments.
-
 // POST /api/waitlist — no auth required
 router.post('/',
   // Shape first, for the whole body. `{"email": ["a@b.com"]}` satisfies

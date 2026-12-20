@@ -121,7 +121,7 @@ test('no em dash appears in the prompt itself, in any bracket or tier', () => {
   for (const { label, text } of everyPrompt()) {
     const bad = text.split('\n').filter((l) => /[—–]/.test(l));
     assert.deepStrictEqual(bad, [],
-      `house rule 1: em dash in the prompt (${label}):\n${bad.join('\n')}`);
+      `em dash in the prompt (${label}):\n${bad.join('\n')}`);
   }
   // And the instruction it is meant to be consistent with is still there.
   assert.match(adult(), /Never use em dashes/, 'the em dash instruction left the prompt');
@@ -159,7 +159,7 @@ test('a price is said the way a person says it, not as a field', () => {
 
 test('the negation-pivot cliche is banned', () => {
   assert.match(adult(), /No "it's not X, it's Y"/,
-    'house rules section B: the negation-pivot ban left the prompt');
+    'the negation-pivot ban left the prompt');
 });
 
 // The enforced floor on this app is 13 (utils/age.js MIN_AGE), so the age bracket is the
@@ -327,8 +327,6 @@ test('the rules about WHEN to call a tool survive', () => {
 });
 
 test('a quiet or seat-now ask is decided by the crowd numbers it already has', () => {
-  // with a chill vibe" checked two spots and sent them to the one at 79 over the one at
-  // 68, and "hungry.
   assert.match(adult(), /When they want it quiet, chill, or a seat right now, the crowd numbers and open tables you have decide the pick: never send them to the busier of two spots you checked, unless they want it right now and the quieter one is a mile or more farther by `distance_miles`\./);
 });
 

@@ -496,7 +496,7 @@ test('everything the form asks is answerable again in settings', () => {
 });
 
 test('the optional onboarding steps say they are optional', () => {
-  // house rules §G10: onboarding screens get a Skip, and a longer form needs it
+  // Onboarding screens get a Skip, and a longer form needs it
   // more than a short one did.
   assert.match(APP_JS, /const skippableSteps = new Set/, 'the intake steps lost their Skip');
 });

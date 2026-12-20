@@ -1632,17 +1632,10 @@ function buildVenueUnitEconomics(args = {}) {
 }
 
 // What licensing everything properly would add to the monthly cost, as data the money hub can
-// count. Flock is a commercial product, so a non-commercial plan is outside its terms.
-// `resolvedBy` is how the hub notices a fix: a code line above $0, an active bill that stands
-// in for it, or an active bill whose vendor matches. An exposure fixed in code leaves this
-// list with that change.
-//
-//   dicebear  2026-10-05, avatars drawn on our own server (WATCHLIST dicebear).
-//
-//   carto     2026-11-05, CARTO basemap tiles without a CARTO key. A release
-//             no longer falls back to them without its MapTiler key; only
-//             development builds do (frontend/src/components/map/
-//             keylessBasemap.js, WATCHLIST carto-basemaps).
+// count. A non-commercial plan does not cover a commercial product.
+// `resolvedBy` is how the hub notices a fix: a code line above $0, an active bill that stands in
+// for it, or an active bill whose vendor matches. An exposure fixed in code leaves this list with
+// that change.
 const LICENCE_EXPOSURES = [
   {
     id: 'maptiler',

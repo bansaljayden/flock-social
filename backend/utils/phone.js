@@ -1,8 +1,6 @@
-// Contact discovery is the only feature in this product that asks a user to
-// hand over other people's personal data. The people in an address book never
-// agreed to anything, most of them will never be Flock users, and a meaningful
-// share of the people holding the phone are 13 years old. So the rules are
-// stricter than "it works":
+// Contact discovery asks a user for other people's phone numbers, and those people never agreed to
+// anything. So only a number that is certainly valid matches, and what is compared is a keyed
+// digest, never the number.
 const crypto = require('crypto');
 
 // ITU-T E.164: at most 15 digits after the +.

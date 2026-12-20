@@ -666,7 +666,7 @@ describe('GuestInvite: the rebuilt screen', () => {
     const sizes = [...src.matchAll(/Icons\[[a-zA-Z.]+\]\([^,]+,\s*(\d+)\)/g)].map((m) => Number(m[1]));
     expect(sizes.length).toBeGreaterThan(0);
     for (const s of sizes) expect(s).toBeGreaterThanOrEqual(12);
-    // No emoji standing in for an icon (house rules H14).
+    // No emoji standing in for an icon.
     expect(src).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
   });
 
@@ -918,8 +918,7 @@ describe('invite-preview: the card the link draws in a group chat', () => {
   });
 
   test('no em dash reaches a preview card', () => {
-    // house rules A2 / H18, on the one surface where the copy is read by people
-    // who have never heard of the product.
+    // The one surface read by people who have never heard of the product.
     const html = preview.renderPage({
       title: 'Maya invited you to Friday Night Out',
       description: 'Fri, Jan 9 at 9:00 PM EST',

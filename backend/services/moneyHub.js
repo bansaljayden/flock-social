@@ -2663,9 +2663,8 @@ const SERVED_BAND_ACCURACY_SQL = `WITH served AS MATERIALIZED (
           AND t.collection_mode = 'realtime'
           AND t.label_source = 'live'
           AND t.observed_date IS NOT NULL
-          -- The label quarantine (services/labelQuarantine.json): a live row
-          -- dated inside a window was made by the provider from its forecast,
-          -- so a forecast checked against it is checked against a forecast.
+          -- The label quarantine (services/labelQuarantine.json): a live row dated inside a window
+          -- was made by the provider from its own forecast, so it cannot check one.
           AND NOT EXISTS (SELECT 1 FROM unnest($4::date[], $5::date[]) AS q(from_date, through_date)
                            WHERE t.observed_date BETWEEN q.from_date AND q.through_date)
           AND t.day_of_week = s.local_day

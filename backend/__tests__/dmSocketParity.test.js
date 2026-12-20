@@ -592,7 +592,7 @@ test('going offline is hidden from blocked users, exactly as arriving is', async
   assert.ok(offline, 'the rest of the flock still learns she left');
   assert.ok(
     offline.excepted && offline.excepted.includes('user:9'),
-    'member_joined has excluded blocked users since an earlier change; member_offline announced her by name'
+    'member_joined leaves blocked users out, and member_offline announced her by name'
   );
 });
 

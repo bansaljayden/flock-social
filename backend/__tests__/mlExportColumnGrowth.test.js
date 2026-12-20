@@ -34,13 +34,13 @@ const PREPARE_SRC = fs.readFileSync(PREPARE_PY_PATH, 'utf8');
 const exporter = require('../scripts/ml/train/export_training_data');
 
 const HEADER_COLUMNS = exporter.HEADER.split(',');
-const ROUND_20_COLUMNS = ['label_source', 'vendor_forecast_pct'];
+const LABEL_COLUMNS = ['label_source', 'vendor_forecast_pct'];
 // events_observed says whether a row's fourteen event columns are a measurement or
 // migration 006's defaults.
-const ROUND_25_COLUMNS = ['events_observed'];
-const NEW_COLUMNS = [...ROUND_20_COLUMNS, ...ROUND_25_COLUMNS];
+const EVENT_COLUMNS = ['events_observed'];
+const NEW_COLUMNS = [...LABEL_COLUMNS, ...EVENT_COLUMNS];
 
-const COLUMNS_BEFORE_ROUND_20 = [
+const FIRST_42_COLUMNS = [
   'venue_id',
   'day_of_week', 'hour', 'month', 'season',
   'is_holiday', 'is_school_break',
@@ -67,20 +67,20 @@ function pyStringList(source, name) {
 
 
 test('the contract grew to 48 by APPENDING, so no existing column moved', () => {
-  assert.equal(COLUMNS_BEFORE_ROUND_20.length, 42, 'the historical list is wrong');
+  assert.equal(FIRST_42_COLUMNS.length, 42, 'the historical list is wrong');
   assert.equal(HEADER_COLUMNS.length, 48,
-    'an earlier change added label_source and vendor_forecast_pct; an earlier change added events_observed; '
-    + 'migration 094 added live_hour_start, live_venue_open and live_local_time');
-  assert.deepEqual(HEADER_COLUMNS.slice(0, 42), COLUMNS_BEFORE_ROUND_20,
+    'the first 42, then label_source and vendor_forecast_pct, then events_observed, then '
+    + 'live_hour_start, live_venue_open and live_local_time (migration 094)');
+  assert.deepEqual(HEADER_COLUMNS.slice(0, 42), FIRST_42_COLUMNS,
     'the first 42 columns must be untouched, in their original order. A count check ' +
     'cannot tell a reorder from a clean addition, and the CSV is consumed positionally ' +
     'by anything that reads it without a header.');
-  assert.deepEqual(HEADER_COLUMNS.slice(42, 44), ROUND_20_COLUMNS,
-    'the two an earlier change columns must keep indices 42 and 43. An earlier change appended AFTER them ' +
-    'for the same reason an earlier change appended after the original 42.');
-  assert.deepEqual(HEADER_COLUMNS.slice(44, 45), ROUND_25_COLUMNS);
+  assert.deepEqual(HEADER_COLUMNS.slice(42, 44), LABEL_COLUMNS,
+    'label_source and vendor_forecast_pct must keep indices 42 and 43: a new column is ' +
+    'appended after the ones already there, never put between them.');
+  assert.deepEqual(HEADER_COLUMNS.slice(44, 45), EVENT_COLUMNS);
   assert.deepEqual(HEADER_COLUMNS.slice(45), ['live_hour_start', 'live_venue_open', 'live_local_time'],
-    'migration 094 appended its three after an earlier change, on the same terms');
+    'migration 094 appended its three after events_observed, on the same terms');
 });
 
 test('prepare_features.py declares the identical 48, in the identical order', () => {
@@ -562,7 +562,7 @@ def attempt(name, fn):
 good_path = FIX / 'good.csv'
 good = pd.read_csv(good_path)
 
-# 1. A pre-round-20 CSV must be refused BY NAME.
+# 1. A 42-column CSV must be refused BY NAME.
 stale_path = FIX / 'stale.csv'
 stale = pd.read_csv(stale_path)
 attempt('stale_refusal',
@@ -642,7 +642,7 @@ test('prepare_features.py, run for real', {
         'interpreter, which is the list that will actually be enforced');
     });
 
-    await t.test('a pre-round-20 CSV is refused, naming both missing columns', () => {
+    await t.test('a 42-column CSV is refused, naming both missing columns', () => {
       assert.equal(rep.stale_refusal.raised, 'CorpusContractError',
         'a 42-column CSV must not be accepted. The two new columns are CARRIED, so such ' +
         'a file would train perfectly well — which is exactly why it has to stop here: ' +
@@ -652,7 +652,7 @@ test('prepare_features.py, run for real', {
           `the refusal does not name ${c}. "Missing 2 columns" sends the reader looking; ` +
           'naming them ends the search.');
       }
-      assert.ok(/44/.test(rep.stale_refusal.message),
+      assert.ok(rep.stale_refusal.message.includes(`the current exporter writes ${HEADER_COLUMNS.length}.`),
         'the message must state the contract width the exporter writes');
       assert.equal(rep.good_accepted.raised, null,
         'the current export must pass its own contract check');
@@ -678,7 +678,7 @@ test('prepare_features.py, run for real', {
         'vendor_forecast_pct equals busyness_pct on every forecast-sourced row, so as a ' +
         'raw feature it is the label. It is also empty on 100% of the corpus today, ' +
         'which would make it the twelfth dead slot of 106.');
-      assert.equal(f.label_provenance_is_a_feature, false, 'unchanged from an earlier change');
+      assert.equal(f.label_provenance_is_a_feature, false, 'label_provenance became a feature');
       assert.equal(f.events_observed_is_a_feature, false,
         'events_observed is empty on all 3,912,357 pre-045 rows, so today it is a dead ' +
         'slot; on the day it carries data it is a proxy for which cities Ticketmaster ' +
@@ -718,7 +718,7 @@ test('prepare_features.py, run for real', {
         assert.equal(rep[name].raised, 'CorpusContractError',
           `${name}: the run continued. Every one of these is silent if ignored — an ` +
           "out-of-domain label_source simply reappears as 'unknown' and rejoins the " +
-          'weight-1.0 pool, which is the defect an earlier change was written about.');
+          'weight-1.0 pool.');
         assert.match(rep[name].message, re, `${name}: the message does not name the problem`);
       }
     });

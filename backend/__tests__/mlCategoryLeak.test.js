@@ -194,7 +194,7 @@ test('RETRAIN.md warns off the disproved formulation instead of just naming the 
 test('the category guards are intact', () => {
   assert.equal((PREPARE_PY.match(/def serving_population_mask\(/g) || []).length, 1,
     'serving_population_mask must remain the SINGLE definition of the population '
-    + 'production scores with the model (audit finding 6)');
+    + 'production scores with the model');
   assert.match(QUICK_EVAL_PY, /from prepare_features import[^\n]*serving_population_mask/,
     'quick_eval.py must import it rather than re-implementing the gate slice');
 
@@ -202,10 +202,9 @@ test('the category guards are intact', () => {
   assert.ok(exportBlock, 'EXPORT_COLUMNS must still be a literal list');
   const cols = [...exportBlock[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   assert.equal(cols.length, 48,
-    'the export contract is 48 columns: an earlier change appended label_source and '
-    + 'vendor_forecast_pct, an earlier change appended events_observed, migration 094 the '
-    + 'three live-answer columns; an earlier change must not '
-    + 'have added or dropped one');
+    'the export contract is 48 columns: the first 42, then label_source and '
+    + 'vendor_forecast_pct, then events_observed, then the three live-answer '
+    + 'columns of migration 094');
   assert.ok(cols.includes('venue_id') && cols.includes('label_provenance'),
     'venue_id drives the baseline smoothing and label_provenance drives the '
     + 'vendor-forecast sample weight');
@@ -215,5 +214,5 @@ test('the category guards are intact', () => {
   assert.match(PREPARE_PY, /raise CorpusContractError\(\s*f'\{stats\["rows_without_month"\]\} rows/,
     'prepare_features.py must keep REFUSING rows with no usable month/season rather '
     + 'than filling them with zeros — month=0 with all four season one-hots at 0 is '
-    + 'a point inference can never produce (audit finding 5)');
+    + 'a point inference can never produce');
 });

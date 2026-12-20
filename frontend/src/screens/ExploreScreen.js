@@ -138,11 +138,8 @@ export default function ExploreScreen({
   // '' for the places around a point.
   pinsFor = '',
 }) {
-  // Which event's details were asked for last. Open one event's Details, close
-  // it, open another's, and the first answer used to merge into the second
-  // card, its error to land there, and its finally to take the second card's
-  // spinner down. Each read writes only while it is
-  // still the newest one.
+  // Which event's details were asked for last. Each read writes only while it is still the newest
+  // one.
   const eventDetailAskRef = React.useRef(0);
 
   const [eventsDrawerHeld, setEventsDrawerHeld] = React.useState(false);
@@ -236,18 +233,9 @@ export default function ExploreScreen({
         </div>
       </div>
 
-      {/* Why the map is empty, when it is. */}
-      {/* Location services is off, said on the screen the setting governs. */}
-      {/*
-          One row for the whole wait. A first run used to stack two: a ring
-          over "Finding venues near you..." on top of this sentence, both
-          for the device's fix, and then nothing at all for the venue search
-          that runs once the fix lands (loadVenuesAtLocation), so the map sat
-          empty and silent for that round trip. This row says which half is
-          running and stays until the venues are on the map
-          (mapVenuesLoaded), a refusal or a failure taking over in the rows
-          below. Nothing is drawn on the map meanwhile: a pin is a claim
-          about a place, and there is no place yet. */}
+      {/* Why the map is empty, when it is. This row covers the whole wait, the device's fix and
+          then the venue search (mapVenuesLoaded). Location being off, a refusal or a failure has
+          its own row below. */}
       {(locationLoading || (locationEnabled && !!userLocation && !mapVenuesLoaded && !locationError && !venueLoadError)) && (
         <div style={{ position: 'relative', zIndex: 25, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span style={{ flexShrink: 0, display: 'flex' }}>{Icons.mapPin('var(--text-tertiary)', 16)}</span>
@@ -597,8 +585,7 @@ export default function ExploreScreen({
 
           {/* Events list */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px 80px' }}>
-            {/* The cards that are coming, in the card's own shape (the
-                event map below), where a ring and a sentence used to sit. */}
+            {/* The cards that are coming, in the card's own shape (the event map below). */}
             {featuredEventsLoading && (
               <SkeletonStatus label="Finding events near you">
                 <EventCardSkeleton />

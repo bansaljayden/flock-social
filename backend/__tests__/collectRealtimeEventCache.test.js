@@ -551,9 +551,9 @@ test('a venue asked for on its own is asked about the same moment', async () => 
     asked.push([lat, lon, radiusKm, at]);
     return { observed: true, event_nearby: false };
   };
-  // An event module without the shared-query parts,
+  // An event module without the shared-query parts.
   await createEventLookup({ fetchPage: null, perVenue }).lookup(39.95, -75.16, started);
-  // and a venue with no usable position, which has no cell.
+  // A venue with no usable position has no cell.
   const clock = virtualClock(ANSWER_LANDED);
   await clock.run(lookupWith(clock, discovery(clock, []), { perVenue }).lookup(null, null, started));
   assert.deepStrictEqual(asked, [

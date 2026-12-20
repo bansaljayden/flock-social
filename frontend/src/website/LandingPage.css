@@ -594,11 +594,8 @@
 .lpd-stage button:focus-visible {
   outline-color: var(--steel);
 }
-/* The menu button sits inside the row now, clear of the viewport's edges, so
-   its ring is the bar's ordinary --steel-lift ring on navy (the rule above),
-   drawn outside like every other control. It used to be pinned to the corner,
-   where an outside ring fell off the screen on two sides and had to be drawn
-   inside instead. The offset is trimmed so the ring hugs the rounded button. */
+/* The menu button's ring is the bar's --steel-lift ring on navy (the rule above), drawn outside and
+   trimmed to hug the rounded button. */
 .lp-nav .lp-menu-btn:focus-visible { outline-offset: 1px; }
 
 /* ============ sections ============ */
@@ -935,9 +932,6 @@ html:has(.lp) body { overflow-x: clip; }
   .lp-reel-item.is-turned .lp-flux-view.is-front { transform: none; }
 }
 
-/* .lp-chip / .lp-chip-quiet / .lp-chip-mid / .lp-chip-steel deleted: no markup
-   has used them since the vignettes were replaced. */
-
 /* ============ real app screenshots ============ */
 
 .lp-shot {
@@ -953,7 +947,6 @@ html:has(.lp) body { overflow-x: clip; }
 /* The home screen leads the reel (HeroReel.js), the same whole card as the rest, drawn
    from the files the / preload names. */
 .lp-shot-hero { aspect-ratio: 390 / 844; object-fit: cover; }
-/* .lp-media-pair deleted: unused. */
 
 /* ============ the turn (problem → answer) ============ */
 
@@ -1253,22 +1246,13 @@ html:has(.lp) body { overflow-x: clip; }
    so the row's space-between never strands it in the middle. */
 .lp-footer-tm { flex-basis: 100%; }
 
-/* On touch devices every footer link becomes its own ≥44px row: the padding
-   replaces the grid gap, so the rhythm loosens rather than doubles. Same for
-   the map's zoom buttons, which ship from MapLibre at 29px.
-
-   The width clause is not redundant with `pointer: coarse`. A device reports
-   its PRIMARY pointer, so a touchscreen laptop, a phone browser in desktop
-   mode, and anything driving the page through a remote/emulator all report
-   `fine` and used to get 19px rows in the footer. Measured at 320px before
-   this: eleven footer links at 19px tall. Either condition is enough. */
+/* Touch targets: every footer link and map zoom button is at least 44px. The width clause covers
+   touch devices that report a fine pointer, such as a touchscreen laptop. */
 @media (pointer: coarse), (max-width: 820px) {
   .lp-footer ul { gap: 0 22px; }
   .lp-footer ul a { display: inline-block; padding: 13px 0; }
   .lpd-map .maplibregl-ctrl-group button { width: 44px; height: 44px; }
 }
-
-/* .lp-grid / .lp-card deleted with the "In the app" section they belonged to. */
 
 .lp-hero-in { position: relative; z-index: 1; }
 .lp-hero-video {
@@ -1359,8 +1343,6 @@ html:has(.lp) body { overflow-x: clip; }
 }
 .lp-cta-in { max-width: 720px; }
 .lp-cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
-/* .lp-cta-divider deleted: unused. .lp-form's submit states went with the
-   waitlist form, 2026-11-05. */
 
 /* ============ motion ============ */
 

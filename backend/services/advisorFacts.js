@@ -93,7 +93,7 @@ function externalText(value, { max = EXTERNAL_TEXT_MAX } = {}) {
   for (const ch of String(value)) {
     const cp = ch.codePointAt(0);
     if (isInvisibleCp(cp)) continue;                      // dropped outright
-    if (DASH_CODEPOINTS.has(cp)) { s += '-'; continue; }  // house rule 1, no throw
+    if (DASH_CODEPOINTS.has(cp)) { s += '-'; continue; }  // swapped, not refused
     if (isControlCp(cp)) { s += ' '; continue; }
     if (ch === '{' || ch === '}') continue;               // never imitate {{fact:id}}
     s += ch;
@@ -271,10 +271,7 @@ function stripOrderingFact(you, competitor, now = new Date()) {
 
 // ─── Corpus gating ───────────────────────────────────────────────────────────
 
-/**
- * null when model-backed facts may be built; otherwise the refusal that IS the main
- * screen for the modal case.
- */
+/** Null when model-backed facts may be built, otherwise the refusal to show in their place. */
 function corpusGate(profile) {
   if (venueCorpus.hasModelBackedData(profile)) return null;
   const status = profile?.corpus_status;
@@ -732,8 +729,6 @@ function isShutDay(entry) {
   return isRefusal(entry) && /^refuse_peak_\d{4}-\d{2}-\d{2}$/.test(entry.id) && SHUT_DAY_REASON.test(entry.reason);
 }
 
-// under the dashboard's own Week Ahead card, which read Sat 74, Sun 45, Mon 48, Tue 48,
-// Wed 48, Thu 64.
 const { KIND_FORECAST_SOURCE, KIND_FORECAST } = require('./kindForecast');
 
 // The card's day labels ('Sat', from toLocaleDateString), as the forecast writes a
@@ -996,13 +991,8 @@ function saidAs(fact, name) {
   };
 }
 
-// A day past the week ahead is said to be. "How busy will
-// next Monday be?" asked on a Monday, "Friday next week" asked on a Monday and
-// "the Friday after next" ask about a day the seven days of the forecast do
-// not hold. The week's answer used to stand in for it, with the week's day of
-// that name taken out, which could leave "the busiest day this week" naming
-// the wrong day. The answer now says the day is past the forecast and when it
-// comes into it, as the refusal for a next weekend it holds none of does.
+// A day past the week ahead is said to be, with when it comes into the forecast. This week's day of
+// the same name never stands in for it.
 function dayPastForecastRefusal({ day, comesIn = null }) {
   return makeRefusal({
     id: 'refuse_day_past_forecast',

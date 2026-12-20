@@ -44,14 +44,12 @@ script's scratch directory. Nothing in train/ or models/ is written.
         rows come only from held-out venues, so venue_id is strictly disjoint
         and no venue-hour cell can appear on both sides.
 
-        An earlier change of this script kept the held-out venues' WEEKLY rows in
-        training, on the argument that a weekly label IS the baseline
-        production already holds for any servable venue, so it transmits
-        nothing new. That argument is probably right and the bias it could
-        introduce runs AGAINST the model (a weekly row teaches delta = 0 on
-        that venue's feature vector). It was dropped anyway, because it makes
-        the disjointness claim an argument instead of an assertion, and an
-        argument is not a proof. The cost is that the venue split fits on ~20%
+        The held-out venues' WEEKLY rows go too. A weekly label IS the baseline
+        production already holds for any servable venue, so keeping them would
+        probably transmit nothing new, and the bias it could introduce runs
+        AGAINST the model (a weekly row teaches delta = 0 on that venue's
+        feature vector). Dropping them makes the disjointness an assertion
+        instead of an argument. The cost is that the venue split fits on ~20%
         fewer rows than the date split, so a slice of its gap to the date split
         is training-set size, not venue familiarity. Held-out venues still have
         a baseline to reconstruct against: baselines come from the export's SQL

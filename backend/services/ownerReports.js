@@ -45,47 +45,16 @@ function strikeCountSql(placeRef) {
 const LIVE_OWNER_REPORTS_SQL = `
   SELECT DISTINCT ON (r.google_place_id)
          r.id, r.google_place_id, r.busy_percent, r.created_at, r.diverged,
-         -- The owner's OWN word for their room, carried on the row that is
-         -- already being read, so the consumer surfaces get the same first
-         -- link of the attribution chain the dashboard has (routes/
-         -- venueDashboard.js attributionCategory). Before this the card, the
-         -- vote list and the alternatives list could only infer the noun from
-         -- Google's types, so a venue Google types thinly fell back to the
-         -- generic word on the card while its own dashboard printed the
-         -- specific one: the two-surfaces-disagree shape, in the one field
-         -- whose entire job is being exactly right about whose claim the
-         -- number is.
-         -- Free: the join below replaces an EXISTS over the same row.
+         -- The owner's own word for their room, so the card, the vote list and the alternatives use
+         -- the same noun as the dashboard (routes/venueDashboard.js attributionCategory).
          vp.category AS profile_category,
-         -- WHEN THIS VENUE'S CURRENT ASSERTION BEGAN, which is not the same
-         -- question as when this row was written.
-         --
-         -- The strike needs contemporaneous evidence (an earlier change above), and
-         -- "contemporaneous" used to mean "after r.created_at". Since only the
-         -- newest row per place is ever read, that made the write path a reset
-         -- button: routes/venueDashboard.js allows one reading a minute, 48 a
-         -- day, so an owner holding the same false number up could re-post it
-         -- and every report filed against the reading it replaced fell outside
-         -- the window, permanently, because the superseded row is never read
-         -- again. The evidence window collapsed to the gap between re-posts.
-         --
-         -- So the window starts where the ASSERTION starts. A prior row counts
-         -- as the same assertion when it says materially the same thing: the
-         -- file's own definition of material is OWNER_DIVERGENCE_POINTS, the
-         -- gap above which two numbers are a disagreement rather than a
-         -- rounding difference. Post 95, re-post 95, re-post 93: one assertion,
-         -- one window, and the reports filed at any point in it all count.
-         -- Change the number by more than that and it is a different claim
-         -- about the room, which starts its own window. That is the honest
-         -- correction, and it is recognised by what the owner said rather than
-         -- by how fast they said it.
-         --
-         -- No retracted predicate here, deliberately. Retraction takes the
-         -- number down, which is the remedy and stays free, but it must not
-         -- also wipe what the room said while the number was up: retract 95
-         -- and re-post 95 a minute later and the retracted row still anchors
-         -- the window. Bounded to one TTL back, so the evidence window is the
-         -- nominal life of a reading no matter how often it was re-posted.
+         -- When this venue's current ASSERTION began, which is not when this row was written. Only
+         -- the newest row per place is read, so without this an owner holding up a false number
+         -- could re-post it and drop every report filed against it.
+         -- A prior row is the same assertion when the two numbers are within
+         -- OWNER_DIVERGENCE_POINTS. A bigger change is a new claim with its own window. Retracted
+         -- rows count too: retracting and re-posting must not wipe what the room said. Bounded to
+         -- one TTL back.
          COALESCE((
            SELECT MIN(p.created_at)
              FROM venue_owner_reports p
@@ -94,13 +63,9 @@ const LIVE_OWNER_REPORTS_SQL = `
               AND p.created_at > r.created_at - INTERVAL '90 minutes'
               AND ABS(p.busy_percent - r.busy_percent) <= ${OWNER_DIVERGENCE_POINTS}
          ), r.created_at) AS assertion_since,
-         -- WHAT WAS ON SCREEN WHEN EACH CARRIED REPORT WAS FILED: every reading
-         -- this venue posted inside one reading's life up to this one, whatever
-         -- its number. The assertion walk above can reach back past a number
-         -- that agreed with the room (40, then 55, 60, 65 as the room fills),
-         -- and a report says how far off the reading it was filed against
-         -- was, not the next one. contemporaneousReports uses this to judge
-         -- each carried report against its own reading.
+         -- What was on screen when each carried report was filed: every reading this venue posted
+         -- inside one reading's life, whatever its number. contemporaneousReports judges each
+         -- report against the reading it was filed against, not the next one.
          COALESCE((
            SELECT json_agg(json_build_object('created_at', p.created_at, 'busy_percent', p.busy_percent))
              FROM venue_owner_reports p
@@ -113,9 +78,7 @@ const LIVE_OWNER_REPORTS_SQL = `
       ON vp.user_id = r.venue_user_id
      AND vp.google_place_id = r.google_place_id
      AND vp.verified = true
-    -- A banned owner's live number stops overriding the crowd score the
-    -- moment the ban lands, not up to ninety minutes later (venue-owner
-    -- audit, 2026-09-05; see the promotions read in routes/venueDashboard.js).
+    -- A banned owner's live number stops overriding the crowd score the moment the ban lands.
     JOIN users ou ON ou.id = vp.user_id AND ou.is_banned IS NOT TRUE
    WHERE r.google_place_id = ANY($1::text[])
      AND r.retracted = false

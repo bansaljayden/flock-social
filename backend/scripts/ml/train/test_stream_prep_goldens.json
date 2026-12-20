@@ -42,7 +42,7 @@
    "features_train.pkl:weather_observed": "a061317285ea1c4f2d7362f75ff2762abee963c439a0cdc02c0c19059838df2e",
    "features_train.pkl:y": "13cde5356a3e91b02af8960271f090e5df27be08eb74b977ec1b5ebd73305e4f",
    "features_train.pkl:y_actual": "3c753db9151c03f5e0821c3413aee7b447a2eb759f114bce5df0d6bd30052f3f",
-   "model_metadata.json": "ea119cbb41810604e2b0cb4c117bb2ba67b5dd7bb2617b8fb42cb01271352d69"
+   "model_metadata.json": "187f0521ec72cc47e6affd23e83a5e034b8216d74a666d34b2b7a3ddf7251f69"
   },
   "cold_refit": {
    "features_holdout.pkl:X": "f8cdf5535cdcfacbbca78d9167bda69fb5c73a74bd52e83fac850cda63401abe",
@@ -78,7 +78,7 @@
    "features_train.pkl:weather_observed": "514ce8b58b293c68abf51ce08681b968b39a8223ac18937a5181184f40937120",
    "features_train.pkl:y": "7486e4adb4baefe0c8e16c8f80ddf3b9026d928b1e8eaea5621152d40b2e23f9",
    "features_train.pkl:y_actual": "c478c3150d58047ed9d7363fb097dbde329a616696f1db92c96c9a33865effac",
-   "model_metadata.json": "e83d89ae7a922b0ea5b3310aab50e37ca215fa38ded1581a09c8f2ad82854e14"
+   "model_metadata.json": "3743decc19b63da2073b54bb1897d2725dfd435b869d7a58514e20aa68c53611"
   },
   "late": {
    "features_holdout.pkl:X": "8c0c6c3ade36ef73d5e4f065d60a903cc2a873276d598c8d358d220dcf176713",
@@ -114,7 +114,7 @@
    "features_train.pkl:weather_observed": "5fff60e583ef7eb7a373dafcbadb0d5fb7b97677cb820c69a2d8ba6723b573fe",
    "features_train.pkl:y": "41f61ee5b43568b77ce92ca2e28726cf3a1296038b4684b8739a98298e2a437b",
    "features_train.pkl:y_actual": "bcd68bc89f59dae05577b0e27aba5cd6ff1ff264e9c3d38ce2b1e3141430eaca",
-   "model_metadata.json": "a560367b41d6381d70afb56c44eb144c2fb501b8318c44f508a1122157f8085a"
+   "model_metadata.json": "eaa9ffe871e4838c48afa5681b40d752858298769df24ac5c300ac80458aa1f7"
   },
   "warm": {
    "features_holdout.pkl:X": "702437bb9de774a163091f305ab45c2290617651e91f402edde1159394411130",
@@ -150,7 +150,7 @@
    "features_train.pkl:weather_observed": "a061317285ea1c4f2d7362f75ff2762abee963c439a0cdc02c0c19059838df2e",
    "features_train.pkl:y": "13cde5356a3e91b02af8960271f090e5df27be08eb74b977ec1b5ebd73305e4f",
    "features_train.pkl:y_actual": "3c753db9151c03f5e0821c3413aee7b447a2eb759f114bce5df0d6bd30052f3f",
-   "model_metadata.json": "58c236ef0fb1b083abd25b6ec8c57c3f8b466392d394c7ca13757ca92b2ab986"
+   "model_metadata.json": "c1437de98e3d48cc36bc22f80750cfed55f691162e18923025626489cf2f83be"
   }
  }
 }

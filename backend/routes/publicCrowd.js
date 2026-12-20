@@ -379,14 +379,8 @@ function withAge(card) {
   return { ...card, age_ms: Math.max(0, Date.now() - card.as_of) };
 }
 
-// This file had NO gate. When PAYWALL_ENABLED goes true, an account that has
-// spent its ten monthly forecasts gets `bestTime: null, hourly: []` from
-// GET /api/crowd/:placeId (see the gate in routes/crowd.js) while THIS
-// endpoint — no auth, no account, no meter, a URL anyone can curl — kept
-// handing out the same venue's best time, peak window and 12-hour curve. That
-// is not a leak around the edge of the paywall, it is a cheaper door than the
-// paid one, and it would have made PAYWALL-DECISION.md an argument about a
-// meter nobody had to touch.
+// There is no account here to meter, so with the paywall on this endpoint withholds the same
+// forecast fields GET /api/crowd/:placeId withholds from an account that has spent its month.
 const DEMO_LOCKED_FORECAST = Object.freeze({
   best_time: null,
   best_hour: null,
@@ -401,12 +395,9 @@ function gateDemoCard(card) {
   return { ...card, ...DEMO_LOCKED_FORECAST, forecast_locked: true };
 }
 
-// The app covers the live level once a free account has spent its thirty
-// venues for the month (routes/crowd.js lockedCard and crowdVisibility). This
-// demo went on printing it for any venue to anyone, so an account at its limit
-// could sign out and read the map here instead: allowDemo above allows 20
-// requests an address an hour, and a cache HIT never consults it at all, which
-// left hundreds of venues a day behind a door with no meter on it.
+// The app covers the live level once a free account has spent its thirty venues for the month
+// (routes/crowd.js lockedCard and crowdVisibility). The demo has no account to count, so an address
+// gets this many venues a day.
 const DEMO_FREE_VENUES = 3;
 const REVEAL_MAX_ENTRIES = 5000;
 const REVEAL_LOW_WATER = Math.floor(REVEAL_MAX_ENTRIES * 0.9);
@@ -727,7 +718,7 @@ router.get('/demo/venue/:placeId',
             'X-Goog-Api-Key': API_KEY,
             'X-Goog-FieldMask': PLACE_FIELDS.replaceAll('places.', ''),
           },
-          signal: upstreamSignal('places'), // an earlier change
+          signal: upstreamSignal('places'),
         });
       } catch (netErr) {
         console.error('[PublicDemo] Places details unreachable:', netErr.message);
@@ -785,10 +776,7 @@ module.exports.__testables = {
   clockFor, withAge, buildCard, toVenueShape, gateDemoCard, presentCard, presentArea,
   mayShowCrowd, evictDemoReveals, demoReveals, resetDemoRevealsForTest,
   coverDemoCard, coverDemoPin, DEMO_FREE_VENUES, REVEAL_MAX_ENTRIES, REVEAL_LOW_WATER,
-  // The abuse-limit internals, so __tests__/publicDemoAbuse.test.js
-  // can pin the eviction ORDER and the ceilings on a seeded map instead of
-  // trusting the comments above (documented-but-untested is how the clear()
-  // guard shipped in the first place).
+  // The abuse-limit internals, for __tests__/publicDemoAbuse.test.js.
   allowDemo, evictIpHits, ipHits, setCache, getCache, cache,
   visitorKey, relayVerdict, RELAY_MAX_SKEW_S,
   resetDemoLimitsForTest,

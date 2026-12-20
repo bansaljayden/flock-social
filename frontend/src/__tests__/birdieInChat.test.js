@@ -1,5 +1,4 @@
-// Birdie is present in the flock chat. From the TestFlight note of
-// 2026-08-21; wired 2026-09-04. Source contracts.
+// Birdie is present in the flock chat. Source contracts.
 const fs = require('fs');
 const path = require('path');
 

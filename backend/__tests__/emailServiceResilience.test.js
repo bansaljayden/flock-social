@@ -256,7 +256,7 @@ test('deadline: every send carries an abort signal so an outage cannot park the 
       await emailService.sendVerificationEmail({ to: 'a@b.co', name: 'A', link: emailService.verificationLink('t'), hours: 24 });
       assert.strictEqual(r.sends.length, 1);
       assert.ok(r.sends[0].options && r.sends[0].options.signal instanceof AbortSignal,
-        'an earlier change: an undeadlined send parks an Express connection and a pg slot');
+        'a send with no deadline parks an Express connection and a pg slot');
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
@@ -386,7 +386,7 @@ async function renderAllTemplates() {
 
 test('copy: no em dashes, no marketing cliches, in any subject or body', async () => {
   const banned = [
-    /—/,                    // em dash — the first law in house rules
+    /—/,                    // em dash
     /seamless/i, /effortless/i, /unlock/i, /supercharge/i, /empower/i,
     /revolutioni[sz]e/i, /game.chang/i, /elevate your/i,
     /personali[sz]e your experience/i,

@@ -80,8 +80,7 @@ function hasEnoughData({ known, reviews }) {
 // an alert out can never disagree with the sentence it produces.
 const PEAK_SCORE = 75;
 
-//     It never names Flock Pro, an upgrade, a price, an offer, or anything
-//     else with a seller behind it.
+// The copy never names Flock Pro, a price, an offer or anything else being sold.
 
 // The forecast's first entry is the hour already in progress.
 function pickPeak(forecast) {

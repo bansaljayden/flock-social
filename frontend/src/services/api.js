@@ -23,13 +23,9 @@ import { clearFlockDrafts } from '../lib/flockDrafts';
 // A Google photo link in a reply is read as no avatar (lib/avatarImage.js). See parseBody.
 import { withoutGooglePhotoLinks } from '../lib/avatarImage';
 
-// api.flockcorp.com, not the up.railway.app domain, since 2026-08-27: school
-// and work network filters block *.railway.app wholesale while allowing this
-// brand's own domain, which took the entire app down on exactly the machines
-// students use (a school laptop). Same Railway service behind both
-// names; the old domain stays valid so builds shipped before the flip keep
-// working. The Apple sign-in redirectURI deliberately still uses the railway
-// domain because that exact URI is registered in the Apple portal.
+// api.flockcorp.com, because school and work filters block *.railway.app. The old domain still
+// answers, for older builds. The Apple sign-in redirectURI keeps it too: that exact URI is
+// registered in the Apple portal.
 const BASE_URL = process.env.REACT_APP_API_URL || 'https://api.flockcorp.com';
 
 // Analytics — a tracking failure must never break a real request.
@@ -65,21 +61,9 @@ function track(event, props) {
   withPostHog((posthog) => posthog.capture(event, props));
 }
 
-/*
-   A step finishing is half a funnel.
+// Event rules: a guest and a member answering an invite are the same event, told apart by
+// `surface`. A budget amount is never sent.
 
-     * Half the funnel happened to people with no account and to venue owners,
-       and neither was recorded. The guest invite page (website/GuestInvite.js)
-       is how this product spreads and went dark after invite_link_opened; the
-       venue and Roost surfaces, which are the whole revenue story, had no
-       instrumentation at all. A guest answering an invite is the SAME step as
-       a member answering one, so it is the same event name with `surface`
-       naming the door, not a second name that would split every answer rate
-       in two.
-
-     * a budget amount. The server does not hand a person's number to their own
-       friends (backend/routes/budget.js); it is not going to a vendor either.
-*/
 // Cleared by the sign-out wipe, so it never outlives the session it names.
 let signedInUserId = null;
 
@@ -118,19 +102,13 @@ export function identifySignedInUser() {
   withPostHog((posthog) => posthog.identify(id));
 }
 
-/*
-   The app asks no analytics question on screen. Signed-in product analytics,
-   the screen views and the short list of events in this file, tied to the
-   account number, is part of the service a person agrees to at signup, and
-   the account can switch it off in Settings ("Share usage analytics"). The
-   answer lives on the server (users.analytics_opt_out, migration 111), so a
-   sign-out, a reinstall or another phone cannot lose it.
-
-     * the answer is on: PostHog is started (index.js, with NOTHING stored on
-       the device unless this browser holds an explicit yes from the
-       website's bar), the account is named by its number, then the held
-       captures go, then everything after them.
-*/
+/* The app asks no analytics question on screen. Signed-in product analytics (screen views and the
+   events in this file, tied to the account number) is part of the service agreed to at signup, and
+   Settings can turn it off ("Share usage analytics"). The answer lives on the server
+   (users.analytics_opt_out, migration 111), so a sign-out, a reinstall or another phone cannot lose
+   it.
+   When it is on, PostHog starts (index.js), the account is named by its number, and the held
+   captures go first. */
 const ACCOUNT_ANALYTICS_PATH = '/api/users/me/analytics';
 const HELD_FOR_ACCOUNT_MAX = 50;
 // { account, optOut } once the server has answered for the signed-in account.
@@ -480,16 +458,9 @@ function endNativePurchasesSession() {
 export const RESET_DONE_KEY = 'flock_password_reset_done';
 
 /**
- * A stash written before the token ran out is that session's and goes with it.
- *
- * website/GuestInvite.js writes flock_pending_invite, and keeps the guest
- * identity it names under flock_guest_<link token>, seconds before it sends
- * somebody to /app or /signup to join a plan. When that browser still holds a
- * token that expired days ago (24h, and nothing renews it), the boot's first
- * request answers 401 and the sweep used to take the invite with it. The
- * person signed in and landed on the Nest with nothing said about the plan
- * they had just tapped Join on, and the answer they gave as a guest could no
- * longer be retired by the join, so they were counted twice.
+ * The invite handoff, which website/GuestInvite.js writes just before sending somebody to sign in,
+ * survives the 401 sweep when it was written after the old token ran out. One written before that
+ * belongs to the expired session and goes with it.
  */
 const INVITE_HANDOFF_KEY = 'flock_pending_invite';
 // A friend's code from the /add/ page, waiting for the same sign-in (lib/friendCode.js).
@@ -789,19 +760,11 @@ function handleSessionExpiry(endpoint, hadToken, data) {
 }
 
 /**
- * Renewing the session — read before changing anything about the token.
- *
- * The access token lives 24 hours and nothing used to renew it, so every user
- * was signed out a day after signing in: in the middle of a chat, when the
- * server's socket recheck found the token expired, or at the next launch,
- * when GET /api/auth/me answered 401. A sign-in now also returns a refresh
- * credential, and POST /api/auth/refresh trades it for a new access token and
- * a new credential (backend/services/refreshTokens.js has the server's rules).
- *
- * The renewed token is the SAME sign-in (lib/sessionIdentity.js): same account,
- * same auth_time. 'flock-token-refreshed' tells services/socket.js to re-dial
- * with it, keeping every room, before the server's recheck finds the old one
- * expired.
+ * Renewing the session. The access token lives 24 hours. A sign-in also returns a refresh
+ * credential, which POST /api/auth/refresh trades for a new token and a new credential
+ * (backend/services/refreshTokens.js).
+ * The renewed token is the same sign-in (lib/sessionIdentity.js). 'flock-token-refreshed' tells
+ * services/socket.js to re-dial with it before the server finds the old one expired.
  */
 const RENEW_AHEAD_S = 6 * 60 * 60;
 // A floor under how often a renewal is attempted ahead of time.
@@ -1228,11 +1191,8 @@ export async function deleteAccount(password) {
   return data;
 }
 
-//   retry: false. It is a GET with a server-side effect. Every call spends one
-//   of the owner's export slots (exportRequests.record), so the automatic
-//   502/503/504 retry would burn three of them on one tap. routes/checkin.js
-//   sets the same flag for the same reason, and the note on canRetry in
-//   request() names exactly this case.
+// retry: false, because each call spends one of the owner's export slots (exportRequests.record)
+// and the automatic retry would burn three on one tap.
 export async function exportMyData(password) {
   return request('/api/users/export', {
     retry: false,
@@ -1669,7 +1629,6 @@ export async function confirmVenueCheckout(sessionId) {
   });
 }
 
-// The B2B surface had no instrumentation at all, and it is the revenue story.
 export async function checkVenueClaim(placeId) {
   return request(`/api/venue-profile/claim?placeId=${encodeURIComponent(placeId)}`);
 }
@@ -1697,8 +1656,6 @@ export async function updateVenueProfile(data) {
 // The owner's half of verification.
 export async function requestVenueVerification() {
   const data = await request('/api/venue-profile/request-verification', { method: 'POST' });
-  // The button that did not exist until 2026-08-21. Whether it is ever pressed
-  // is how anyone finds out if the dead end is really closed.
   track('venue_verification_requested', {});
   return data;
 }
@@ -2120,15 +2077,8 @@ function messageKind(opts) {
   return opts && opts.image_url ? 'image' : 'text';
 }
 
-/*
-   sendMessage() and sendDM() below are the HTTP FALLBACK. App.js emits over
-   the socket first and only reaches these two when `socket.connected` is false
-   or the emit itself returned false, so a capture that lived only in here
-   fired on the bad-network path and nowhere else. `flock_message_sent` and
-   `dm_sent` therefore read on a dashboard as message volume while measuring
-   how often the websocket was down, which is the one number that moves in the
-   opposite direction from the thing the name promises.
-*/
+/* Counted where a message goes out over the socket. sendMessage() and sendDM() below are the
+   fallback for when it is down, so counting only there would measure outages and not messages. */
 export function trackFlockMessageSent(opts) {
   track('flock_message_sent', { kind: messageKind(opts), transport: 'socket' });
 }
@@ -2167,10 +2117,7 @@ export async function addReaction(messageId, emoji) {
   });
 }
 
-// The other half. POST is add-only (ON CONFLICT DO NOTHING server side), so
-// without this a reaction on a flock message could never be taken back: tap a
-// heart by accident and it was permanent. DMs have had both halves since they
-// shipped, so the same gesture behaved two different ways in the same app.
+// The other half: POST only adds, so this is what takes a reaction back.
 export async function removeReaction(messageId, emoji) {
   return request(`/api/messages/${messageId}/react/${encodeURIComponent(emoji)}`, {
     method: 'DELETE',
@@ -2288,9 +2235,7 @@ export async function removeDmReaction(dmId, emoji) {
   return request(`/api/dm/messages/${dmId}/react/${encodeURIComponent(emoji)}`, { method: 'DELETE' });
 }
 
-// PUT /api/dm/:userId/pinned-venue has existed since the pin shipped and no
-// client ever called it: the pin went over the socket or nowhere. This is the
-// fallback App.js uses when the socket answers false.
+// The fallback App.js uses when the socket answers false.
 export async function pinDmVenue(userId, v) {
   return request(`/api/dm/${userId}/pinned-venue`, {
     method: 'PUT',
@@ -2498,8 +2443,7 @@ export async function sendFriendRequest(userId, first = null) {
     }
     throw err;
   }
-  // The graph attempted. Count only, never who: the audit's finding was that
-  // nothing measured whether the social graph grows at all.
+  // That a request was sent, never to whom.
   track('friend_request_sent', {});
   return data;
 }
@@ -2638,11 +2582,9 @@ export async function deleteTrustedContact(id) {
 // Safety endpoints get double the default leash.
 export async function sendEmergencyAlert({ latitude, longitude, accuracy, includeLocation, followUpTo, fresh, account }) {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  // fresh is set only by a deliberate press, never by the chase. After "I'm
-  // OK" the server holds off an unmarked request with a fix for two minutes,
-  // because an older build's untagged chase looks exactly like one; a press
-  // marked fresh waits out only the one minute floor (routes/safety.js,
-  // STOOD_DOWN_CHASE_HOLD_MS). Sent only when true.
+  // fresh marks a deliberate press, never the chase. After "I'm OK" the server holds off an
+  // unmarked request with a fix for two minutes, because an older build's chase looks the same; a
+  // marked press waits only the one minute floor (routes/safety.js, STOOD_DOWN_CHASE_HOLD_MS).
   return request('/api/safety/alert', {
     method: 'POST',
     timeout: 30000,
@@ -3069,15 +3011,9 @@ export async function getFriendsAvailability() {
   return request('/api/availability/friends');
 }
 
-/*
-   `tag` is the ?s= value from the URL (the acrylic table stand sends s=stand, the handout
-   cards send s=card).
-
-   src/website/TapPage.js is the caller. It reaches this module through a
-   dynamic import so that the REST client is not in its chunk, so nothing below
-   may assume it is being called from a signed-in session; it is usually a
-   stranger who just tapped a card at a competition.
-*/
+/* `tag` is the ?s= value from the URL: s=stand on the acrylic table stand, s=card on the handout
+   cards. The caller is website/TapPage.js, through a dynamic import, and usually has no signed-in
+   session. */
 const NFC_SOURCES = ['stand', 'card'];
 const NFC_UNKNOWN = 'unknown';
 
@@ -3191,20 +3127,9 @@ export function trackLocationError(err, source) {
   });
 }
 
-/*
-   this file is the only place a capture may appear. It reaches them through a
-   dynamic import after the window has loaded, so the REST client stays out of
-   the entry chunk and never competes with the chunk a visitor is waiting on.
-*/
-/*
-   /i/<token> is how this product spreads: a link pasted into a group chat, opened by
-   somebody with no account.
-
-   website/GuestInvite.js imports none of this module at page load on purpose
-   (it is the most expensive blank screen in the product and api.js must not
-   be in the queue ahead of it), so it reaches these through a dynamic import
-   at the moment of the tap, which is long after first paint.
-*/
+/* This file is the only place a capture may appear. The invite page (website/GuestInvite.js,
+   /i/<token>) reaches these through a dynamic import at the moment of the tap, so this client never
+   delays its first paint. */
 export function trackGuestRsvp(status) {
   track('flock_rsvp', { response: status === 'in' ? 'yes' : 'no', surface: 'guest' });
 }

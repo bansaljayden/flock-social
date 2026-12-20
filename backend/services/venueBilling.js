@@ -651,9 +651,8 @@ const SYNC_SQL = `WITH old AS (
       granted_at = CASE WHEN venue_subscriptions.stripe_subscription_id IS DISTINCT FROM EXCLUDED.stripe_subscription_id
                         THEN NOW() ELSE venue_subscriptions.granted_at END,
       granted_by = NULL,
-      -- An ended plan keeps the day it ended (grantFromSubscription): a dead
-      -- event of the same subscription over a row already ended never moves
-      -- that day later.
+      -- An ended plan keeps the day it ended (grantFromSubscription): a late event of the same
+      -- subscription never moves it later.
       expires_at = CASE WHEN NOT $11::boolean
                          AND venue_subscriptions.source = 'stripe'
                          AND venue_subscriptions.stripe_subscription_id = EXCLUDED.stripe_subscription_id

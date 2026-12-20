@@ -210,8 +210,7 @@ test('an edit to a taken-down event is refused by name, not answered 200', async
   const res = await call('PUT', '/api/venue-dashboard/events/9', { title: 'Something else' });
   assert.strictEqual(res.status, 409, `a hidden event was edited and reported as saved: ${res.status} ${res.text}`);
   assert.strictEqual(res.body.code, 'CONTENT_HIDDEN');
-  // house rule 5: the message must not name a feature that does not
-  // exist. Nothing in this codebase emails a content author about a takedown.
+  // Nothing emails a content author about a takedown, so the message must not say so.
   assert.ok(!/email/i.test(res.body.error), 'the refusal points at a notification path that was never built');
 });
 

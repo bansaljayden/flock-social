@@ -1,9 +1,6 @@
 /**
- * The reader's later plans, by when.
- *
- * A label is quieter than the band's heading and of another kind, small and
- * tertiary with a hairline after it (nestBand.js BAND_LABEL), so Coming up
- * over This week no longer reads as two headings stacked.
+ * The reader's later plans, by when. The labels are quieter than the band's heading (nestBand.js
+ * BAND_LABEL).
  */
 import React from 'react';
 import { FaceRow } from './Face';

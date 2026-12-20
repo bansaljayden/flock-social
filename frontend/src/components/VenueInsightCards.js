@@ -338,8 +338,7 @@ const VenueInsightCards = ({ fetchCards, colors, intel, liveReading, operatingHo
   if (typeof fetchCards !== 'function') return null;
 
   if (state === 'loading') {
-    // One skeleton card standing in for the stack (.skeleton is the global
-    // shimmer App.js defines; house rule 10, skeletons for page loads).
+    // One skeleton card standing in for the stack.
     return (
       <div style={CARD_STYLE} aria-hidden="true">
         <div className="skeleton" style={{ width: '45%', height: '14px', borderRadius: '4px', marginBottom: '10px' }} />

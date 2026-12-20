@@ -12,9 +12,8 @@ function getLabel(score) {
   return 'Packed';
 }
 
-//   1. The trained model ran. services/mlPredictor.js published
-//      metadata.training_metrics.within_15 as `confidence`, which is a figure
-//      somebody actually measured on a holdout. That claim is earned.
+// When the trained model ran, `confidence` is the within-15 rate measured on its holdout
+// (services/mlPredictor.js). The ladder here is for everything else, and starts low.
 
 // Deliberately the same literal the ladder starts from (calculateCrowdScore reads this
 // constant), so the two cannot drift apart.
@@ -126,12 +125,8 @@ function isWeekend(day) {
   return day === 5 || day === 6; // Fri or Sat
 }
 
-// Both primitives tolerate a non-array `types`. Routes sanitize the shape
-// (routes/crowd.js filters to string arrays), but this engine is also the
-// cold-start fallback called with venue objects from several shapes, and a
-// string or object here used to THROW from inside scoring (`types.some is not
-// a function`) — a crashed prediction where the worst acceptable outcome is a
-// less-informed one. Not an array = no type information, same as absent.
+// Both primitives tolerate a `types` that is not an array: it counts as no type information. This
+// engine is the fallback, so it must never throw from inside scoring.
 function isIndoor(types) {
   if (!Array.isArray(types) || !types.length) return true;
   return types.some(t => ['restaurant', 'bar', 'night_club', 'cafe', 'movie_theater', 'bowling_alley', 'shopping_mall', 'juice_shop', 'diner', 'american_restaurant', 'fast_food_restaurant', 'gym', 'fitness_center', 'library', 'museum', 'steak_house', 'seafood_restaurant', 'sushi_restaurant', 'italian_restaurant', 'mexican_restaurant', 'indian_restaurant', 'chinese_restaurant', 'japanese_restaurant', 'korean_restaurant', 'thai_restaurant', 'vietnamese_restaurant', 'french_restaurant', 'mediterranean_restaurant', 'pizza_restaurant', 'hamburger_restaurant', 'ice_cream_shop', 'bakery', 'dessert_shop', 'ramen_restaurant', 'barbecue_restaurant'].includes(t));
@@ -1036,12 +1031,8 @@ function isOpenHour(h, types, openHour, closeHour, closeMinute) {
   return (h >= 8 && h <= 23);
 }
 
-//   1. The recommendation could point BACKWARDS. Callers hand this function a
-//      24-hour forecast that starts at 6 AM, and it scanned all 24 entries with
-//      no idea what time it was, so at 8:49 PM the quietest hour of the whole
-//      day (4 PM) won. Telling someone to go five hours ago is worse than
-//      saying nothing. Every candidate now has to sit AFTER the venue's current
-//      hour.
+// A best time has to come after the venue's current hour: callers hand over a forecast that starts
+// at 6 AM, and the quietest hour of the day is often already gone.
 
 // This is the smallest difference in a PUBLISHED score this file treats as a real
 // difference rather than model noise.
@@ -1437,17 +1428,9 @@ const CROWD_LEVEL_TO_SCORE = { 1: 20, 2: 50, 3: 80 };
 // The widest two reports can disagree: level 1 (20) against level 3 (80).
 const FEEDBACK_SCORE_SPAN = 80 - 20;
 
-//     Be precise about what `verified` buys, because it is not uniform (see
-//     VERIFIED_PRESENCE_SQL in routes/feedback.js). One of its two branches is
-//     an HMAC-signed NFC tap at the venue inside three hours, which really is
-//     physical presence. The other is accepted membership in a non-cancelled
-//     flock that met at that venue within twelve hours and has at least two
-//     accepted members (or, for a plan locked in by an hour after it began,
-//     from its start until noon the next day at the venue, for a reporter who
-//     had accepted by then beside at least one other member: the plan window
-//     of 2026-11-06, the same two-account evidence over a longer morning) — good
-//     evidence about real users, but self-assertable
-//     by two cooperating accounts, since a flock's venue_id is client-supplied.
+// `verified` is good evidence, not proof (VERIFIED_PRESENCE_SQL in routes/feedback.js). A signed
+// NFC tap is physical presence, but shared membership of a plan can be arranged by two cooperating
+// accounts, because a plan's venue_id comes from the client.
 const MIN_CALIBRATION_REPORTERS = 3;
 
 // The most any ONE report may move the published score, in points, ONCE calibration is
@@ -1535,8 +1518,7 @@ function buildCalibrationAdjustment(feedbackRows, engineScore, options = {}) {
   else if (n <= 20) ladderWeight = 0.65;
   else ladderWeight = 0.75;
 
-  // ...but never so much that one of those reporters is worth more than
-  // MAX_SINGLE_REPORT_LEVERAGE points on their own.
+  // Capped, so that no single reporter is worth more than MAX_SINGLE_REPORT_LEVERAGE points.
   const weight = Math.min(ladderWeight, (MAX_SINGLE_REPORT_LEVERAGE * n) / FEEDBACK_SCORE_SPAN);
 
   const adjustedScore = Math.max(0, Math.min(100, Math.round(

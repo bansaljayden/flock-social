@@ -13,8 +13,8 @@ const { signUserToken } = require('../middleware/auth');
 const { bandCeiling } = require('../routes/budget');
 
 const FLOCK_ID = 10;
-// The audit's number. It is not a multiple of any band step, so finding it
-// anywhere in a response body is proof of a leak rather than a coincidence.
+// Not a multiple of any band step, so finding it anywhere in a response body is
+// proof of a leak rather than a coincidence.
 const LEGACY_RAW_MIN = '47.13';
 const BAND = 45;
 

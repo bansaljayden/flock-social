@@ -334,10 +334,10 @@ export function validateListing(listing) {
     err('whatsNew', `What's New is ${fields.whatsNew.length} characters; Apple's limit is ${APPLE_LIMITS.whatsNew.chars}. FIX: shorten section 6.6.`);
   }
 
-  // House rule (house rules): no em dashes in any user-visible text.
+  // No em dashes in any user-visible text.
   for (const [field, value] of Object.entries({ ...fields, copyright: listing.copyright })) {
     if (value && value.includes(EM_DASH)) {
-      err(field, `${field} contains an em dash, which the copy standard bans. FIX: replace it with a period, comma, or restructure (house rule 1).`);
+      err(field, `${field} contains an em dash, which the copy standard bans. FIX: replace it with a period, comma, or restructure.`);
     }
   }
 

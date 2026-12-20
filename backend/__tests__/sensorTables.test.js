@@ -1266,7 +1266,7 @@ test('the push carries a table and a state and nothing about anybody at it', asy
 // that names an offer, a price or an upgrade is marketing under App Store 4.5.4.
 const MARKETING = /\b(pro|premium|upgrade|subscribe|subscription|offer|deal|discount|sale|trial|unlock|paywall|buy|redeem|promo|exclusive|limited time|free)\b|[%$]/i;
 
-// house rules section B: the words that make copy read as generated.
+// Words the copy never uses.
 const SLOP_WORDS = /\b(seamless|effortless|empower|unlock|elevate|supercharge)\w*/i;
 
 test('the alert copy promotes nothing, reads like a person and carries no em or en dash', () => {

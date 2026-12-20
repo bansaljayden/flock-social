@@ -384,17 +384,9 @@ export default function PrivacyPolicy() {
               </p>
               <ul>
                 <li><strong>Performing our agreement with you:</strong> your account, your flocks, chat and direct messages, votes, RSVPs, budgets, bill splits, the calendar, venue search, crowd predictions, the venue dashboard, and the transactional email that keeps an account working. Without these there is no product to deliver.</li>
-                {/* Analytics sits under two bases, because it runs two ways.
-                    The website's page-view count is consent: src/index.js will
-                    not start PostHog on a website route without a yes to the
-                    bar. The app's signed-in analytics is not asked for on
-                    screen: it is part of the service agreed to at signup, kept
-                    to the screens and the hand-written events in
-                    services/api.js, and the account can switch it off (You,
-                    Share usage analytics; users.analytics_opt_out on the
-                    server). That is a legitimate interest with an opt-out, so
-                    it is named there, and naming it under consent would be the
-                    old claim that it waits for a yes, which it no longer does. */}
+                {/* Analytics sits under two bases because it runs two ways. The website's page
+                    count waits for a yes in the bar (src/index.js). The app's signed-in analytics
+                    is a legitimate interest with an opt-out (You, Share usage analytics). */}
                 <li><strong>Your consent:</strong> location, push notifications, access to your photo library or camera, matching your phone contacts, the waitlist email, and the page views and events counted on our website described in <a href="#analytics">Analytics, error reports, and email</a>, none of which run until you agree and none of which leave a gap if you decline. Each of those is asked for and each can be withdrawn, in your device settings or by clearing the thing you set. Withdrawing consent does not undo processing that already happened.</li>
                 <li><strong>Our legitimate interests:</strong> keeping Flock safe and working, and making it better. Rate limiting, abuse and fraud prevention, moderation and the records it produces, error monitoring, improving the crowd model from reports people choose to file, and the product analytics the app records while you are signed in: which screens you open and the short list of events described in <a href="#analytics">Analytics, error reports, and email</a>, tied to your account number, never to your name or your email. You can switch those analytics off at any time in the app under You &rarr; Share usage analytics. We have weighed these against your interests, which is why the analytics are configured the way <a href="#analytics">Analytics, error reports, and email</a> describes and why the model's training data carries no account identifiers.</li>
                 <li><strong>Legal obligation:</strong> responding to lawful requests, and reporting apparent child sexual abuse material to the National Center for Missing and Exploited Children or the relevant authority.</li>

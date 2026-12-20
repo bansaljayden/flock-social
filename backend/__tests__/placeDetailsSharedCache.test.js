@@ -429,8 +429,7 @@ test('a Google error body is a 502 and is NOT cached — the next request retrie
 
   const failed = await get(`/api/venues/details?place_id=${placeId}`);
   assert.strictEqual(failed.status, 502, failed.text);
-  // for a key problem, because App.js renders the server's message verbatim rather than
-  // dressing a failure as an empty result.
+  // App.js shows this message as it stands.
   assert.strictEqual(failed.body.error, 'That venue is not loading right now. Try again in a moment.');
   assert.ok(!/NOT_FOUND|Places API|googleapis/i.test(failed.text),
     'Google\'s own error text reached the client');

@@ -381,8 +381,7 @@ test('the alternatives list looks up reports on the venue\'s clock, not the view
     'the viewer\'s hour must not decide which reports calibrate a venue abroad');
 });
 
-// Found by re-auditing the same three files for the same shape of mistake: a result that
-// looks like an answer but is really a swallowed failure.
+// A result that looks like an answer but is really a swallowed failure.
 
 test('a failed neighbour search is not published as "nothing quieter nearby"', async () => {
   SCORES.ALT_UPSTREAM = 90;

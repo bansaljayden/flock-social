@@ -19,14 +19,16 @@ test('a tag tap is a claimed universal link with an intent behind it', () => {
 
 test('the check-in screen is a mounted component, not a called builder with hooks', () => {
   expect(app).toMatch(/^const NfcCheckinView = \(\{ placeId, sig, onViewVenue, onOpenApp \}\) => \{/m);
-  const builder = app.slice(app.indexOf('const NfcCheckinScreen = () => ('), app.indexOf('const NfcCheckinScreen = () => (') + 1600);
+  const at = app.indexOf('const NfcCheckinScreen = () => (');
+  const builder = app.slice(at, app.indexOf('\n  );', at));
   expect(builder).toMatch(/<NfcCheckinView/);
   expect(builder).not.toMatch(/useState|useEffect/);
   expect(app).toMatch(/if \(currentScreen === 'nfcCheckin'\) return NfcCheckinScreen\(\);/);
 });
 
 test('"View venue" opens the venue sheet, and a refresh on the web stays in the app', () => {
-  const builder = app.slice(app.indexOf('const NfcCheckinScreen = () => ('), app.indexOf('const NfcCheckinScreen = () => (') + 1600);
+  const at = app.indexOf('const NfcCheckinScreen = () => (');
+  const builder = app.slice(at, app.indexOf('\n  );', at));
   expect(builder).toMatch(/openVenueDetail\(pid, null, \{ panMap: true \}\)/);
   expect((builder.match(/window\.Capacitor\?\.isNativePlatform\?\.\(\) \? '\/' : '\/app'/g) || []).length).toBe(2);
   expect(app).not.toMatch(/window\.__flockPanToVenue\(\{ place_id: placeId \}\)/);

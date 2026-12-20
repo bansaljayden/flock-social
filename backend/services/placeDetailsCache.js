@@ -163,8 +163,8 @@ async function askPlaces(placeId, headers) {
     // ENCODED, one path segment always.
     const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
       headers,
-      // No deadline meant a hung Google socket parked the request and
-      // its pg pool slot for ~5 minutes. See utils/upstream.js.
+      // A deadline, so a hung Google socket cannot hold the request and its pool slot. See
+      // utils/upstream.js.
       signal: upstreamSignal('places'),
     });
     httpStatus = response.status;

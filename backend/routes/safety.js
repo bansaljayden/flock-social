@@ -135,13 +135,9 @@ function readAccuracy(value) {
   return n;
 }
 
-// Each contact carries `email_deliverable`. It is false when the address is on
-// the do-not-mail list, which since the emergency bypass above no longer stops
-// an SOS — and that is exactly why this field has to exist. The bypass means
-// nothing on our side blocks the send any more, so the only remaining signal
-// that a contact is unreachable is the provider's, and the only person who can
-// act on it is the one who typed the address. Silence here would be the same
-// failure in a different place.
+// `email_deliverable` is false when the address is on the do-not-mail list. An SOS is still sent to
+// it, so this is the only sign that the contact may be unreachable, and the person who typed the
+// address is the one who can fix it.
 router.get('/contacts', authenticateAllowBanned, async (req, res) => {
   try {
     const result = await pool.query(
@@ -424,12 +420,10 @@ function isEscalation(coords, previous) {
   return metresBetween(coords, { lat: Number(previous.latitude), lng: Number(previous.longitude) }) > ESCALATION_METERS;
 }
 
-//   4. The previous alert must STILL BE STANDING. Once the person has said
-//      they are OK (withdrawn_at, migration 084) there is nothing to add a
-//      location to, and a map sent after the all-clear is a new alarm. An
-//      older build's chase does not name the alert it follows, so this bound,
-//      and the hold /alert keeps after a stand-down (STOOD_DOWN_CHASE_HOLD_MS),
-//      is all that stops that build.
+// A location sent after an alert adds to it, and is not a new alarm, only while that alert still
+// stands: after "I'm OK" (withdrawn_at, migration 084) there is nothing to add to. An older build
+// does not name the alert it follows, so that bound and the hold after a stand-down
+// (STOOD_DOWN_CHASE_HOLD_MS) are what stop it.
 function escalationKind(previous) {
   const hadLocation = previous && previous.latitude != null && previous.longitude != null;
   return hadLocation ? 'moved' : 'location';
@@ -596,11 +590,10 @@ const SOS_STAND_DOWN_SNAPSHOT_SQL = `SELECT DISTINCT u.id AS user_id
              OR (b.blocker_id = u.id AND b.blocked_id = $1)
         )`;
 
-// The app decides it by time. An all-clear closes the alarm on screen, and
-// refuses a later tap on an alarm from the tray, only when that alarm's `at` is
-// no later than the all-clear's (frontend/src/services/pushNavigation.js,
-// standDownCovers). So the two stamps have to put every alarm on the right side
-// of every stand-down, and both are read from Postgres's clock:
+// The app decides by time: an all-clear closes the alarm on screen, and refuses a later tap on one
+// in the tray, only when that alarm's `at` is no later than the all-clear's
+// (frontend/src/services/pushNavigation.js, standDownCovers). Both stamps are read from Postgres's
+// clock.
 
 // `stoodDownAt` is the stand-down's withdrawn_at in epoch milliseconds.
 async function notifyFlockStandDown(io, user, hoursSinceAlert = 0, recipientIds = null, stoodDownAt = null) {
@@ -865,8 +858,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
     // single rejection can abort the loop mid-alert.
     const withEmail = contacts.rows.filter((c) => isMailableAddress(c.contact_email));
 
-    // coords is already numeric and in range, so nothing user-controlled reaches this
-    // HTML — the href cannot be broken out of and toFixed cannot throw.
+    // coords is already numeric and in range, so nothing user-controlled reaches this HTML.
     const coarse = fixMetres !== null && fixMetres > COARSE_FIX_METRES;
     const accuracyLine = fixMetres === null
       ? ''
@@ -1335,11 +1327,8 @@ const SHARE_COOLDOWN_MAX = 5000;
 router.post('/share-location', authenticate, async (req, res) => {
   try {
     const { latitude, longitude, timezone } = req.body;
-    // Unlike /alert, a location share with no usable location is pointless, so
-    // this one is a 400 — but it is now an HONEST 400 up front rather than the
-    // 500 a string coordinate used to produce halfway through building the
-    // email. `!latitude` also rejected the equator and the prime meridian,
-    // which a range check does not.
+    // Unlike /alert, a location share with no usable location is pointless, so this is a 400. The
+    // range check accepts 0, the equator and the prime meridian.
     const coords = readCoords(latitude, longitude);
     if (!coords) {
       return res.status(400).json({ error: 'Location required' });

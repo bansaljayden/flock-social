@@ -1,7 +1,4 @@
-/**
- * over "Finding where you are...", both for the device's fix, and then say nothing at all
- * while the venue search ran.
- */
+/** Discover's waits, each rendered in its loading state. */
 import React from 'react';
 import fs from 'fs';
 import path from 'path';

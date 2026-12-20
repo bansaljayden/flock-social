@@ -196,7 +196,7 @@ describe('the sweep is actually looking at the app', () => {
   });
 });
 
-describe('house rules A2: no em dash in any user-visible string the frontend ships', () => {
+describe('no em dash in any user-visible string the frontend ships', () => {
   test('not one, in src/ or api/ or public/', () => {
     const offenders = allStrings
       .filter((s) => s.value.includes(EM_DASH))

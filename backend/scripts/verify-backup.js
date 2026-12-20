@@ -494,8 +494,8 @@ async function main() {
       await client.query('ROLLBACK').catch(() => {});
     }
 
-    // checks The counts are the restore's, so they are read before the boot, which
-    // deletes rows on purpose (a queued push that carries a quarantined bill's figure).
+    // The counts are the restore's, so they are read before the boot, which deletes rows on purpose
+    // (a queued push that carries a quarantined bill's figure).
     if (restored) {
       let ok = true;
       ok = (await checkMigrations(client)) && ok;

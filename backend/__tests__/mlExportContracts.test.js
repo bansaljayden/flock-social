@@ -432,8 +432,8 @@ test('a realtime row is never anchored on any realtime label, its own or a sibli
   for (const r of rows) {
     assert.equal(Number(r.baseline_busyness), 60,
       'both rows must be anchored on the WEEKLY value (60), which is what ' +
-      'ml_venue_baselines holds. An earlier change computed this leave-one-out across BOTH ' +
-      'collection modes, so these two rows would have been anchored on 70 and 90 ' +
+      'ml_venue_baselines holds. Computed leave-one-out across BOTH collection modes, ' +
+      'these two rows would be anchored on 70 and 90 ' +
       "respectively — each on the other's label, a near-label the serving path can " +
       'never compute. Self-exclusion was not the whole leak; sibling-inclusion was.');
   }

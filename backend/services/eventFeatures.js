@@ -15,8 +15,6 @@ function distanceKm(lat1, lon1, lat2, lon2) {
 // "nearby" at prediction time exactly when training would have counted it.
 const EVENT_DURATION_HOURS = { music: 3, sports: 3, arts: 2, family: 3, other: 3 };
 const EVENT_MAX_DURATION_H = 3; // max of the table — bounds the query window
-// Module scope since 2026-09-04: buildEventResult below is lifted out of the
-// fetch and needs it, and a constant used by two functions belongs to neither.
 const HOUR_MS = 60 * 60 * 1000;
 
 function mapTmEventType(classifications) {

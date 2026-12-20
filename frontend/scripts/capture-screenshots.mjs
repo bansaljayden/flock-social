@@ -2142,10 +2142,10 @@ function writeManifest(manifest) {
    go looking for it either. */
 function reportOverflow() {
   if (overflowFindings.length) {
-    log(`HORIZONTAL OVERFLOW on ${overflowFindings.length} screen(s) - house rule 6:`);
+    log(`HORIZONTAL OVERFLOW on ${overflowFindings.length} screen(s):`);
     for (const f of overflowFindings) log(`  ${f}`);
   } else {
-    log('no horizontal overflow on any screen (house rule 6)');
+    log('no horizontal overflow on any screen');
   }
 }
 

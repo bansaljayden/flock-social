@@ -324,9 +324,9 @@ test('an absolute spelling of our own proxy is re-anchored to the relative path'
 
 test('everything the app does not mint is a 400 that never reaches the database', async () => {
   for (const photoUrl of [
-    'https://evil.example.com/logo.png',       // the finding: any https host was accepted
+    'https://evil.example.com/logo.png',       // any https host
     'https://example.com/api/venues/photo',    // proxy-shaped but no query — not a value we mint
-    '/uploads/logo.png',                       // the writer this rule used to trust; removed an earlier change
+    '/uploads/logo.png',                       // a path nothing mints any more
     '/etc/passwd',
     `data:image/png;base64,${'A'.repeat(40)}`, // unmoderatable through this route
     'javascript:alert(1)',
@@ -345,8 +345,7 @@ test("an empty photoUrl still means 'leave it alone', not 'clear it'", async () 
   scriptVenueUpdate();
   const res = await call('PUT', '/api/venue-profile', { businessName: 'Bar', photoUrl: '' });
   assert.strictEqual(res.status, 200, res.text);
-  // NULL into the COALESCE keeps whatever the row holds — the pre-audit
-  // round-trip behaviour clients depend on.
+  // NULL into the COALESCE keeps whatever the row holds, which clients depend on.
   assert.strictEqual(venueUpdates()[0].params[PHOTO_PARAM], null);
 });
 

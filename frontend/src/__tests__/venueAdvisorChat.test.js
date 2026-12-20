@@ -889,7 +889,7 @@ describe('Roost chat: copy pins on the source itself', () => {
     expect(screen.getByText(title)).toBeTruthy();
   });
 
-  test('no em dash in any owner-visible string (house rule A2)', () => {
+  test('no em dash in any owner-visible string', () => {
     // Comments come out first, and that is the whole difference between this test
     // measuring the rule and measuring punctuation.
     const code = SRC
@@ -1028,8 +1028,8 @@ describe('Roost chat: what to ask next', () => {
   });
 });
 
-// are read against the last answer (backend services/advisorFollowOn.js), so a typed
-// question carries that answer's `context`, exactly as the server sent it.
+// Follow-ons are read against the last answer (backend services/advisorFollowOn.js), so a
+// typed question carries that answer's `context`, exactly as the server sent it.
 describe('Roost chat: a follow-on carries the last answer', () => {
   const CONTEXT = { question: 'how do i fill tuesdays', intentId: 'quiet_nights', tactics: ['slow_day_recurring_reason'] };
 
@@ -1060,8 +1060,8 @@ describe('Roost chat: a follow-on carries the last answer', () => {
   });
 });
 
-// under a playbook answer is answered by setting that answer's moves aside, so the tap
-// carries the answer's context exactly like a typed question does.
+// A suggestion under a playbook answer sets that answer's moves aside, so the tap carries
+// its context as a typed question does.
 describe('Roost chat: a tapped suggestion carries the answer it was offered under', () => {
   const { within } = require('@testing-library/react');
   const CONTEXT = { question: 'how do i fill tuesdays', intentId: 'quiet_nights', tactics: ['slow_day_recurring_reason'] };

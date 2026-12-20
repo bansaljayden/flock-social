@@ -1,5 +1,5 @@
 // Every sentence on the public site describes something that ships. From
-// the claims audit of 2026-09-04.
+// what the product does.
 const fs = require('fs');
 const path = require('path');
 

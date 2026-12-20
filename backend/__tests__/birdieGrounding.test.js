@@ -152,8 +152,8 @@ test('a question, a denial and a reply about no venue the turn knows claim nothi
   assert.strictEqual(ground(DEMO, createVenueFacts()).text, DEMO);
 });
 
-// inside a plan locked in at Pixel Pier Arcade, with no tool called, so the venue the
-// turn knows is the plan's, with nothing behind a detail.
+// Asked inside a plan locked in at Pixel Pier Arcade, with no tool called: the turn
+// knows the plan's venue, with nothing behind a detail.
 const V02 = "You're already locked in for Pixel Pier Arcade tonight. If you're looking to switch it up, tell me what vibe you want instead.";
 const lockedAt = (name) => {
   const facts = createVenueFacts();

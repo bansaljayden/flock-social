@@ -257,7 +257,7 @@ test('alert email: carries no reported content and escapes the reporter name', (
   assert.match(html, /&lt;b&gt;X&lt;\/b&gt;/);
   // Deliberately thin: the queue is where a report is read.
   assert.match(html, /\/admin\/moderation/);
-  // house rule 1: no em dashes in user-visible text.
+  // No em dashes in user-visible text.
   assert.ok(!html.includes('—'), 'no em dashes in email copy');
 });
 

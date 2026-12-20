@@ -795,8 +795,8 @@ test('nothing on a shell counts as paid, so a departed committer is neither cred
   assert.strictEqual(log.filter((q) => /UPDATE bill_split_shares SET amount/.test(q.sql)).length, 0);
 });
 
-// picker renders carries `invited` and `declined` rows beside the accepted ones and can
-// post either as `paidBy`.
+// The "Who paid?" picker also lists `invited` and `declined` rows, and can post either
+// as `paidBy`.
 function scriptRosterStatuses(statusById) {
   handlers[0] = [/SELECT id FROM flock_members WHERE flock_id = \$1 AND user_id = \$2/, (params, sql) => {
     const status = statusById[params[1]];

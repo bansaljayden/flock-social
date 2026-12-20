@@ -184,8 +184,8 @@ function sweepReminderCooldowns(now) {
 // model; a second door that recomputed them its own way would be the "one of
 // the readers forgot" finding this file has already had twice.
 async function settleIfComplete(client, flockId) {
-  // Recalculate ceiling: MIN of non-skipped amounts from PRESENT rows (see
-  // MEMBER_SUBMISSIONS: a departed account's cent used to set this forever).
+  // Recalculate the ceiling: MIN of the non-skipped amounts from PRESENT rows (see
+  // MEMBER_SUBMISSIONS).
   const ceilingResult = await client.query(
     `SELECT MIN(amount) AS ceiling FROM ${PRESENT_ANSWERS}
      WHERE bs.flock_id = $1 AND skipped = false`,
@@ -456,14 +456,9 @@ router.get('/:flockId',
         return res.status(403).json({ error: 'You are not a member of this flock' });
       }
 
-      // is made from THIS count. Read the other way round — ceiling first,
-      // count second — a third submission committing between the two left the
-      // count saying "3, reveal" while the ceiling still held the MIN over the
-      // TWO amounts that existed when it was read; in a three-person flock that
-      // stale MIN hands one member the other's exact number at the precise
-      // moment everyone is watching the crossing. Counting first means a
-      // crossing mid-request errs to "withhold", and a >= 3 count is only ever
-      // paired with a ceiling at least as new as the state it counted.
+      // The count is read before the ceiling, and the reveal is decided from it. The other way
+      // round, a third answer landing between the two reads would say "3, reveal" over a ceiling
+      // made from two, which in a group of three hands one member another's exact number.
       const countResult = await pool.query(
         `SELECT
            COUNT(*) AS total_submissions,
@@ -817,11 +812,8 @@ router.post('/:flockId/remind',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // this read the flocks row on the id alone and only then compared
-      // creator_id, so a stranger got 403 for a real flock and 404 for a fake
-      // one and could walk the SERIAL id space. The member who is not the
-      // creator still reaches the creator check below and is still told why he
-      // cannot send reminders.
+      // Membership first, so a stranger gets the same answer for a real plan and an invented id. A
+      // member who is not the creator still reaches the check below and is told why.
       const memberCheck = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, userId]

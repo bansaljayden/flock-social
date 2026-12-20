@@ -1,9 +1,7 @@
-//     "drink special(s)" and "drink deal(s)" are unambiguous. A PRICE on drinks
-//     is how a bar writes a drink deal, though ("2-for-1 drinks", "$5 drinks",
-//     "half-price drinks", "BOGO drinks"), so drinks next to a deal word count
-//     unless the deal names a soft drink (DEAL_DRINKS_RE and SOFT_DRINK_RE
-//     below; for a promotion, only its title or description can name one):
-//     a cafe's "2-for-1 drinks: lattes and teas" still reaches everyone.
+// Which drink wording is an alcohol offer. "Drink special" and "drink deal" always are. A price on
+// drinks counts too ("2-for-1 drinks", "$5 drinks") unless the deal names a soft drink, so a cafe's
+// "2-for-1 drinks: lattes and teas" still reaches everyone (DEAL_DRINKS_RE and SOFT_DRINK_RE
+// below).
 const { ageFromDob } = require('./age');
 
 const OVER_21_AGE = 21;

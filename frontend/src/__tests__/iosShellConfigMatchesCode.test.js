@@ -223,8 +223,7 @@ describe('every NS*UsageDescription is one the app actually needs', () => {
       expect(s.startsWith('Flock')).toBe(true);
       expect(s.trim().endsWith('.')).toBe(true);
 
-      // house rules: no em dashes in user-visible copy, and a permission prompt
-      // is about as user-visible as text gets.
+      // A permission prompt is about as user-visible as text gets.
       expect(s).not.toMatch(/[—–]/);
 
       // Vague boilerplate Apple calls out by name.

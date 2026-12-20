@@ -472,8 +472,12 @@ def digest(out: Path) -> dict:
     # label_trust is written by check_label_trust, which the
     # pre-refactor code never ran; its values are pinned in
     # test_label_quarantine.py. With it set aside, every other byte still has
-    # to match the goldens.
-    meta.get('corpus_contract', {}).pop('label_trust', None)
+    # to match the goldens, except the sentences that explain a constant
+    # column: which columns have one is pinned, the wording is not.
+    contract = meta.get('corpus_contract', {})
+    contract.pop('label_trust', None)
+    if 'dead_slots' in contract:
+        contract['dead_slots']['reasons'] = sorted(contract['dead_slots']['reasons'])
     got = {'model_metadata.json': hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()}
     for f in ('features_train.pkl', 'features_holdout.pkl'):
         data = features_io.load_features(out / f, mmap=False)
@@ -493,6 +497,8 @@ def write_goldens(reference: Path) -> None:
     spec.loader.exec_module(ref)
     assert not hasattr(ref, 'main_streamed'), f'{reference} already has the streamed path'
     INITIAL[id(ref)] = (set(ref.DROPPED_FEATURES), dict(ref.DROP_REASONS))
+    # The reference is older than the label-trust stamp, and every export here is synthetic.
+    os.environ[features_io.QUARANTINE_ENV] = 'true'
     try:
         runs = {name: digest(in_memory(name, ref)) for name in GOLDEN_RUNS}
     finally:

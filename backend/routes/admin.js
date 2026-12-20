@@ -324,15 +324,9 @@ const CONTENT_TEXT_SQL = {
   profile: (t) => `NULLIF(CONCAT_WS(' / ', ${t}.name, NULLIF(ARRAY_TO_STRING(${t}.interests, ', '), ''), NULLIF(${t}.bio, '')), '')`,
 };
 
-// GET /api/admin/analytics - Research analytics dashboard data
-// GET /api/admin/venues/tag-url?placeId=... — the URL to program onto a
-// venue's NFC tag. A query parameter, not a path parameter: every path id on
-// this router is a serial settled by serialId (adminEvidence pins that), and
-// a Google place id is not one. Nothing minted one before: the only code that touched
-// NFC_TAG_SECRET verified, so a venue that wanted the feature the privacy
-// policy describes had no path to it. Admin-only on purpose: the signature
-// is static and transferable (see the header of routes/checkin.js), so a
-// venue holding its own would be holding the thing that verifies its own
+// GET /api/admin/venues/tag-url?placeId=... is the URL to program onto a venue's NFC tag. A query
+// parameter, because every path id on this router is a serial (serialId).
+// Admin-only: the signature never changes, so a venue holding its own could vouch for its own
 // reviews.
 router.get('/venues/tag-url', async (req, res) => {
   try {
@@ -438,11 +432,8 @@ router.get('/analytics', async (req, res) => {
         `SELECT
         COUNT(*) FILTER (WHERE reliability_score >= 80) AS reliable,
         COUNT(*) FILTER (WHERE reliability_score >= 50 AND reliability_score < 80) AS moderate,
-        -- >= 0, not > 0. A user marked no_show on their only plan scores
-        -- exactly 0.00, and all four buckets excluded them: not >= 80, not
-        -- >= 50, not > 0, not NULL. The four cells summed to less than the
-        -- user count, and the cell published as the flakiest bucket was the
-        -- one bucket that could not contain the flakiest users.
+        -- >= 0, not > 0: a no_show on their only plan scores exactly 0.00 and belongs in this
+        -- bucket.
         COUNT(*) FILTER (WHERE reliability_score >= 0 AND reliability_score < 50) AS flaky,
         COUNT(*) FILTER (WHERE reliability_score IS NULL) AS unscored
        FROM users
@@ -521,33 +512,15 @@ router.get('/reports', async (req, res) => {
     const result = await pool.query(
       `SELECT r.*, ru.name AS reporter_name,
               tu.name AS reported_user_name, tu.is_banned AS reported_user_banned,
-              -- Whether a warning could reach them at all. The warn route refuses
-              -- an account with no mailable address, which every Apple Sign In
-              -- user who hid their address has, so the console was offering a
-              -- button that could only produce a refusal.
+              -- Whether a warning could reach them: the warn route refuses an account with no
+              -- mailable address (Apple's hidden ones).
               (tu.email IS NOT NULL AND tu.email !~* '\.(invalid|test|example|localhost)$') AS reported_user_mailable,
               LEFT(c.body, 280) AS content_excerpt,
               (COALESCE(LENGTH(c.body), 0) > 280) AS content_excerpt_clipped,
               (c.image_url IS NOT NULL) AS content_has_image,
-              -- Hosted URLs are small enough to inline in a 200-row queue.
-              -- Inline base64 is not: a story photo is up to 700KB on its own
-              -- (routes/stories.js caps it there) and 200 of those is a
-              -- response no console should ask for.
-              --
-              -- An earlier change answered that by nulling the column, which made the
-              -- queue unable to show the single most reported thing in a photo
-              -- app: a moderator opening an image report saw an empty body and
-              -- no picture, and was asked to hide or ban on the strength of the
-              -- reporter's word. content_image_deferred says "there IS an
-              -- image and it is not in this payload"; GET /reports/:id/image
-              -- fetches it, one report at a time, at the moment somebody
-              -- actually looks. Size is bounded by what the console opens
-              -- rather than by the length of the queue.
-              --
-              -- A thumbnail would be better on the wire and is not available:
-              -- there is no image library in backend/package.json, so resizing
-              -- would mean a native dependency on the deploy path for a queue
-              -- one person reads.
+              -- Hosted URLs are small enough to send inline. Inline base64 is not (a story photo is
+              -- up to 700KB), so it is nulled here, content_image_deferred says it exists, and GET
+              -- /reports/:id/image fetches it when somebody looks.
               CASE WHEN c.image_url LIKE 'data:%' OR LENGTH(c.image_url) > 500
                    THEN NULL ELSE c.image_url END AS content_image_url,
               (c.image_url IS NOT NULL
@@ -555,53 +528,30 @@ router.get('/reports', async (req, res) => {
               c.author_id AS content_author_id,
               c.created_at AS content_created_at,
               c.is_hidden AS content_is_hidden,
-              -- A guest answer retired because its person joined the plan
-              -- (migration 098, utils/guestRsvp.js) is hidden and no moderator
-              -- hid it. Read from is_hidden alone the console drew it as taken
-              -- down and offered Restore, which un-retires it and counts the
-              -- person twice, and never Hide, which the takedown below supports
-              -- on a retired row (alsoDue). True only for that row.
+              -- A guest answer retired because its person joined the plan (migration 098,
+              -- utils/guestRsvp.js) is hidden and no moderator hid it. Without this the console
+              -- would offer Restore, which counts the person twice.
               COALESCE(c.retired, false) AS content_retired,
               (r.content_id IS NOT NULL AND r.content_type <> 'profile' AND c.author_id IS NULL
                  AND c.body IS NULL AND c.created_at IS NULL) AS content_missing,
-              -- The plan it was posted in was deleted and what the card shows is
-              -- the copy kept for this report (migration 110). Nobody else can
-              -- see it any more, so there is nothing left to take down.
+              -- The plan was deleted and this is the copy kept for the report (migration 110), so
+              -- there is nothing left to take down.
               COALESCE(c.preserved, false) AS content_preserved,
-              -- THE THREE THINGS A MODERATOR HAD TO LEAVE THE SCREEN
-              -- TO FIND OUT, and could not find out at all without a psql
-              -- prompt. Each is one indexed lookup per row.
-              --
-              -- content_open_reports  how many people are waiting on THIS piece
-              --   of content. Ten reporters on one message is ten rows in this
-              --   queue (the duplicate check in routes/moderation.js is
-              --   per-REPORTER, deliberately, so a second person reporting the
-              --   same thing is never silently swallowed). The card can now say
-              --   so instead of presenting the tenth report as one more
-              --   unrelated complaint. Uses idx_content_reports_content
-              --   (migration 018).
-              -- user_total_reports    what this account's record looks like.
-              --   "First complaint anyone has made" and "eleventh this week"
-              --   are different decisions and the screen showed neither.
-              --   Counts every status, because a dismissed report against
-              --   somebody is still a report against them.
-              -- prior.action/at       what we did LAST time. A warning already
-              --   given, or a takedown already made, is the difference between
-              --   escalating and starting over.
-              --
-              -- All three are NULL-guarded on the id they key off, so a profile
-              -- report (no content_id) never groups with every other profile
-              -- report, and a guest RSVP report (no account behind it) reads
-              -- zero rather than counting every report that names nobody.
+              -- What a moderator needs beside the report, one indexed lookup each:
+              -- content_open_reports: how many people are waiting on this same content
+              -- (idx_content_reports_content, migration 018).
+              -- user_total_reports: every report against this account, in any status, because a
+              -- dismissed one is still a report.
+              -- prior.action/at: what was done last time.
+              -- Each is guarded on the id it keys off, so a report with no content or no account
+              -- behind it reads zero.
               (SELECT COUNT(*)::int FROM content_reports dup
                  WHERE r.content_id IS NOT NULL
                    AND dup.content_type = r.content_type
                    AND dup.content_id = r.content_id
                    AND dup.status IN ('open', 'under_review')) AS content_open_reports,
-              -- EARLIER, which is what the card calls it. Without the time
-              -- predicate this counted reports filed AFTER this one, so an old
-              -- card in a growing queue asserted a history that was partly
-              -- future, and escalation decisions are about prior conduct.
+              -- Reports filed before this one, so an old card does not claim a history that came
+              -- after it.
               (SELECT COUNT(*)::int FROM content_reports pr
                  WHERE r.reported_user_id IS NOT NULL
                    AND pr.reported_user_id = r.reported_user_id
@@ -609,25 +559,12 @@ router.get('/reports', async (req, res) => {
                    AND pr.created_at < r.created_at) AS user_total_reports,
               prior.action AS user_last_action,
               prior.created_at AS user_last_action_at,
-              -- Who closed it, by name. content_reports.handled_by has always
-              -- been written and never once shown: a second moderator opening a
-              -- resolved report saw the word "resolved" and no idea whether a
-              -- colleague had handled it a minute ago or a month ago. Two people
-              -- acting on the same report is not prevented anywhere (every
-              -- action is accepted at any status, on purpose. See the note on
-              -- the console's gating), so the defence is that the screen says
-              -- who already acted.
+              -- Who closed it, by name. Two moderators can act on one report, so the screen says
+              -- who already did.
               hb.name AS handled_by_name,
-              -- IS A MINOR INVOLVED. The date of birth itself never leaves this
-              -- function: both columns are reduced to a boolean below and
-              -- deleted from the row, so the console is told "under 18" and
-              -- never told a birthday. That is the least the screen can be
-              -- given and still answer the question, and the question decides
-              -- whether MODERATION-LEGAL.md applies.
-              --
-              -- BOTH sides, because either can be the child. The reported
-              -- account is the obvious one; the reporter is the one who matters
-              -- when a 13-year-old is the person being sent the content.
+              -- Is a minor involved, on either side. Both dates are reduced to a boolean below and
+              -- deleted from the row, so the console is told "under 18" and never a birthday
+              -- (MODERATION-LEGAL.md).
               tu.date_of_birth AS reported_user_dob,
               ru.date_of_birth AS reporter_dob
        FROM content_reports r
@@ -635,9 +572,8 @@ router.get('/reports', async (req, res) => {
        LEFT JOIN users tu ON tu.id = r.reported_user_id
        LEFT JOIN users hb ON hb.id = r.handled_by
        LEFT JOIN LATERAL (
-         -- The last DECISION about this account, not the last access record.
-         -- 'evidence_viewed' rows are records of a moderator reading, and one
-         -- of them answering "what happened last time" would be a lie.
+         -- The last DECISION about this account. 'evidence_viewed' rows record a moderator reading,
+         -- not a decision.
          SELECT ma.action, ma.created_at
          FROM moderation_actions ma
          WHERE r.reported_user_id IS NOT NULL
@@ -648,9 +584,8 @@ router.get('/reports', async (req, res) => {
          LIMIT 1
        ) prior ON true
        LEFT JOIN LATERAL (
-         -- Every body expression comes from CONTENT_TEXT_SQL above, which the
-         -- detail endpoint reads too, so the excerpt and the full text can never
-         -- describe the same row differently.
+         -- Every body comes from CONTENT_TEXT_SQL above, as on the detail endpoint, so the excerpt
+         -- and the full text describe the same row.
          SELECT ${CONTENT_TEXT_SQL.flock_message('m')} AS body, m.image_url, m.sender_id AS author_id,
                 m.created_at, COALESCE(m.is_hidden, false) AS is_hidden, false AS preserved, false AS retired
          FROM messages m WHERE r.content_type = 'flock_message' AND m.id = r.content_id
@@ -664,16 +599,13 @@ router.get('/reports', async (req, res) => {
          SELECT ${CONTENT_TEXT_SQL.venue_review('vr')}, NULL, vr.user_id, vr.created_at, COALESCE(vr.is_hidden, false), false, false
          FROM venue_reviews vr WHERE r.content_type = 'venue_review' AND vr.id = r.content_id
          UNION ALL
-         -- A reply's author is venue_reply_user_id. Its hidden state is its
-         -- own flag only: Hide and Restore on this report write that flag, so
-         -- a reply under a review taken down on another report still offers
-         -- Hide, which is what keeps it down when the review is restored.
+         -- A reply's hidden state is its own flag only, so a reply under a review taken down on
+         -- another report still offers Hide and stays down when the review is restored.
          SELECT ${CONTENT_TEXT_SQL.venue_reply('vy')}, NULL, vy.venue_reply_user_id, vy.created_at,
                 vy.venue_reply_hidden, false, false
          FROM venue_reviews vy WHERE r.content_type = 'venue_reply' AND vy.id = r.content_id
-           -- The reply the report was filed about: once a different author
-           -- has answered the review (the venue changed hands), the reported
-           -- words are gone and the card says so.
+           -- Once a different author has answered the review, the reported words are gone and the
+           -- card says so.
            AND vy.venue_reply_user_id IS NOT DISTINCT FROM r.reported_user_id
          UNION ALL
          -- Guest RSVPs have no Flock account behind them, so author_id is NULL;
@@ -686,17 +618,12 @@ router.get('/reports', async (req, res) => {
                 vp.created_at, COALESCE(vp.is_hidden, false), false, false
          FROM venue_promotions vp WHERE r.content_type = 'venue_promotion' AND vp.id = r.content_id
          UNION ALL
-         -- venue_event: owner-typed copy, takedown flag added by migration 019.
-         -- Listed here for the same reason it is in TAKEDOWN_TARGETS below: a
-         -- type the queue cannot render is a type a moderator cannot judge, and
-         -- the report already reaches this table.
+         -- venue_event: owner-typed copy, with its takedown flag from migration 019.
          SELECT ${CONTENT_TEXT_SQL.venue_event('ve')}, NULL, ve.venue_user_id, ve.created_at, COALESCE(ve.is_hidden, false), false, false
          FROM venue_events ve WHERE r.content_type = 'venue_event' AND ve.id = r.content_id
          UNION ALL
-         -- The copy a plan delete kept of a reported message or guest answer
-         -- (migration 110, utils/reportEvidence.js), read only when the
-         -- original is gone. The copy carries the original's own column names,
-         -- so the same CONTENT_TEXT_SQL expression renders it.
+         -- The copy a plan delete kept (migration 110, utils/reportEvidence.js), read only when the
+         -- original is gone. It has the original's column names, so the same expression renders it.
          SELECT ${CONTENT_TEXT_SQL.flock_message('em')}, em.image_url, em.author_id, em.created_at, em.is_hidden, true, false
          FROM content_report_evidence em
          WHERE r.content_type = 'flock_message' AND em.content_type = 'flock_message'
@@ -709,22 +636,17 @@ router.get('/reports', async (req, res) => {
            AND eg.content_id = r.content_id
            AND NOT EXISTS (SELECT 1 FROM guest_rsvps lg WHERE lg.id = r.content_id)
          UNION ALL
-         -- A profile report has no row to hide, which is why it is absent from
-         -- TAKEDOWN_TARGETS. It is NOT absent from the queue: the profile IS
-         -- the reported content. Until now the card showed the account's name
-         -- and nothing else, so "sexual content" filed against an avatar
-         -- reached a moderator with the avatar missing and the only available
-         -- action being a permanent ban. The keyed column is reported_user_id,
-         -- not content_id — a profile report carries no content_id at all.
+         -- A profile report has no row to hide, so it is absent from TAKEDOWN_TARGETS, but the
+         -- profile IS the reported content and is shown. Keyed on reported_user_id, since it
+         -- carries no content_id.
          SELECT ${CONTENT_TEXT_SQL.profile('pu')},
                 pu.profile_image_url, pu.id, pu.created_at::timestamptz, false, false, false
          FROM users pu WHERE r.content_type = 'profile' AND pu.id = r.reported_user_id
          LIMIT 1
        ) c ON true
        ${where}
-       -- Unhandled work oldest-first: the report that has waited longest can
-       -- never fall off a window again. The CASE is NULL for handled rows, so
-       -- they tie on it and fall through to newest-first, below all open work.
+       -- Unhandled work oldest first, so the longest wait never falls off the window. Handled rows
+       -- tie on NULL and come after, newest first.
        ORDER BY (r.status IN ('open', 'under_review')) DESC,
                 CASE WHEN r.status IN ('open', 'under_review') THEN r.created_at END ASC,
                 r.created_at DESC,
@@ -1150,9 +1072,8 @@ router.put('/reports/:id', async (req, res) => {
           ? TAKEDOWN_TARGETS[report.content_type]
           : null;
 
-        // FAIL LOUDLY. A 'profile' report has no row in this map, so
-        // the UPDATE never ran — and the route still answered "Action applied",
-        // resolved the report, and wrote an audit row claiming content_hidden.
+        // A 'profile' report has no content to hide, so the action is refused rather than logged as
+        // done.
         if (!target || !report.content_id) {
           refusal = {
             status: 400,
@@ -1216,16 +1137,8 @@ router.put('/reports/:id', async (req, res) => {
               // Nullable on purpose: messages.sender_id is ON DELETE SET NULL,
               // and a guest RSVP has no account behind it at all.
               userIds: [row.notify_a, row.notify_b].filter((id) => id != null),
-              // `typeof` rather than `?? null` is belt and braces, and worth
-              // saying so rather than letting it read as a tested guard: every
-              // non-string google_place_id is refused a second time by
-              // emitToVenueContentViewers, so swapping this for `?? null`
-              // changes no behaviour (MEASURED — the mutation passes every test
-              // in __tests__/takedownAudience.test.js). It earns its place by
-              // making `audience.placeId` honestly `string | null` for anything
-              // that reads this object later, rather than "whatever the column
-              // held", which is how the value would reach a room name if a
-              // future caller trusted it without the helper.
+              // `typeof` keeps audience.placeId `string | null` for anything that reads this object
+              // later. emitToVenueContentViewers refuses any other value as well.
               placeId: typeof row.place_id === 'string' ? row.place_id : null,
             };
           }
@@ -1591,16 +1504,12 @@ router.put('/venues/:profileId/verify', async (req, res) => {
          LIMIT 1
        ),
        upd AS (
-         -- The pending request clears in BOTH directions: verifying fulfils
-         -- it, and un-verifying (or declining) is a decision made, so leaving
-         -- the timestamp would tell the owner a human still has it and keep a
-         -- decided claim at the front of the queue above people still waiting.
+         -- The pending request clears in both directions: declining is a decision too, and a
+         -- decided claim must not stay at the front of the queue.
          UPDATE venue_profiles SET verified = $1, verification_requested_at = NULL, updated_at = NOW()
          WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM blocked)
-           -- The place the admin checked (see reviewedPlaceId above). Read
-           -- against the row being written, not the snapshot in target, so a
-           -- switch that commits while this statement waits on the row lock
-           -- still stops the grant.
+           -- The place the admin checked (reviewedPlaceId above), read against the row being
+           -- written, so a switch that commits while this waits still stops the grant.
            AND ($1::boolean = false OR google_place_id IS NOT DISTINCT FROM $5::varchar)
          RETURNING id, business_name, verified
        ),
@@ -1611,17 +1520,10 @@ router.put('/venues/:profileId/verify', async (req, res) => {
                 'venue_profile', t.id, $4
          FROM upd u JOIN target t ON t.id = u.id
        ),
-       -- A STRIPE PLAN THIS DECISION STARTS SERVING IS DELIVERED NOW. The
-       -- resolver serves a Stripe grant the moment its claim is verified
-       -- for the grant's listing, with no Stripe event, and only the writer
-       -- recorded delivery, so a plan served this way still read as never
-       -- delivered and a late or resent checkout refunded it
-       -- (services/venueBilling.js fulfillVenueCheckout). The mark rides in
-       -- this statement, with the grant, on the same terms the resolver
-       -- serves it: a live Stripe grant for Roost, unexpired, bound to the
-       -- listing checked or to none. Never over a refusal: fulfillment marks
-       -- the same row refused only while it was never served, so whichever
-       -- lands first stands.
+       -- A Stripe plan this decision starts serving is recorded as delivered here, with the grant.
+       -- Otherwise it reads as never delivered, and a late or resent checkout refunds it
+       -- (services/venueBilling.js fulfillVenueCheckout). Never over a refusal: whichever lands
+       -- first stands.
        served AS (
          UPDATE venue_stripe_subscriptions vss SET served_at = NOW()
            FROM upd u
@@ -1641,29 +1543,21 @@ router.put('/venues/:profileId/verify', async (req, res) => {
        )
        SELECT u.id, u.business_name, u.verified,
               t.google_place_id,
-              -- The owner, so the decision can be told to the person it is
-              -- about. Joined into the SAME statement rather than fetched
-              -- afterwards: this route is deliberately one query (the
-              -- venueTierGate tests hold it to that) and a second SELECT for an
-              -- address would be a second chance to fail between the write and
-              -- the notice.
+              -- The owner, so the decision can be told to the person it is about. In this
+              -- statement, because the route is one query on purpose (venueTierGate tests).
               ou.email AS owner_email,
               ou.name AS owner_name,
               -- And whose plan the notice describes (roostIsOnFor above).
               t.user_id AS owner_user_id,
               (SELECT user_id FROM blocked) AS conflict_user_id,
-              -- Why a refusal was a refusal, both read in this statement.
-              -- place_changed: the claim names another listing than the one
-              -- checked. place_taken: another account holds the place. With
-              -- neither, the row moved under the write itself (a switch or a
-              -- delete that committed while this waited), which is a changed
-              -- claim too.
+              -- Why a refusal was a refusal. place_changed: the claim names another listing than
+              -- the one checked. place_taken: another account holds the place. Neither: the row
+              -- moved while this waited, which is a changed claim too.
               ($1::boolean AND t.google_place_id IS DISTINCT FROM $5::varchar) AS place_changed,
               EXISTS (SELECT 1 FROM blocked) AS place_taken,
-              -- Every Stripe customer a Roost plan of the owner is on record
-              -- with, read in this same statement, so a decision that takes
-              -- the claim away can stop its billing without a second query
-              -- (services/venueBilling.js stopRoostForRevokedClaim).
+              -- Every Stripe customer a Roost plan of the owner is on record with, so taking the
+              -- claim away can stop its billing (services/venueBilling.js
+              -- stopRoostForRevokedClaim).
               ARRAY(SELECT c.customer_id FROM (
                       SELECT vp2.stripe_customer_id AS customer_id FROM venue_profiles vp2 WHERE vp2.id = t.id
                       UNION ALL
@@ -1848,9 +1742,8 @@ router.post('/venues/:userId/tier', async (req, res) => {
          RETURNING venue_profiles.id, venue_profiles.business_name, venue_profiles.tier, old.tier AS old_tier,
                    venue_profiles.google_place_id
        ),
-       -- The grant is for the listing the claim names now (migration 119): a
-       -- comp given to one venue is not served to the next venue the claim is
-       -- re-pointed at (services/venueEntitlements.js grantForAnotherListing).
+       -- The grant is for the listing the claim names now (migration 119), not for the next venue
+       -- it is re-pointed at.
        granted AS (
          INSERT INTO venue_subscriptions
            (user_id, tier, source, status, granted_reason, granted_at, granted_by, expires_at, google_place_id, updated_at)
@@ -1868,18 +1761,10 @@ router.post('/venues/:userId/tier', async (req, res) => {
              -- An explicit null is a grant with no end date. GREATEST skips a
              -- NULL, so this has to be answered before it.
              WHEN $6 AND EXCLUDED.expires_at IS NULL THEN NULL
-             -- A grant written over a LIVE Stripe grant never ends before it.
-             -- The venue has paid through that date, and nothing takes the
-             -- row back for Stripe until the subscription's next event, which
-             -- for a yearly plan can be months after a shorter grant ends:
-             -- the venue would be served free while being billed, and
-             -- checkout would refuse it as already holding Roost. Later than
-             -- the Stripe end, the grant's own date stands, which is also why
-             -- a founding comp over a monthly payer runs its six months
-             -- rather than the few days left in the period. Only a period
-             -- that is PAID counts: past_due is a renewal Stripe could not
-             -- collect, so its end date is not a date the venue paid through,
-             -- and the grant's own date stands over it.
+             -- A grant written over a live Stripe grant never ends before it: the venue has paid
+             -- through that date, and nothing gives the row back to Stripe until the next event,
+             -- which on a yearly plan can be months away. Only a paid period counts. past_due is a
+             -- renewal Stripe could not collect, so the grant's own date stands over it.
              WHEN $6 OR ($7 AND venue_subscriptions.source = 'stripe') THEN GREATEST(
                EXCLUDED.expires_at,
                CASE WHEN venue_subscriptions.source = 'stripe'
@@ -2076,8 +1961,7 @@ router.get('/costs', async (req, res) => {
   // count below is the whole UTC day, so it cannot be subtracted from a ledger
   // that started again at the last deploy; this one can.
   const placesPhotoCallsThisProcess = meterOrNull(() => placesBudgetStatus(null).photoUsed);
-  // The photo meter is no longer in this list: it moved out of memory and into
-  // places_photo_spend, so it reads with the durable ledgers below.
+  // The photo meter is with the durable ledgers below (places_photo_spend).
   const visionCallsToday = meterOrNull(() => visionBudgetStatus(null).globalUsed);
   const weatherCallsToday = meterOrNull(() => weatherBudgetStatus().dailyUsed);
   const ticketmasterCallsToday = meterOrNull(() => require('./events').budgetStatus().globalUsed);
@@ -2334,11 +2218,11 @@ router.get('/costs', async (req, res) => {
         'GET /api/venue-dashboard/strip',
         'GET /api/venue-dashboard/this-week',
       ],
-      // The consumer side. One writer, routes/revenuecat.js, and it refuses
-      // every event while REVENUECAT_WEBHOOK_SECRET is unset.
+      // The consumer side. One writer, routes/revenuecat.js, which refuses every event
+      // while its webhook secret is unset, blank or too short.
       consumerPremium,
       consumerPaywallEnabled: boolFlag('PAYWALL_ENABLED'),
-      revenuecatConfigured: Boolean(process.env.REVENUECAT_WEBHOOK_SECRET),
+      revenuecatConfigured: Boolean(require('./revenuecat').configuredSecret()),
     },
     // Said in the payload, not only in the panel, so an API reader cannot miss
     // it either.
@@ -2595,8 +2479,8 @@ router.post(
   }
 );
 
-// "Add to the list" writes it as a bill of the kind he picked; "Not a Flock bill" sets it
-// aside, and so do later receipts for the same product from the same sender.
+// "Add to the list" writes it as a bill of the kind chosen; "Not a Flock bill" sets it aside, and
+// so do later receipts for the same product from the same sender.
 const receiptInbox = require('../services/receiptInbox');
 
 router.post(

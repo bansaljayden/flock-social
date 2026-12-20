@@ -88,7 +88,7 @@ test('routes/auth.js still declares every bound this file drives', () => {
   const src = read('routes/auth.js');
   for (const name of REQUIRED_BOUNDS) {
     const m = new RegExp(`const ${name} = (\\d+);`).exec(src);
-    assert.ok(m, `routes/auth.js must still declare ${name} — this audit is driven from it`);
+    assert.ok(m, `routes/auth.js must still declare ${name} — this test reads it`);
     assert.equal(A[name], Number(m[1]),
       `${name} is exported as ${A[name]} and declared as ${m[1]}`);
   }

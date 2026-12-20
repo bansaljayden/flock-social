@@ -511,11 +511,8 @@ export default function ChatDetail({
     };
 
     const [composerHasRealText, setComposerHasRealText] = React.useState(false);
-    // "The device says" is api.js isOffline(), the answer request() acts on,
-    // not navigator.onLine read here. A WebView can hold onLine at false on a
-    // network that works; the offline gate's Try again proves otherwise and
-    // tells api.js (markReachable), and from then on requests go out. Read
-    // raw, this header went on saying offline over a chat that was sending.
+    // "The device says" is api.js isOffline(), the answer request() acts on, not navigator.onLine,
+    // which a WebView can hold at false on a network that works.
     const readConnection = () => {
       if (getSocket()?.connected) return 'online';
       if (isDeviceOffline()) return 'offline';
@@ -734,12 +731,8 @@ export default function ChatDetail({
     const billSplitQuarantined = isQuarantinedBill(billSplit);
     const billSplitIsShell = !!billSplit && billSplit.hasPayer === false && !billSplitQuarantined;
     const billSplitIsEstimate = billSplitIsShell && isEstimateBill(billSplit);
-    /* WHERE THE COMPOSER'S "Split the bill" TILE LANDS. It used to set
-       showCreateBill and nothing else. Every reader of that flag sits inside
-       the cash pool sheet, which the tile never opened, so the tap closed the
-       plus sheet and showed nothing. The flag stayed up, and the next Cash
-       pool opened titled "Split the bill" with every budget section hidden.
-    */
+    /* Whether the composer's "Split the bill" tile opens the bill form. The form is inside the cash
+       pool sheet, so the tile opens that sheet too. */
     const billFormOffered = !moneyError && !billSplitQuarantined && (!billSplit || billSplitIsShell)
       && (!flock.budgetEnabled
         || flock.status === 'completed'
@@ -1274,11 +1267,8 @@ export default function ChatDetail({
       ))?.venue_data || null;
       const pin = allVenues.find(v => (rowPlaceId && v.place_id === rowPlaceId) || v.name === venueName) || null;
       setShowVotePanel(false);
-      // A card as the server stores it carries latitude/longitude
-      // (utils/venuePayload.js); lat/lng is only the sender's own local copy
-      // before it went through. Reading lat alone sent no coordinates for
-      // every card anybody else shared, and the plan kept pointing at its
-      // old venue.
+      // A card as the server stores it carries latitude/longitude (utils/venuePayload.js); lat/lng
+      // is only the sender's own copy before it went through.
       return updateFlockVenue(selectedFlockId, {
         name: venueName,
         addr: card?.addr || pin?.addr || pin?.formatted_address || '',
@@ -1680,14 +1670,8 @@ export default function ChatDetail({
                 </span>
             </button>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-              {/*
-                  The figure is dropped rather than printed when the server
-                  withholds it. billing.js sends null for every money field on
-                  a shell while the budget's number is not being shown, and a
-                  null total on a bill with a share hidden from this viewer,
-                  and `null?.toFixed(2)` is undefined, which a template literal
-                  prints as "$undefined". That bug shipped once on the bar this
-                  pill replaces; it is not coming back through the pill. */}
+              {/* billing.js sends null for every money field it withholds, and `null?.toFixed(2)`
+                  would print "$undefined", so the figure is dropped instead. */}
               {billSplit && (
                 <button
                   type="button"
@@ -1763,20 +1747,6 @@ export default function ChatDetail({
           <div onClick={() => setShowFlockMenu(false)} style={{ position: 'absolute', inset: 0, zIndex: 55 }} />
         )}
 
-        {/*
-           The momentum meter stood here, and it retired to the plan screen.
-
-            Nothing was lost with it, and that is worth saying plainly because
-            "it moved to the plan page" is the kind of claim that turns out to
-            be a plan rather than a fact. screens/FlockDetail.js drew the same
-            meter off the same `flock.momentum` until 2026-11-06, when it went
-            from there as well: its stage word read "Ready" beside a
-            "Planning" badge, and its signals repeated what the plan screen
-            already says. The one fact it carried that nothing else did, how
-            many of the people asked are going, is the plan screen's Going
-            row ("3 of 5"), one tap from the header above.
-        */}
-
         {/* Chat message search bar */}
         {showChatSearch && (
           <div style={{ padding: '8px 14px', backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', flexShrink: 0, animation: 'fadeIn 0.2s ease-out' }}>
@@ -1801,23 +1771,10 @@ export default function ChatDetail({
           </div>
         )}
 
-        {/*
-           The time and the status the header's own subtitle, and the header is the button
-           that opens the plan now.
-
-            The strip draws nothing when there is no venue and no vote, which
-            is the rule the rebuild is built on: nothing stacks between the
-            header and the first message. Neither control was dropped. The
-            host's picker is on the plan screen the header opens
-            (screens/FlockDetail.js) and behind "Vote on a venue" in the "+"
-            sheet, which lands on the vote panel's own "Browse venues on
-            Discover"; and voting, which is the thing a member could actually
-            do, is now the strip itself the moment a vote exists, reading
-            "Vote open, 3 of 8" and opening the panel.
-        */}
-        {/* Change place is gone once the plan has ended, as the plan screen's
-            own venue action is: a new venue on a called-off night would push
-            "now at" to everybody about a plan that is off. */}
+        {/* The strip draws nothing without a venue or a vote. Once there is a vote it reads "Vote
+            open, 3 of 8" and opens the panel.
+            Change place is gone once the plan has ended: a new venue on a called-off night would
+            tell everybody about a plan that is off. */}
         <PinStrip
           model={pinModel}
           onOpen={openPinStrip}
@@ -2162,10 +2119,7 @@ export default function ChatDetail({
           onOpenVote={planClosed ? undefined : () => { setPlusOpen(false); setShowVotePanel(true); loadPopularVenues(); }}
           onSplitBill={() => { setPlusOpen(false); setShowChatPool(true); setShowCreateBill(billFormOffered); }}
           onAskBirdie={() => { setPlusOpen(false); openBirdie(); }}
-          /* The four the header rail used to hold. Same handlers, same order
-             of use, one tap further from the thumb's resting place instead of
-             two taps behind a pill. Cash pool opens on the pool, never on a
-             bill form some earlier path left up. */
+          /* Cash pool opens on the pool, never on a bill form some earlier path left up. */
           onCashPool={() => { setPlusOpen(false); setShowCreateBill(false); setShowChatPool(true); }}
           onInviteFriends={planClosed ? undefined : () => {
             setPlusOpen(false);
@@ -2427,16 +2381,7 @@ export default function ChatDetail({
                     <div style={{ marginBottom: '14px' }}>
                       <label style={{ display: 'block', fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px' }}>Who paid?</label>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                        {/*
-                           Accepted members only, and the roster does not always arrive
-                           that way.
-
-                            So this offered people who had declined the plan as
-                            "Who paid?". The server refuses them with 400
-                            "Payer must be a member of the flock", which is the
-                            gate that counts, but a name on a button that
-                            cannot be chosen is a control that cannot succeed.
-                        */}
+                        {/* Accepted members only: the server refuses anyone else as the payer. */}
                         {[{ id: authUser?.id, name: 'Me' }, ...(/* A first bill can name somebody else as the payer only when the plan's creator posts it; for anybody else the server refuses, so they are offered themselves. */ (billSplit || (flock.creatorId && String(flock.creatorId) === String(authUser?.id))) ? (flock.members || []) : []).filter(m => typeof m === 'object' && m.id && String(m.id) !== String(authUser?.id) && (!m.status || m.status === 'accepted')).map(m => ({ id: m.id, name: m.name || m }))].map(m => (
                           <button key={m.id || m.name} className="hit44 glass-btn glass-secondary" aria-pressed={(billPaidBy || authUser?.id) === m.id} onClick={() => setBillPaidBy(m.id || authUser?.id)}
                             style={{ padding: '8px 14px', borderRadius: 'var(--r-pill)', border: (billPaidBy || authUser?.id) === m.id ? `2px solid ${colors.steel}` : '1.5px solid var(--border-color)', backgroundColor: (billPaidBy || authUser?.id) === m.id ? `${colors.steel}12` : 'var(--bg-card-solid)', fontSize: 'var(--t-meta)', fontWeight: '600', color: (billPaidBy || authUser?.id) === m.id ? colors.steel : colors.navy, cursor: 'pointer' }}>
@@ -2531,11 +2476,9 @@ export default function ChatDetail({
                           : (typeof billSplit.totalWithTip === 'number' ? `Total: $${billSplit.totalWithTip.toFixed(2)}` : `Total · ${HIDDEN_TOTAL}`)}</span>
                         {billSplit.tipPercent > 0 && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>includes {billSplit.tipPercent}% tip</span>}
                       </div>
-                      {/*
-                          Over a posted bill whose payer has gone it was false
-                          twice: somebody paid for the dinner, and rows under
-                          it can be marked paid. A quarantined bill gets no
-                          line: its total and rows already read "not shown". */}
+                      {/* A posted bill whose payer has left is not an estimate: somebody paid, and
+                          rows under it can be marked paid. A quarantined bill gets no line, since
+                          its total and rows already read "not shown". */}
                       {!billSplitQuarantined && (
                         <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px' }}>
                           {billSplitIsEstimate
@@ -2724,17 +2667,8 @@ export default function ChatDetail({
                       const iconBg = isAssigned
                         ? colors.navyBg
                         : isLeading ? colors.steel : `${colors.navy}1F`;
-                      /*
-                      This row used to be role="button" with the Confirm
-                      <button> nested inside it. WebKit collapses a control
-                      nested in a control into one accessible element, so
-                      VoiceOver read the whole row as "The Dandelion
-                      Leading You 1 Confirm" and could not land on Confirm
-                      at all -- the host's one way to lock the plan in was
-                      unreachable to a screen reader. (The demonstration
-                      recording found it the same way: Maestro sees the
-                      accessibility tree, and there was no Confirm in it.)
-                      */
+                      /* Not role="button": Confirm is a button inside this row, and VoiceOver
+                         cannot land on a control nested inside another one. */
                       return (
                         <div key={v.venue} className="glass-btn glass-secondary" style={{ width: '100%', textAlign: 'left', padding: '12px 14px', borderRadius: 'var(--r-md)', border: isAssigned ? `2px solid ${colors.navy}` : isMyVote ? `2px solid ${colors.navy}` : `1.5px solid var(--border-default)`, backgroundColor: isAssigned ? `${colors.navy}05` : isMyVote ? `${colors.navy}06` : 'var(--bg-card-solid)', position: 'relative', overflow: 'hidden', transition: 'opacity 0.2s' }}>
                           {/* Progress bar background */}
@@ -2914,15 +2848,8 @@ export default function ChatDetail({
               <p style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Or select a different venue:</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {budgetFilteredVenues.length === 0 ? (
-                  /* When venue search is down, budgetFilteredVenues (derived from
-                     the nearby venue list) comes back empty and this list used to
-                     render nothing under "Or select a different venue", which is
-                     the blank dead end tools/e2e/venue.spec.js forbids: a sheet
-                     that says "Pick one below" and lists nothing. Say why it is
-                     empty and give a real exit. There is no prop here that
-                     reloads the nearby list, so this does not fake a "Try again"
-                     that could not refill it; the honest action is to close and
-                     use the venue map instead. */
+                  /* With venue search down there is nothing to list, so this says why and offers
+                     the venue map. No "Try again", because nothing here can reload the nearby list. */
                   <div style={{ padding: '16px', borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-default)', textAlign: 'center' }}>
                     <BirdieStill bird={WARM_BIRD} size={64} style={{ margin: '0 auto 8px' }} />
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: '1.5' }}>{userLocation

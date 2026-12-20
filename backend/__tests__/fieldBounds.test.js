@@ -775,7 +775,7 @@ test('a partial notificationPrefs write MERGES; it does not replace the other sw
   assert.match(clause[1], /\|\|/,
     'the write must merge with jsonb ||; COALESCE alone replaces the whole object');
   assert.doesNotMatch(clause[1], /^COALESCE\(\$\d+, notification_prefs\)$/,
-    'this is the replace-instead-of-merge form the audit found');
+    'this is the replace-instead-of-merge form');
   // Sending nothing must still leave the column alone.
   clearLimiters();
   await call('PUT', '/api/venue-profile', { businessName: 'Bar' });

@@ -17,58 +17,16 @@
   font-display: swap;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   SAFE-AREA CONTRACT — read this before touching any layout padding.
-
-   public/index.html declares `viewport-fit=cover`. That is deliberate and
-   must stay: it is how a Capacitor app gets the modern edge-to-edge look,
-   painting into the rounded screen corners instead of sitting in a letter-
-   boxed rectangle. The obligation that comes with it is that the WebView
-   now extends UNDER the Dynamic Island and UNDER the home indicator, so
-   the app — not iOS — is responsible for keeping content out of those
-   strips. Nothing else does it for us.
-
-   These four tokens are the single source of truth for that. Read the
-   Capacitor-injected variable first (Capacitor 8.3+ sets
-   --safe-area-inset-* natively on Android, where the WebView's own env()
-   is unreliable below WebView 140), fall back to the CSS env() that iOS
-   WKWebView supports natively, then to 0px. The 0px fallback is why the
-   website and desktop are completely unaffected: off-device every one of
-   these resolves to 0px and every calc() below collapses to its old value.
-
-   RULES:
-   1. Anything that touches the physical BOTTOM of the screen (the tab bar,
-      a bottom sheet, a chat composer, a full-screen overlay's footer) adds
-      var(--safe-bottom) to its bottom padding. Never a hardcoded 28px or
-      34px — the inset differs per device and is 0 on the web.
-   2. Anything that touches the physical TOP of the screen (the shell's
-      status-bar spacer, any position:fixed full-screen overlay with a
-      header) adds var(--safe-top).
-   3. Pad, do not margin, and let the element's BACKGROUND extend into the
-      inset. That is what makes the tab bar read as native: its material
-      runs to the screen edge while its content stops above the home
-      indicator.
-   4. Never overwrite a safe-area-aware `padding` shorthand with a plain
-      `padding` shorthand later in the same style object. That silently
-      deletes the inset and is exactly how this bug shipped 50+ times.
-
-   The notice bar is part of the top inset. The app can show one sentence
-   in a bar fixed across the top of the screen (components/NoticeBar.js):
-   what a confirmation link did, why a session ended. It sat over the top
-   of whatever screen was under it, the sign-in mark or the Nest's heading.
-   While it is up it publishes its measured height on <html> as --notice-h,
-   and --safe-top is the larger of that and the device's own inset, so
-   everything that follows rule 2 starts below the bar as well as below
-   the status bar, with no change to any screen. The larger of the two and
-   not their sum: the bar pads its own top by the device inset, so its
-   height already contains it. With no notice up --notice-h is not set and
-   --safe-top is the device inset exactly as it was, which is 0px on the
-   web.
-
-   --device-top is the device inset alone. The notice bar is the one thing
-   that pads by it: padding the bar by --safe-top would add the bar's
-   height to itself every time it measured.
-   ═══════════════════════════════════════════════════════════════════ */
+/* SAFE-AREA CONTRACT. viewport-fit=cover draws the app under the Dynamic Island and the home
+   indicator, so the app keeps content out of both.
+   - Anything touching the bottom of the screen adds var(--safe-bottom) to its bottom padding, never
+     a fixed 34px.
+   - Anything touching the top adds var(--safe-top).
+   - Pad, do not margin, so the background runs to the screen edge.
+   - A plain `padding` shorthand later in the same style drops the inset.
+   --safe-top is the larger of the device inset and the notice bar's height (--notice-h, set by
+   components/NoticeBar.js while it is up). --device-top is the device inset alone, for the bar
+   itself. The Capacitor variable is read first because Android WebViews before 140 get env() wrong. */
 :root {
   --device-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-top: max(var(--device-top), var(--notice-h, 0px));
@@ -1124,24 +1082,10 @@ code {
   box-shadow: 0 0 0 4px rgba(109, 154, 195, 0.30), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-/* THE SKELETON, for every screen. Content that is still loading
-   is drawn as grey shapes of what is coming, not a spinner. The class used to
-   live only in the style block FlockAppInner injects, so the boot screen, the
-   website and anything painted before the app mounted could not use it. It
-   lives here alone now; the copy in App.js is gone. Dark surfaces add
-   .skeleton-dark. The parts every screen builds with are in
-   components/ui/Skeleton.js.
-
-   The highlight is a translucent white sweep, not a theme token: the dark
-   theme's --skeleton-bg and --border-default are near-identical navies, which
-   made a token-coloured sweep invisible on device.
-
-   The sweep is a transform, not a background position. Animating
-   background-position repaints every skeleton on the main thread every frame,
-   and the busiest place for them is the chat's loading state, during the
-   window the keyboard is animating and the history is arriving. A translated
-   overlay is composited instead. The hidden overflow keeps it inside the
-   rounded box; isolation stops it painting over siblings. */
+/* THE SKELETON, for every screen: grey shapes of what is coming, not a spinner. Dark surfaces add
+   .skeleton-dark, and the parts are in components/ui/Skeleton.js.
+   The sweep is translucent white, which shows in both themes, and it moves by transform because
+   animating background-position repaints on every frame. */
 .skeleton {
   background: var(--skeleton-bg);
   border-radius: 8px;

@@ -31,16 +31,11 @@ const INT4_MAX = 2147483647;
 // when a client joins it.
 const { emitToFlockMembers, emitToFlockExcludingBlocked } = require('../sockets/handlers');
 
-// The tally over every row, after a settlement moved. GET /:flockId computes
-// fullySettled, settledCount and shareCount over all rows and then sends
-// `shares` with anyone the viewer has blocked removed, so the client's header
-// cannot be rebuilt from the array it holds. share_settled and share_unsettled
-// name the actor and are therefore block-filtered, which left a viewer who had
-// blocked the actor holding a header that could not move again until a
-// refresh: it kept saying All settled up over a debt that had been taken back. This tally names
-// nobody, so it goes to every member, and it rides on the settle and unsettle responses too so
-// the actor's own sheet sets it rather than guessing. `IS TRUE` for the reason
-// the old count used IS NOT TRUE: settled has no NOT NULL constraint.
+// The tally over every row, after a settlement moved. The client cannot rebuild it: its `shares`
+// leave out anyone the viewer has blocked, and share_settled and share_unsettled are filtered the
+// same way. The tally names nobody, so it goes to every member and rides on the settle and unsettle
+// responses.
+// `IS TRUE`, because settled has no NOT NULL constraint.
 async function billTallyFor(billId) {
   const { rows } = await pool.query(
     `SELECT COUNT(*)::int AS share_count,
@@ -709,10 +704,8 @@ router.get('/:flockId',
       // Same block rule as the bill_created fan-out.
       const invisible = new Set(await getInvisibleUserIds(userId));
 
-      // Whose bill is this. paid_by NULL is not a rendering detail, it is two
-      // real states the client had no way to tell apart from a finished bill, and it rendered both
-      // as "Paid by
-      // Unknown" over a dollar total nobody had entered:
+      // Whose bill is this. With no payer it is either an estimate nobody has paid or a bill whose
+      // payer's account is gone (had_payer), and the card says which.
       const hasPayer = bill.paid_by !== null && bill.paid_by !== undefined;
       const estimate = !hasPayer && bill.had_payer !== true;
       const visibleRows = sharesResult.rows.filter((s) => !invisible.has(s.user_id));
@@ -804,18 +797,14 @@ router.get('/:flockId',
           // Nobody is recorded as having paid. The client must not offer a way
           // to pay them or a way to mark them paid.
           hasPayer,
-          // false on a bill whose payer deleted their account, which keeps its total and
-          // its rows.
+          // False on a bill whose payer deleted their account, which keeps its total and its rows.
           estimate,
           // See the quarantine branch above; this bill is not one.
           quarantined: false,
           paidBy: payerShown,
-          // Every share, that is, but a banned account's. A bill posted before
-          // the ban keeps their row, and a banned account can never sign in
-          // to settle it, so counting it meant the bill could never read as
-          // settled at all (memberBoundToBill in routes/flocks.js leaves it
-          // out for the same reason). The row itself stays, as the record of
-          // what they owe.
+          // Every share, that is, but a banned account's: it can never sign in to settle, so
+          // counting it would keep the bill open for good (memberBoundToBill in routes/flocks.js
+          // leaves it out too). The row stays, as the record of what they owe.
           fullySettled: settleable.length > 0 && settleable.every((s) => !!s.settled),
           settledCount: settleable.filter((s) => !!s.settled).length,
           shareCount: settleable.length,
@@ -1143,19 +1132,9 @@ router.post('/:flockId/unsettle',
   }
 );
 
-// POST /api/billing/:flockId/remind: the payer asks the people who still owe
-//
-// Whoever covered the table had no way to chase what they were owed except to
-// type it into the group chat, while the budget has had a one-tap reminder for
-// the host all along (routes/budget.js POST /:flockId/remind). The only push a
-// debtor ever got was the one sent when the bill was posted.
-//
-//   - Once an hour per plan. Claimed in push_debounce (migration 050), not a
-//     Map: a Map is per process, so it is empty after every deploy and a
-//     second server instance would keep a copy of its own, each allowing a
-//     reminder of its own. An hour is also how long sweepPushMaintenance
-//     keeps a row there, so the window and the table agree. Claimed only once
-//     every refusal above has passed, so a refused tap does not burn it.
+// POST /api/billing/:flockId/remind: the payer asks the people who still owe.
+// Once an hour per plan, claimed in push_debounce (migration 050) so a deploy does not reset it,
+// and only after every refusal above has passed, so a refused tap does not use it up.
 const BILL_REMINDER_WINDOW_MINUTES = 60;
 const BILL_REMINDER_CLAIM_SQL = `
   INSERT INTO push_debounce (debounce_key, sent_at)
@@ -1463,10 +1442,8 @@ router.get('/:flockId/venmo-link',
       const flockId = parseInt(req.params.flockId);
       const userId = req.user.id;
 
-      // These routes disclose the payer's Venmo / Cash App / Zelle handles, so
-      // they need the same membership test as the rest of the file. Holding a
-      // share row is not the same thing: share rows survive leaving the flock,
-      // so an ex-member kept pulling the payer's payment handles forever.
+      // These routes show the payer's Venmo, Cash App and Zelle handles, so they need the
+      // membership test too: a share row outlives leaving the flock.
       const memberCheck = await pool.query(
         "SELECT id FROM flock_members WHERE flock_id = $1 AND user_id = $2 AND status = 'accepted'",
         [flockId, userId]

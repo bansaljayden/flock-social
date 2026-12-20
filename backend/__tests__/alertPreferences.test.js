@@ -451,7 +451,7 @@ for (const rel of ['routes/flocks.js', 'routes/venueProfile.js', 'services/crowd
       .filter(({ code }) => /[—–]/.test(code));
     assert.deepStrictEqual(
       offenders.map((o) => `${rel}:${o.n}:${o.code.trim()}`), [],
-      'house rule 1: no em dash in user-visible text. Use a period, a comma, or restructure.'
+      'No em dash in user-visible text. Use a period, a comma, or restructure.'
     );
   });
 }

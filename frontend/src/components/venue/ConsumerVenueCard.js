@@ -885,16 +885,9 @@ export function CrowdForecastPanel({
                       {Icons.trendingUp(colors.red, 12)}
                       <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)' }}>Busiest hours</span>
                     </span>
-                    {/* `peak` is one of the fields the forecast gate withholds
-                        (routes/crowd.js LOCKED_FORECAST_FIELDS), so under the
-                        paywall this tile printed the words BUSIEST HOURS over
-                        nothing at all: an empty box that reads as a broken
-                        card, not as a boundary. It says in words that the
-                        figure is in Flock Pro, with the same tap target as the
-                        best-time line above it. Both used to blur an hour
-                        nobody measured, the same one on every venue, closed
-                        ones included, which read as a real figure behind
-                        glass. */}
+                    {/* `peak` is withheld by the forecast gate (routes/crowd.js
+                        LOCKED_FORECAST_FIELDS), so under the paywall this tile says the figure is
+                        in Flock Pro, with the same tap target as the best-time line above it. */}
                     {closedAllDay ? (
                       <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.redText }}>Closed Today</span>
                     ) : cd?.forecastAccess?.locked && !(process.env.REACT_APP_PURCHASES !== 'off') ? (
@@ -1249,13 +1242,7 @@ export default function ConsumerVenueCard({
                     }
                   }} className="hit44 glass-btn glass-primary" style={{ width: '100%', padding: '9px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: colors.steel, color: 'white', fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>{Icons.check('currentColor', 14)} Select Venue</button>
                 ) : venueDetailReturnTo ? (
-                  /*
-                     Weight follows consequence, so it now wears exactly the
-                     "Details" treatment two rows down (10px padding, 10px
-                     radius, --t-meta, 1.5px hairline, 14px glyph). Nothing here
-                     invents a size. .hit44 still lays a 44x44 target over it, so
-                     the smaller paint costs no reachability, which is the whole
-                     reason that class exists. */
+                  /* Drawn like "Details" two rows down. .hit44 still gives it a 44x44 target. */
                   <button onClick={() => {
                     setVenueDetailHistory([]);
                     const ret = venueDetailReturnTo;

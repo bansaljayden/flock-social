@@ -2,10 +2,10 @@
 
 WHY THIS FILE EXISTS. mlPredictor.buildFeatureMap sets is_realtime to 1 on
 every prediction, so as a feature it only told the model which label regime a
-training row came from (PRE-RETRAIN-AUDIT finding 18; 6.1% of v2.6.0-starling's
-split gain). Since 2026-09-25 get_feature_columns excludes it and every reader
-takes it from the key both pickles carry, through
-prepare_features.realtime_flags. The failure this guards against is silent: a
+training row came from (6.1% of v2.6.0-starling's split gain). Since 2026-09-25
+get_feature_columns excludes it and every reader takes it from the key both
+pickles carry, through prepare_features.realtime_flags. The failure this guards
+against is silent: a
 reader that still looks for the flag in X would find nothing, and the old
 fallback in quick_eval and train_model read that as "every row is weekly",
 which empties the gate slice and the served-slice metrics mlPredictor publishes.

@@ -57,8 +57,7 @@ function isMailableAddress(addr) {
   const t = addr.trim();
   if (!t || t.length > MAX_ADDRESS_LENGTH) return false;
   if (!MAILABLE_RE.test(t)) return false;
-  // .invalid is reserved and can never resolve. .test / .example / .localhost
-  // are reserved on the same RFC and are just as undeliverable.
+  // Reserved names that never resolve, so nothing sent to one can arrive.
   if (/\.(invalid|test|example|localhost)$/i.test(t)) return false;
   return true;
 }
@@ -128,8 +127,7 @@ function resendClient() {
   return client;
 }
 
-// Reset point for tests. A key rotation no longer needs it (see above), but
-// swapping the `resend` module itself under a test does.
+// Reset point for tests that swap the `resend` module.
 function resetClient() {
   client = null;
   clientKey = null;
@@ -356,8 +354,8 @@ function resetEmailHealth() {
   health.lastError = null;
 }
 
-// A loop that spans two of them, or a caller added later with no throttle at all, is
-// unbounded outbound mail charged per send.
+// Every caller has a throttle of its own. This bounds a loop that spans two of them, or a caller
+// added later with none.
 const PER_RECIPIENT_DAILY_CAP = 300;
 const RECIPIENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const recipientCounts = new Map(); // `${category}\n${address}` -> { count, resetAt }
@@ -721,17 +719,8 @@ async function sendPasswordResetOAuthEmail({ to, name, provider }) {
   });
 }
 
-// The waitlist confirmation. routes/waitlist.js was the last caller still
-// holding its own Resend client, its own null-key skip and its own copy of the
-// abort signal — the exact trio this module was extracted to own (see the
-// header). Moving the send here hands the route the rest of the hardening it
-// lacked: the settle contract, the pinned www logo host, and the recipient
-// gate. The body deliberately renders NO user-supplied value — the address
-// someone typed on the public marketing site is the recipient and nothing
-// else, and sendEmail refuses any address that could carry markup before the
-// provider is consulted (isMailableAddress excludes < > "). Copy is the
-// route's own, unchanged: plain "The Flock Team" signoff, logo from the
-// pinned www host via baseWebUrl().
+// The waitlist confirmation renders no user-supplied value: the address typed on the public site is
+// only the recipient, and sendEmail refuses one that could carry markup (isMailableAddress).
 const SENDER_POSTAL = 'Flock Social LLC, 2610 Long Ridge Dr, Hellertown, PA 18055';
 
 function unsubscribeUrl(address) {

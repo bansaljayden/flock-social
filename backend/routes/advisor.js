@@ -165,8 +165,6 @@ const fromCard = (card, week) => ({
   card: true,
   last: ISO_DATE.test(String(card.date)) ? addDaysTo(card.date, 6) : null,
 });
-// dropped next Friday, where main, and this tree's own answer to "How busy will Friday
-// be?", held it.
 async function calendarWeekOf(b) {
   return typeof b.ownWeek === 'function' ? b.ownWeek() : b.week();
 }
@@ -459,11 +457,9 @@ const INTENT_PLANS = {
   // services/lastNightVerdict.js carries the threshold and the reason it is 15 points and
   // not 3.
   last_night_verdict: (b) => b.verdict(),
-  // the same-night builder always emits the venue's OWN reading as a fact, and
-  // "your highest reading was 20" is not an answer to a question about the
-  // street. So when the density floor refuses, the refusal is the whole
-  // answer, and the sentence that names the floor reaches the owner instead of
-  // being swallowed as a partial. The card keeps both.
+  // The same-night builder always includes the venue's own reading, which does not answer a
+  // question about the street. So when the density floor refuses, the refusal is the whole answer.
+  // The card keeps both.
   cohort_same_night: async (b) => {
     const entries = await b.cohortNight();
     const refusals = entries.filter((e) => advisorFacts.isRefusal(e));
@@ -919,8 +915,7 @@ async function bothAnswer(intentId, b, targets, todayCue = null) {
   const ranked = await plan({ ...b, week: async () => week });
   const have = new Set(ranked.map((e) => e && e.id));
   const inWeek = (date) => week.find((e) => entryDate(e) === date && !advisorFacts.isRefusal(e)) || null;
-  // said today's own line among the week's quietest days, before the second of them,
-  // though the question asks only which day is slowest with today counted.
+  // Days the question names that the ranking left out, except today when the question excludes it.
   const asked = days.filter((t) => !t.inRanking && !(todayCue === 'out' && todayT && t.date === todayT.date));
   const mentioned = asked.map((t) => inWeek(t.date)).filter((e) => e && !have.has(e.id));
   // The money move ranks its week and names no day asked.
@@ -1133,8 +1128,8 @@ async function dayGate(b, question, intentId) {
     const { today } = await daysFromToday(b);
     if (today && !inWeekend(reading.target.date, today, 'this')) return null;
   }
-  // ranked from Tuesday night and named Tuesday, tied at 48 with Wednesday, which main
-  // named and which is the quietest either way.
+  // While last night is still running, "today" could mean either day, so a question that counts
+  // today is left to the other reader.
   const form = reading.todayCue === 'in' ? roostDayReader.plainFormOf(question) : null;
   if (form && form.cue === 'in' && TODAY_WORD_INTENTS.has(intentId) && await nightStillRunning(b)) return null;
   return reading;
@@ -1394,11 +1389,8 @@ router.get('/cards', authenticate, requirePro, async (req, res) => {
   }
 });
 
-// 2. WHICH ONES. corpusGate already knows, before anything is built, that a
-//    venue outside the measured corpus cannot be given a forecast, and the
-//    readings questions already know they have nothing to say for a venue that
-//    has not posted a reading. Offering those chips anyway is a menu of dead
-//    buttons, which house rule 5 bans in every other surface in this repo.
+// Which ones. A venue outside the measured corpus cannot be given a forecast, and one that has
+// never posted a reading has no readings to ask about, so those chips are not offered.
 const ALWAYS_AVAILABLE = new Set(['around_you', 'data_status', 'last_night_verdict']);
 // Five of these are also offered to a venue outside the corpus whose dashboard Week Ahead
 // card answers them (CARD_INTENTS below).

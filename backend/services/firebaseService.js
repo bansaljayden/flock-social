@@ -402,11 +402,8 @@ function normalizeBody(body, type) {
   return EMPTY_BODY_FALLBACK[type] || 'Open Flock to see it';
 }
 
-// firebase-admin validates that notification.title is a string and rejects the
-// WHOLE message when it is not, so a null display name — or one that arrived as
-// an object, which a template literal would have rendered "[object Object]" —
-// used to lose the push rather than degrade it. Nothing upstream guarantees a
-// title; this is the only place that can.
+// firebase-admin rejects the whole message when notification.title is not a string, so a missing or
+// odd display name falls back here rather than losing the push.
 function normalizeTitle(title) {
   const clean = sanitizeText(typeof title === 'string' ? title : '');
   return clean ? clip(clean, MAX_TITLE) : 'Flock';

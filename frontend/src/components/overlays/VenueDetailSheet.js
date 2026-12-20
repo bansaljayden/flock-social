@@ -281,23 +281,8 @@ const VenueDetailSheet = ({
               </div>
             </div>
 
-            {/* Content */}
-            {/*
-               The one scrolling region, and it has to contain everything between the
-               photo and the buttons.
-
-                Only the details block used to scroll. Promotions and reviews
-                were written as SIBLINGS of it, so the sheet's column was
-                photo + scroller + promotions + reviews + footer, and the two
-                new blocks carried their own height with nothing to give: a
-                venue with a promotion and three reviews measured 810px of
-                children inside a 776px sheet, and the sheet clips what does
-                not fit. What did not fit was the footer, which is where Get
-                Directions and Add to Flock live. At 390 wide the buttons were
-                cut in half; at 320 the whole row was 321px past the bottom
-                edge, so the sheet's primary action could not be reached at
-                all on a small phone.
-            */}
+            {/* Content: the one scrolling region. Everything between the photo and the buttons goes
+                inside it, or the sheet clips the buttons on a small phone. */}
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {/* Google's attribution for the place itself: the name, address,
                 photos, rating and hours on this card are Google Maps data
@@ -309,12 +294,8 @@ const VenueDetailSheet = ({
             </div>
             <div style={{ padding: '10px 16px 16px' }}>
               {venueDetailModal.loading ? (
-                /* The card that is coming, in the shapes of the blocks below:
-                   the three stat tiles, the crowd forecast, Hours, Contact
-                   with its two rows, View Menu and the type tags. Empty
-                   shapes, never a rating or a price, because nothing has been
-                   read yet. A ring and "Loading details..." used to stand in
-                   for all of it. */
+                /* The card that is coming, in the shapes of the blocks below. Empty shapes, never a
+                   rating or a price, because nothing has been read yet. */
                 <SkeletonStatus label="Loading details">
                   <div aria-hidden="true" style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
                     {[0, 1, 2].map((i) => (

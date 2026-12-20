@@ -427,7 +427,7 @@ test('a UTC-bucketed row is caught by the census and refuses the run', async () 
   await pool.query('DELETE FROM venue_feedback WHERE day_of_week = 5 AND hour = 1');
 });
 
-// answer counts until noon the next day and is filed under the plan's hour, so its
+// An answer counts until noon the next day and is filed under the plan's hour, so its
 // created_at is the morning and its bucket is the night.
 test("a morning-after report on a plan is dated by its night, and its bucket agrees", async () => {
   const NIGHT = '2026-05-09T01:00:00Z';   // Friday 2026-05-08, 9 PM EDT

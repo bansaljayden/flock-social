@@ -247,8 +247,6 @@ describe('a save does not forget what the server worked out', () => {
 });
 
 describe('the Monday email has one name, and the This Week card another', () => {
-  // and then "the Weekly reports switch", the Terms "the Monday digest" and the Privacy
-  // Policy "weekly digest".
   const strip = (s) => s
     .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
     .replace(/\/\*[\s\S]*?\*\//g, '')

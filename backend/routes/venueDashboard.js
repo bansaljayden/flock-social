@@ -34,11 +34,8 @@ router.use(authenticate);
 // plainly a 404. Same bound the other routers use (routes/messages.js et al).
 const INT4_MAX = 2147483647;
 
-//   Roost  what Flock can tell an owner about their own room: the forecast
-//          (/intelligence), the strip against the venues around them
-//          (/strip), the weekly summary (/this-week), and the advisor's cards
-//          and questions (routes/advisor.js). All of them sit behind
-//          requirePro, because 'pro' is the stored name for Roost.
+// Roost is everything Flock can tell an owner about their own room: /intelligence, /strip,
+// /this-week and the advisor (routes/advisor.js). 'pro' is its stored name.
 const requirePro = requireVenueTier('pro');
 
 // Helper: get venue profile for current user
@@ -211,11 +208,9 @@ router.put('/promotions/:id', [
   }
 });
 
-// DELETE /api/venue-dashboard/promotions/:id
-//
-// routes/stories.js solved the identical problem for story deletion and these
-// semantics are its, matched clause for clause (adminAuditTrail.test.js pins
-// the two status lists together):
+// DELETE /api/venue-dashboard/promotions/:id. The same rule as a story's, clause for clause
+// (routes/stories.js; adminAuditTrail.test.js pins the two lists of statuses together): a promotion
+// with an open report is retired and not deleted.
 router.delete('/promotions/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -445,14 +440,9 @@ router.delete('/events/:id', param('id').isInt({ min: 1, max: INT4_MAX }), async
 
 // ─── INCOMING FLOCKS ─────────────────────────────────────────────────────────
 
-//   A flock whose event_time was two hours ago is standing in the building. The
-//   app already has one definition of "this flock is at this venue right now" —
-//   routes/checkin.js accepts a check-in for `NOW() BETWEEN event_time -
-//   INTERVAL '3 hours' AND event_time + INTERVAL '12 hours'` — and there must
-//   not be a second. Reusing the tail of that window means the feed stops
-//   showing a group at exactly the moment the app stops letting that group
-//   check in. Cutting at NOW() instead would drop the party mid-visit, which is
-//   the one moment the owner most wants it on screen.
+// The tail of the check-in window (routes/checkin.js: 3 hours before the plan to 12 hours after),
+// so a group leaves this feed when it can no longer check in. Cutting at NOW() would drop the party
+// while it is in the building.
 const {
   INCOMING_PAST_HOURS, INCOMING_AHEAD_HOURS, listIncomingFlocks, partyOf,
 } = require('../services/incomingFlocks');
@@ -638,9 +628,8 @@ router.get('/reviews', async (req, res) => {
       `SELECT vr.id, vr.rating, vr.text, vr.venue_reply, vr.venue_replied_at,
               vr.created_at, vr.user_id, vr.venue_reply_user_id, u.name,
               (vr.venue_reply IS NOT NULL AND vr.venue_replied_at IS NULL) AS reply_needs_review,
-              -- A reply moderation took down (migration 114) is still the
-              -- owner's to read, flagged, so the dashboard can say why the
-              -- public card no longer shows it.
+              -- A reply moderation took down (migration 114) is still the owner's to read, flagged,
+              -- so the dashboard can say why it is gone.
               vr.venue_reply_hidden AS reply_hidden_by_moderation,
               ${REVIEW_CURSOR_AT}
        FROM venue_reviews vr
@@ -676,12 +665,8 @@ router.get('/reviews', async (req, res) => {
   }
 });
 
-// POST /api/venue-dashboard/reviews/:id/reply — venue owner replies to a review
-// `reply` is the single most publicly-visible string this router writes: it
-// rides the verified badge on the venue card in /public-reviews, addressed to
-// every user who reads that venue's reviews. It had no stripHtml, and
-// `reply: ["<img src=x onerror=…>"]` also walked past the rejectIfProfane call
-// two lines below — the only screen it had.
+// POST /api/venue-dashboard/reviews/:id/reply: the venue owner's answer. It shows on the public
+// venue card with the verified badge, so it is checked for shape, stripped of HTML and screened.
 router.post('/reviews/:id/reply', [
   param('id').isInt({ min: 1, max: INT4_MAX }),
   freeText(body('reply'), 'reply').isLength({ min: 1, max: 1000 }).withMessage('Reply is required (max 1000 characters)'),
@@ -717,18 +702,9 @@ router.post('/reviews/:id/reply', [
 
 // ─── PUBLIC: User submits a review (no venue-owner auth needed) ──────────────
 
-// POST /api/venue-dashboard/submit-review — any verified user can review a venue
-//
-// The presence gate has two branches and they are not equally reachable from an
-// unverified account. The flock branch already implies a verified one, because
-// routes/flocks.js mounts requireVerified on create, join, invite-link and
-// rerun, and routes/guest.js on the invite-link join, so there is no way to
-// become an accepted member of anything without a confirmed address. The NFC
-// branch had no such floor, and the NFC credential is a STATIC HMAC over the
-// place id: one signed tap URL, once leaked or photographed off a tag, is a
-// permanent transferable proof of presence at that venue for anybody who holds
-// it. That was priced when a tap only gated a crowd report, which expires in
-// hours and moves a number nobody is billed for. It now also gates a review.
+// POST /api/venue-dashboard/submit-review: any verified user can review a venue.
+// requireVerified is for the NFC branch below. A tag's URL never changes, so a leaked one would let
+// any unconfirmed account post.
 router.post('/submit-review', requireVerified, [
   // Shape, not only width. This id is STORED (venue_reviews
   // .google_place_id) and it is the key the public venue card aggregates on, so
@@ -791,25 +767,16 @@ router.post('/submit-review', requireVerified, [
                WHERE m.flock_id = f.id AND m.status = 'accepted'
              ) >= 2
          )
-         -- This route is an upsert: the same POST edits an existing review.
-         -- Presence is proved when the review is FIRST written, and it would be
-         -- absurd to lock someone out of correcting their own words two months
-         -- later. Rows that predate this rule keep their author's edit rights
-         -- for the same reason nothing backfills them away.
+         -- The same POST edits an existing review. Presence is proved when it is first written, so
+         -- an author can still correct their own words later.
          OR EXISTS (
            SELECT 1 FROM venue_reviews
            WHERE user_id = $1 AND google_place_id = $2
          ) AS visited,
-         -- THE ANTI-SELF-DEALING HALF, and it rides the same statement on
-         -- purpose: it answers with the same two inputs ($1, $2) and it must be
-         -- impossible for one of the two to be evaluated without the other.
-         -- venue_profiles.user_id is UNIQUE (migration 001), so this is a
-         -- single-row index probe, not a scan.
-         --
-         -- Ownership is asked FIRST in the JavaScript below, ahead of presence.
-         -- An owner can always arrange to have been at their own venue, so
-         -- refusing them on presence grounds would be both wrong and confusing;
-         -- the reason they cannot review it is that they are it.
+         -- Whether the reviewer owns the place, in the same statement and on the same two inputs,
+         -- so neither half can be asked without the other. The JavaScript below asks this first,
+         -- because an owner can always have been at their own venue. venue_profiles.user_id is
+         -- UNIQUE, so this is one index probe.
          EXISTS (
            SELECT 1 FROM venue_profiles
            WHERE user_id = $1 AND google_place_id = $2
@@ -862,12 +829,9 @@ router.post('/submit-review', requireVerified, [
   }
 });
 
-// Shaped, not merely bounded — the same predicate routes/feedback.js
-// puts on its own public per-venue read (GET /api/feedback/venue/:placeId), so
-// the two user-facing venue-card reads no longer disagree about what a place id
-// is. Nothing legitimate is refused: every venue a user can actually be at
-// reached them through a flock, and routes/flocks.js already validates
-// flocks.venue_id against this predicate.
+// Shaped, not only bounded, by the predicate GET /api/feedback/venue/:placeId uses. Nothing real is
+// refused: every venue a user can be at came through a flock, and routes/flocks.js checks venue_id
+// with it.
 const placeIdParam = param('placeId').isString().isLength({ min: 1, max: 255 })
   .withMessage('placeId required').bail()
   .custom(isPlaceIdShaped).withMessage('placeId is not a valid place id');
@@ -908,20 +872,14 @@ router.get('/public-reviews/:placeId', placeIdParam, async (req, res) => {
       : [req.params.placeId, req.user.id, limit + 1];
     const pageRead = pool.query(
       `SELECT vr.id, vr.rating, vr.text,
-              -- The reply is the business speaking in public; a banned owner
-              -- no longer speaks (see the promotions read), and neither does
-              -- one who no longer holds the place. Both CASEs.
-              -- And a reply moderation took down (migration 114) is withheld
-              -- like one its author no longer stands behind.
+              -- A reply is not shown when its owner is banned, no longer holds the place, or
+              -- moderation took it down (migration 114).
               CASE WHEN vr.venue_replied_at IS NOT NULL AND ${REPLY_BY_CURRENT_OWNER} AND vr.venue_reply_hidden = false
                 THEN vr.venue_reply ELSE NULL END AS venue_reply,
               CASE WHEN ${REPLY_BY_CURRENT_OWNER} AND vr.venue_reply_hidden = false
                 THEN vr.venue_replied_at ELSE NULL END AS venue_replied_at,
-              -- No avatar column: the card draws (name || '?').charAt(0) in a
-              -- circle, never an image, and this one is an uncapped base64 data
-              -- URL up to MAX_AVATAR_DATA_URL_BYTES on a page of up to
-              -- REVIEW_PAGE_MAX rows. vr.user_id stays: the report control on
-              -- each review row is addressed to it.
+              -- No avatar: the card draws an initial. vr.user_id stays, because the report control
+              -- on each row is addressed to it.
               vr.created_at, vr.user_id, u.name,
               ${REVIEW_CURSOR_AT}
        FROM venue_reviews vr
@@ -954,17 +912,8 @@ router.get('/public-reviews/:placeId', placeIdParam, async (req, res) => {
   }
 });
 
-//   1. The owner's own views do not count. The owner opening their own venue
-//      card in the consumer app is the cheapest self-inflation there is, and it
-//      also happens by accident — an owner checking that a promotion looks
-//      right inflates the metric they are checking. Enforced in the UPDATE
-//      (`venue_user_id <> $2`) rather than by an early return, so it holds per
-//      ROW for every promotion in the batch and cannot be lost to a later edit
-//      that reorders the JavaScript above it. `<>` and not IS DISTINCT FROM on
-//      purpose: a NULL venue_user_id would then be counted, and such a row can
-//      never be served at all (the public SELECT INNER JOINs venue_profiles on
-//      that column), so the only difference the two spellings could ever make
-//      is on a row nobody can see.
+// The owner's own views do not count. The UPDATE says so (`venue_user_id <> $2`) and not an early
+// return, so it holds for every promotion in the batch.
 const VIEW_DEDUPE_MS = 30 * 60 * 1000;
 const VIEW_DEDUPE_MAX = 20000;
 // `${userId}:${promotionId}` -> last counted at.
@@ -1097,9 +1046,7 @@ const {
 const { recordPlacesResult } = require('../utils/placesHealth');
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 const GOOGLE_KEY = process.env.GOOGLE_PLACES_API_KEY;
-// "Too many venue lookups right now. Try again in a little while." was the
-// answer to both legs of utils/placesBudget.js on a screen a venue is paying
-// for. Neither half was true of both legs:
+// Says which limit was reached and when it ends.
 function budgetRefusal(res, userId) {
   const { leg, ms } = placesRetryAfter(userId);
   if (leg === 'global-day') {
@@ -1328,8 +1275,8 @@ async function buildIntelligence(placeId, userId, clockKey) {
       ...(peak && peak.next ? { afterMidnight: true } : {}),
     };
   });
-  // for a venue with no crowd history from this same entry
-  // (advisorFacts.buildTodayProjection).
+  // Today's own evening. Roost's same-day answer for a venue with no crowd history reads this same
+  // entry (advisorFacts.buildTodayProjection).
   const todayScan = dayScanHours(localDay, fit);
   const todayAt = new Date(venueBase);
   todayAt.setHours(17, 0, 0, 0);
@@ -1633,7 +1580,7 @@ router.get('/strip', requirePro, async (req, res) => {
           circle: { center: { latitude: me.location.latitude, longitude: me.location.longitude }, radius: 1500 },
         },
       }),
-      signal: upstreamSignal('places'), // an earlier change
+      signal: upstreamSignal('places'),
     });
     // The verdict is read from the RESPONSE as well as from the body.
     let nearby = null;
@@ -1948,9 +1895,7 @@ router.get('/this-week', requirePro, async (req, res) => {
         [placeId]
       ),
       pool.query(
-        // verified = true — the same restriction every other reader of this
-        // table carries (routes/crowd.js, the export): unverified reports move
-        // no number anyone sees, including this one.
+        // Presence-verified reports only, as in every other read of this table.
         `WITH win AS (
            SELECT user_id, crowd_level, created_at
              FROM venue_feedback

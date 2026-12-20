@@ -172,13 +172,8 @@ function priceLevelToNum(priceLevel) {
   return map[priceLevel] ?? null;
 }
 
-// The badge used to score venues with `new Date()`, i.e. the Railway
-// process clock (UTC). The predictor reads day/hour off that Date, so a Tokyo
-// venue at 9 PM local was scored as noon, and either side of midnight it was
-// scored on the wrong DAY. Authenticated routes take localHour/localDay from
-// the client (see routes/crowd.js); a badge is an <img> on someone else's
-// website, so there is no client clock to ask — the venue's own coordinates
-// are the only time signal available.
+// Scored at the venue's own local time, worked out from its coordinates. A badge is an image on
+// someone else's website, so there is no client clock to ask.
 function venueLocalTime(lat, lng, now = new Date(), timeZone = null) {
   // The offset in force at the venue right now, from its zone when there is
   // one, else the longitude estimate.

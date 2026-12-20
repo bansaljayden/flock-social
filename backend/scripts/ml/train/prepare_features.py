@@ -4,12 +4,10 @@ Reads raw CSV exports and creates a clean feature matrix.
 
 FAIL LOUD, NEVER SILENT
 -----------------------
-Every soft `if column in df.columns` guard that used to live in this file has
-been removed. The 2026-08-15 pre-retrain audit found three shipped fixes that
-never reached an artifact because this script degraded quietly when the CSV was
-not what it assumed: baseline smoothing was skipped, vendor-forecast labels were
-all weighted 1.0, and the leave-one-out baseline never arrived. The corpus
-contract is now checked up front and violations raise CorpusContractError.
+There is no soft `if column in df.columns` guard in this file. A CSV that is not
+what the script assumes would otherwise skip the baseline smoothing, weight every
+vendor-forecast label 1.0 or lose the leave-one-out baseline without a word. The
+corpus contract is checked up front and violations raise CorpusContractError.
 
 Two deliberate escape hatches exist, both explicit, both logged, both recorded in
 model_metadata.json so an artifact can never hide which one was used:
@@ -143,8 +141,7 @@ EXPORTER_PATH = SCRIPT_DIR / 'export_training_data.js'
 # the weight ladder its tier below, because the half-done version (domain
 # widened, ladder ignorant) would put a single self-interested reporter's tap
 # in the weight-1.0 pool above live BestTime observations. 'user_report' stays
-# OUT on purpose: its export path still carries the lookahead leak audit
-# finding 13 documents, and mlFeedbackLabels.test.js pins that pair.
+# OUT on purpose, and mlFeedbackLabels.test.js pins that pair.
 LABEL_SOURCE_VALUES = {'', 'live', 'forecast', 'owner_report'}
 
 # The argued tier (ownerLabelExport.js handoff): above a weekly snapshot
@@ -156,7 +153,7 @@ OWNER_LABEL_WEIGHT = 0.10
 
 
 def require_export_columns(df: pd.DataFrame, csv_path: Path, label: str) -> None:
-    """Hard contract check. Raises rather than degrading (audit finding 1)."""
+    """Hard contract check. Raises rather than degrading."""
     missing = [c for c in EXPORT_COLUMNS if c not in df.columns]
     if not missing:
         return
@@ -177,9 +174,8 @@ def require_export_columns(df: pd.DataFrame, csv_path: Path, label: str) -> None
         f'  Do NOT start a retrain at prepare_features.py. venue_id drives the '
         f'baseline smoothing and label_provenance drives the vendor-forecast '
         f'sample weight; without them this script used to skip both in silence.\n'
-        f'  label_source and vendor_forecast_pct joined the contract in an earlier change '
-        f'(export columns 43 and 44) and events_observed in an earlier change (column 45). '
-        f'They are carried, not featurised, so a CSV '
+        f'  label_source, vendor_forecast_pct and events_observed (export columns '
+        f'43 to 45) are carried, not featurised, so a CSV '
         f'that lacks them would still TRAIN — which is precisely why their absence '
         f'has to be an error here: it means the CSV predates the exporter, and a '
         f'stale CSV is never only missing the columns you noticed.'
@@ -1123,7 +1119,7 @@ def weather_code_stats(counts: Dict, unmapped_counts: Dict, coverage_mean: float
 
 
 def enforce_weather_contract(stats: Dict) -> None:
-    """Audit finding 4: never re-bake ten constant weather features in silence."""
+    """Never bake ten constant weather features in silence."""
     if WEATHER_POLICY == 'drop':
         drop_features(
             [f'weather_{g}' for g in WEATHER_GROUP_NAMES] + ['cold_outdoor'],
@@ -1143,8 +1139,7 @@ def enforce_weather_contract(stats: Dict) -> None:
             'weather_condition_code is empty on every row and nothing was '
             'recoverable from weather_condition.\n'
             '  All ten weather_* features would be constant (weather_unknown ≡ 1) '
-            'and the model would have no weather-condition signal at all — the '
-            'exact defect audit finding 4 describes.\n'
+            'and the model would have no weather-condition signal at all.\n'
             '  Fix the collectors to write weather.conditionId, or set '
             'FLOCK_WEATHER_POLICY=drop to ship without the dead slots.'
         )
@@ -1161,7 +1156,7 @@ CALENDAR_FEATURES: List[str] = (
 
 
 def audit_calendar_coverage(df: pd.DataFrame, label: str) -> Dict:
-    """Report how many rows carry a real month/season (audit finding 5)."""
+    """Report how many rows carry a real month/season."""
     return calendar_coverage_stats(*calendar_counts(df), label)
 
 
@@ -1189,7 +1184,7 @@ def calendar_coverage_stats(rows: int, without_month: int, without_season: int, 
 
 
 def enforce_calendar_contract(stats: Dict) -> None:
-    """Audit finding 5: month=0 with all four season one-hots at 0 cannot occur
+    """month=0 with all four season one-hots at 0 cannot occur
     at inference — mlPredictor always emits month in 1..12 and exactly one
     season. Two-thirds of the corpus used to sit in that unreachable corner
     because add_temporal_features computed sin/cos of NaN and the final
@@ -1264,8 +1259,8 @@ EXPECTED_SPARSE_FEATURES: Dict[str, str] = {
         'The one-hot is computed correctly; the corpus has one season in it. '
         'FILLS IN when collection spans a second quarter. Note the asymmetry '
         'this leaves: in July mlPredictor emits season_summer=1, a corner of '
-        'feature space with zero training support — the same unreachable-corner '
-        'problem as audit finding 5, pointing the other way. '
+        'feature space with zero training support — the same unreachable corner '
+        'as a row with month 0, pointing the other way. '
         'FLOCK_CALENDAR_POLICY=drop is the lever if a retrain must ship before '
         'the corpus spans more than one season.'),
     'season_summer': 'see season_spring — single-season corpus.',
@@ -1275,12 +1270,10 @@ EXPECTED_SPARSE_FEATURES: Dict[str, str] = {
     'avg_user_crowd': (
         "export_training_data.js joins venue_feedback WHERE verified = true, and "
         'no presence-verified feedback row exists yet (~0 users). FILLS IN with '
-        'real usage. AUDIT FINDING 13 is closed (2026-10-14): the join used to '
-        'aggregate per venue up to the day of the export, so a row saw reports '
-        'from after its own hour, and avg_prediction_error is a label proxy minus '
-        'a model output. Each row now reads only the verified reports of the 28 '
-        'days before its own hour, as serving reads the 28 days before the moment '
-        'it scores.'),
+        'real usage. No lookahead: each row reads only the verified reports of the '
+        '28 days before its own hour, as serving reads the 28 days before the '
+        'moment it scores, because avg_prediction_error is a label proxy minus a '
+        'model output.'),
     'log_user_feedback_count': 'see avg_user_crowd — no verified feedback rows exist.',
     'has_user_feedback': 'see avg_user_crowd — no verified feedback rows exist.',
     'avg_prediction_error': 'see avg_user_crowd — no verified feedback rows exist.',
@@ -1308,7 +1301,7 @@ EXPECTED_SPARSE_FEATURES: Dict[str, str] = {
 
 def enforce_dead_slot_contract(constant_cols: List[str],
                                feature_cols: List[str]) -> Dict:
-    """Every constant feature column must be an explained one. An earlier change.
+    """Every constant feature column must be an explained one.
 
     Returns the record written into model_metadata.json so an artifact can never
     hide that it shipped a dead slot, or which justification covered it.
@@ -1585,12 +1578,12 @@ def log_event_provenance(n: int, observed: int, unavailable: int, unrecorded: in
 
 
 def enforce_label_contract(stats: Dict, label: str) -> None:
-    """a carried column that is wrong must stop the run, not ride along.
+    """A carried column that is wrong must stop the run, not ride along.
 
     Every condition below means the CSV disagrees with itself or with migration
     025's CHECK constraint. None of them can be repaired by guessing, and all of
     them are silent if ignored — an out-of-domain label_source simply reappears
-    as 'unknown' and rejoins the weight-1.0 pool, which is the exact defect an earlier change was written about.
+    as 'unknown' and rejoins the weight-1.0 pool.
     """
     if stats['unexpected_label_source_values']:
         raise CorpusContractError(
@@ -2764,12 +2757,10 @@ def _smooth_category_hours(cat: pd.DataFrame, by: List[str]) -> pd.DataFrame:
 def build_category_baseline_maps(df: pd.DataFrame) -> Dict:
     """Category/refined baseline lookups fit on the WHOLE frame handed in.
 
-    both lookups are averages of busyness_pct, i.e. the
-    LABEL, and neither is in get_feature_columns' exclude set. The holdout
-    split used to call add_baseline_features() on itself, so held-out labels
-    built the held-out rows' own features — the model was handed the answer and
-    every holdout number was inflated. Same class of bug as the popular_times
-    leak in the retrain doctrine: a feature that quietly carries the label.
+    Both lookups are averages of busyness_pct, i.e. the LABEL, and neither is in
+    get_feature_columns' exclude set. Fitted on the holdout itself they would
+    build the held-out rows' features out of held-out labels, hand the model the
+    answer and inflate every holdout number.
 
     WHERE THIS MAP MAY BE USED, and where it may NOT.
 
@@ -2780,10 +2771,10 @@ def build_category_baseline_maps(df: pd.DataFrame) -> Dict:
         case the shipped map has to cover.
       * It is the map APPLIED to the holdout cities. Their rows contributed
         nothing to it, so for them it is already out-of-sample.
-      * It must NOT be applied to the rows it was fitted on. That is an earlier change's
-        finding: train_model.py's GroupKFold holds out one CITY per fold, and a
-        held-out city had already contributed to the very category cells its
-        own rows were then scored against. That is still true and still open;
+      * It must NOT be applied to the rows it was fitted on. train_model.py's
+        GroupKFold holds out one CITY per fold, and a held-out city has already
+        contributed to the very category cells its own rows are then scored
+        against. That is still true and still open;
         the note above build_category_cell_aggregates says why the correction cannot
         be applied from this file and what this file ships instead.
 
@@ -2918,10 +2909,9 @@ def build_category_cell_aggregates(fit_df: pd.DataFrame,
 
     MUST be called on the frame build_category_baseline_maps was fitted on —
     i.e. BEFORE the serving-population filter — because the whole purpose is to
-    let the trainer rebuild THAT map minus one city. See the an earlier change paragraph
-    above: fitting these on the filtered frame instead moved the feature fifty
-    times further than the leak did, in a direction that has nothing to do with
-    the leak.
+    let the trainer rebuild THAT map minus one city. Fitting these on the filtered
+    frame instead moved the feature fifty times further than the leak did, in a
+    direction that has nothing to do with the leak.
 
     Returns, for both the coarse and the refined key:
       cells       — the cell key tuples, in cell-index order (the coarse one
@@ -3096,19 +3086,18 @@ def indexed_cell_block(name: str, block: Dict, cell_idx: np.ndarray, rows_sums: 
 def smooth_baseline_hours(df: pd.DataFrame, grid: Dict = None) -> pd.DataFrame:
     """Blend each venue-hour's baseline with its true adjacent hours.
 
-    Audit finding 3: this used to be `groupby(venue_id, dow).shift(1)`, i.e. the
-    previous ROW, not the previous HOUR. ml_training_data has no unique
-    constraint, so 16% of (venue, dow, hour) cells hold more than one row
-    (realtime cells average 2.05 and reach 8) — for k rows in a cell, k-1 of
-    them were smoothed against their own hour, biasing the delta label on
-    exactly the realtime rows that carry sample weight 1.0.
+    Not `groupby(venue_id, dow).shift(1)`, which is the previous ROW and not the
+    previous HOUR: 16% of (venue, dow, hour) cells hold more than one row
+    (realtime cells average 2.05 and reach 8), so most rows of such a cell would
+    be smoothed against their own hour, biasing the delta label on exactly the
+    realtime rows that carry sample weight 1.0.
 
-    The fix collapses each cell to ONE value, lays those onto a complete 7x24
+    So each cell is collapsed to ONE value, those are laid onto a complete 7x24
     grid so a MISSING hour is a real gap instead of a silent positional
-    neighbour, and merges the two NEIGHBOUR hours back onto every row.
+    neighbour, and the two NEIGHBOUR hours are merged back onto every row.
 
-    THE CENTRE TERM STAYS ROW-SPECIFIC, and that is not a detail. An earlier change made
-    export_training_data.js compute baseline_busyness leave-one-out:
+    THE CENTRE TERM STAYS ROW-SPECIFIC. export_training_data.js computes
+    baseline_busyness leave-one-out:
     b_i = (sum - y_i) / (n - 1), so a row's baseline never contains its own
     label. Averaging the duplicates in a cell would undo it exactly —
     mean_i(b_i) = sum/n, the plain average INCLUDING every row's own label. So
@@ -3268,8 +3257,7 @@ def add_baseline_features(df: pd.DataFrame, cat_maps: Dict = None,
     label ever reaches a feature. baseline_grid: the smoothing grid, None to fit
     it from this frame (see smooth_baseline_hours).
 
-    An earlier change, stated plainly rather than left for someone to rediscover: when
-    cat_maps is None this fits the maps on `df` and applies them to `df`, so a
+    When cat_maps is None this fits the maps on `df` and applies them to `df`, so a
     city that train_model.py's GroupKFold later holds out has already
     contributed to the category cells its own rows are scored against. The
     correction is a per-fold refit and it belongs in the trainer, for the reason
@@ -3498,9 +3486,9 @@ def get_feature_columns(df: pd.DataFrame) -> List[str]:
         # geography laundered through a data-collection artefact, the same
         # class of leak latitude and longitude are dropped for.
         'events_observed',
-        # 2026-09-25 CARRIED COLUMN, no longer a feature (PRE-RETRAIN-AUDIT
-        # finding 18). Serving sets it to 1 on every prediction, so all it can
-        # tell the model is a training row's label regime. See realtime_flags.
+        # CARRIED COLUMN, not a feature. Serving sets it to 1 on every prediction,
+        # so all it can tell the model is a training row's label regime. See
+        # realtime_flags.
         'is_realtime',
         # 2026-09-26 CARRIED COLUMNS (migration 094): what BestTime's live
         # answer said about itself. Stored for analysis, not features: serving

@@ -911,15 +911,9 @@ function releaseLoginAttempt(key, slot) {
 
 // A provider's identity token works once. Google and Apple share one cache.
 const OAUTH_REPLAY_MAX_KEYS = 20000;
-//   * Apple  - `exp` is `iat + 600` (10 min) and jsonwebtoken's clockTolerance
-//     defaults to 0, so ~10 minutes.
-// The cap was 15 minutes, inherited from when this cache was Apple-only, where
-// 15 > 10 made it true. Against Google it lapsed ~50 minutes before the
-// credential did, so the same unmodified credential minted another session
-// after a 15-minute wait, with no encoding trick at all. The TTL is now
-// derived per token from that token's own `exp` + skew; the cap below is the
-// backstop for a token with no usable `exp`, and it must be at least the
-// longest acceptance window of the two providers: 70 >= 65.
+// A token stays in the cache until its own `exp` plus the verifiers' clock skew. The cap is for a
+// token with no usable `exp`, so it has to cover the longest window either provider accepts:
+// Google's hour plus 5 minutes.
 const OAUTH_VERIFIER_SKEW_MS = 5 * 60 * 1000;
 const OAUTH_REPLAY_MAX_TTL_MS = 70 * 60 * 1000;
 const OAUTH_REPLAY_MIN_TTL_MS = 60 * 1000;
@@ -1358,16 +1352,8 @@ const interestsRule = body('interests').optional({ nullable: true }).custom((v) 
 
 // Validation rules
 const signupValidation = [
-  // This rule had no width at all, and "normalizeEmail can only shorten — it
-  // lowercases and strips Gmail dots and +subaddresses" is the reasoning that
-  // left it that way. That reasoning is wrong, and routes/users.js proved it on
-  // its own copy of this field: isEmail allows a UTF-8 local part by default and
-  // caps it at 64 BYTES, and lowercasing U+0130 (İ, dotted capital I) yields TWO
-  // code points. A local part of 32 İ is legal, 32 code points wide, and 64 code
-  // points wide once normalized. Put that in front of a long legal domain and a
-  // 254-code-point address that passes every check on this route becomes 286 on
-  // its way to users.email VARCHAR(255): Postgres 22001, i.e. a 500 on the
-  // INSERT, on an unauthenticated route, from an address anybody can type.
+  // The width is checked on both sides of normalizeEmail, because lowercasing can lengthen an
+  // address (U+0130 becomes two code points) past users.email VARCHAR(255).
   body('email')
     .isLength({ max: MAX_EMAIL }).withMessage('Email address is too long')
     .isEmail().withMessage('Valid email required')
@@ -1381,14 +1367,8 @@ const signupValidation = [
     .matches(/[0-9]/).withMessage('Password must contain at least one number'),
   // freeText = shape -> trim -> stripHtml -> trim, the whole rule in one link.
   freeText(body('name'), 'name').isLength({ min: 1, max: MAX_NAME }).withMessage('Name is required'),
-  // `interests` had NO validator on the one account-creation path
-  // that accepts it, while PUT /api/users/profile has carried isArray() all
-  // along. sanitizeArray() returns a non-array untouched by design (it is a
-  // per-element sanitizer, not a shape check), so `{"interests": "x"}` or
-  // `{"interests": {"a": 1}}` went straight to pg as a scalar parameter for the
-  // TEXT[] column and came back a 500 — on an UNAUTHENTICATED route, from a
-  // body shape the caller picks. `nullable` because `sanitizeArray(null || [])`
-  // already reads a null as "none given".
+  // sanitizeArray() returns a non-array untouched, so the shape is checked here, as PUT
+  // /api/users/profile does. Nullable, because a null already reads as "none given".
   interestsRule,
   // Phone is deliberately NOT accepted at signup.
   body('date_of_birth')
@@ -2229,7 +2209,7 @@ router.post('/google', [
       claimedIdentity = accessKey;
       const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
         headers: { Authorization: `Bearer ${at}` },
-        signal: upstreamSignal('oauth'), // an earlier change
+        signal: upstreamSignal('oauth'),
       });
       if (!profileRes.ok) {
         return res.status(401).json({ error: 'Google sign-in failed' });

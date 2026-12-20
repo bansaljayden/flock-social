@@ -433,13 +433,10 @@ async function announceGuestRsvp(req, link, { guestId, name, status, isNew }) {
 // server-issued identity, on the terms a member does.
 async function guestBudgetSummary(link) {
   if (!link.budget_enabled) return null;
-  // the crowd it settled over (routes/budget.js, settledCrowdHolds), which is
-  // the rule GET /api/budget/:id and POST /:token/me already follow. This read
-  // counted present sharers after the settle too, so when a sharer left the
-  // plan isReady went from true to false here and a skipper leaving changed
-  // nothing. The roster on the same public answer lost that one first name,
-  // so anybody holding the link could tell which kind the person who left had
-  // been. Leaving deletes no row, so the settled count does not move.
+  // The settled count holds the crowd it settled over (routes/budget.js, settledCrowdHolds), as GET
+  // /api/budget/:id and POST /:token/me do. Counting who is present now would change isReady when a
+  // sharer leaves and not when a skipper does, which on a public page tells anybody with the link
+  // which one left.
   const [counts, population, settledHolds] = await Promise.all([
     pool.query(
       `SELECT COUNT(*) AS total_submissions,
@@ -550,8 +547,8 @@ router.get('/:token',
 router.post('/:token/rsvp',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
-    // max 60 matches the guest_rsvps.name column cap, so an over-long name is a 400 here
-    // instead of a database error.
+    // 60 is the guest_rsvps.name column's width, so a longer name is a 400 here and not a database
+    // error.
     freeText(body('name'), 'name').isLength({ min: 1, max: 60 }).withMessage('Tell them who you are'),
     // guest_rsvps.status is VARCHAR(10) with CHECK (status IN ('in','out')).
     scalarOnly(body('status'), 'RSVP').isIn(['in', 'out']).withMessage('RSVP must be in or out'),
@@ -855,13 +852,8 @@ router.post('/:token/vote',
       );
       if (!guest.rows.length) return res.status(403).json({ error: 'RSVP first, then vote' });
       const guestId = guest.rows[0].id;
-      // A vote is for somebody who is going. A member who declines cannot vote
-      // (routes/venues.js reads accepted members only), and a guest who said
-      // out used to vote anyway and be counted on both tallies, so the people
-      // not coming could pick where the people coming went. Both tallies now
-      // count a guest's vote only while their answer is 'in', and this refuses
-      // the write in the budget route's words and code, so the page can say
-      // why rather than report a vote that counts for nothing.
+      // A vote is for somebody who is going, so a guest who said out is refused, in the budget
+      // route's words and code, and the page can say why.
       if (guest.rows[0].status !== 'in') {
         return res.status(409).json({
           code: 'NOT_IN',
@@ -979,10 +971,8 @@ router.post('/:token/vote',
   }
 );
 
-// the same MIN, the same three-amount floor, the same one-time settle
-// (routes/budget.js settleIfComplete, run here after this route's own upsert)
-// and the same publication to the room. Nothing about the number is different
-// because of who typed it.
+// A guest's budget answer counts as a member's does: the same MIN, three-amount floor and one-time
+// settle (routes/budget.js settleIfComplete), and the same message to the room.
 router.post('/:token/budget',
   [
     param('token').trim().isLength({ min: LINK_TOKEN_PARAM_MIN, max: LINK_TOKEN_PARAM_MAX }),
@@ -1321,10 +1311,7 @@ router.post('/:token/join',
       }
 
       if (!joinCounter.allow(`${req.user.id}|${link.flock_id}`)) {
-        // "Give it a minute" was wrong by a factor of sixty: JOIN_WINDOW_MS is
-        // an hour. Somebody who tapped the link too many times waited a minute
-        // on the strength of that line, was refused again, and had no way to
-        // tell a throttle from a dead invite.
+        // JOIN_WINDOW_MS is an hour, so the sentence may not say a minute.
         const ms = joinCounter.retryAfterMs(`${req.user.id}|${link.flock_id}`);
         return res.status(429).json(refusalBody(res, ms,
           `You have opened this invite a lot in the last hour. You can try again ${waitPhrase(ms)}.`));
@@ -1439,11 +1426,10 @@ router.post('/:token/join',
           await client.query('ROLLBACK');
         }
 
-        // the venue, the time, the chat the rest of the group holds about the
-        // night. And because every read in routes/flocks.js and every socket
-        // fan-out in sockets/handlers.js filters the pair out of each other's
-        // view, A is never shown that B is there. The block did not keep B away
-        // from A's evening; it hid B from A while B walked into it.
+        // Joining would hand over the venue, the time and the chat of a plan that has somebody in
+        // it one of the two has blocked, while every read hides them from each other. A block that
+        // let the person walk into the evening unseen would be worse than none, so the join is
+        // refused.
         if (!planOver) {
           const blocked = await client.query(ROSTER_BLOCK_SQL, [link.flock_id, req.user.id]);
           if (blocked.rows.length > 0) {

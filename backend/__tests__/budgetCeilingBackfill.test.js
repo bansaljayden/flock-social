@@ -37,7 +37,7 @@ const SEEDS = {
   justUnderFive:  '4.99',
   exactlyFive:    '5.00',
   midBand:        '12.75',
-  victim:         '47.13',   // the audit's number
+  victim:         '47.13',
   justUnderFifty: '49.99',
   exactlyFifty:   '50.00',
   bigBand:        '99.99',
@@ -148,7 +148,7 @@ test('the backfill lands every stored ceiling on exactly the band bandCeiling() 
   }
 
   // Hard literals for the headline conversions, so a broken derivation cannot
-  // silently agree with broken SQL. $47.13 is the audit's victim amount.
+  // silently agree with broken SQL.
   assert.strictEqual(asNumber(rows.victim.budget_ceiling), 45);
   assert.strictEqual(asNumber(rows.subDollar.budget_ceiling), 0.01);
   assert.strictEqual(asNumber(rows.lowBand.budget_ceiling), 3);

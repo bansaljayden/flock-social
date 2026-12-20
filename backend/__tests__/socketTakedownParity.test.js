@@ -499,7 +499,7 @@ test('the socket vote tally counts what the REST tally counts', async () => {
 
   const tally = sqlFor(/FROM venue_votes vv/);
   assert.match(tally.sql, /JOIN flock_members fm[\s\S]*?fm\.status = 'accepted'/,
-    "an earlier change stopped a departed member's vote counting on REST; leaving, then voting from a second account, skewed the live tally instead");
+    "a departed member's vote does not count on REST, so leaving and voting from a second account must not skew the live tally");
   const guests = sqlFor(/FROM guest_votes gv/);
   assert.ok(guests, 'the REST tally adds guest-link votes; a live tally that ignores them ranks venues differently');
   assert.match(guests.sql, /COALESCE\(gr\.is_hidden, false\) = false/,

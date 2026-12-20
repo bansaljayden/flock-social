@@ -81,16 +81,9 @@ export function CardShell({
   );
 }
 
-/*
- * One person in an avatar row, at whatever size the card asks for.
- *
- * ACCESSIBILITY. The badge is the whole point of the row, so it is in the
- * accessible name rather than left to colour: "Maya, settled", "Sam,
- * pre-committed", "Ava". A row of avatars where the only difference between
- * two people is a green tick and an amber dot is unreadable to roughly one
- * reader in twelve, and house rules section N settled that argument for toasts
- * on exactly the same grounds.
- */
+/* One person in an avatar row, at whatever size the card asks for.
+   The badge is in the accessible name ("Maya, settled") and not left to colour: a green tick
+   against an amber dot is unreadable to about one reader in twelve. */
 const BADGE_LABEL = {
   settled: 'settled',
   committed: 'pre-committed',

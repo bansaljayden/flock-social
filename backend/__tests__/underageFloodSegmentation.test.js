@@ -63,11 +63,11 @@ test('the eviction really does lose a victim email block at 18,009 rotating refu
   }
 
   assert.strictEqual(sent, 18009,
-    `the pre-fix eviction lost the victim's email block after ${sent} refusals; the audit `
-    + 'measured 18,009. If this number moved, the re-implementation has drifted from what '
-    + 'the commit shipped and §2 is no longer testing the same attack.');
+    `the old eviction lost the victim's email block after ${sent} refusals, not 18,009. If `
+    + 'this number moved, the copy of it here has drifted and the test below no longer runs '
+    + 'the same attack.');
   assert.strictEqual(map.has('ip:203.0.113.1'), true,
-    "the audit's other half: the IP block was never the reachable one");
+    'the IP block was never the reachable one');
 });
 
 
@@ -84,7 +84,7 @@ test('18,009 rotating-address refusals do not evict the victim email block', () 
 
   const now = T0 + 1000 + 18009;
   assert.strictEqual(underageAttemptHas(victimEmail), true,
-    'the flood evicted the victim email block at exactly the scale the audit reported. '
+    'the flood evicted the victim email block. '
     + 'The two classes are competing for one budget again.');
   assert.strictEqual(underageBlocked('victim@example.com', null, now), true,
     'the block is present but no longer blocking, which is worse than being gone');
@@ -142,7 +142,7 @@ test('an IP flood cannot reach an email block, and an email flood cannot reach a
     recordUnderageAttempt(`only-${i}@example.com`, null, T0 + 1000 + i, { addressProved: true });
   }
   assert.strictEqual(underageAttemptHas(victimIp), true,
-    'a mailbox-only flood reached across into the IP class — this is the A5-2 shape, inverted');
+    'a mailbox-only flood reached across into the IP class');
   assert.strictEqual(underageAttemptHas(victimEmail), true,
     'a mailbox-only flood evicted an older mailbox block');
   clearUnderageAttempts();
@@ -198,22 +198,16 @@ test('the TTLs still expire, and expiry still runs before eviction', () => {
   clearUnderageAttempts();
 });
 
-test('the comment and the inventory row no longer claim the falsified property', () => {
+test('the comment and the inventory row do not claim a property that is not true', () => {
   const authSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
   const inventory = fs.readFileSync(
     path.join(__dirname, '..', 'utils', 'cacheKeyInventory.js'), 'utf8');
 
   const FALSIFIED = /every write a flooder makes (carries a LATER expiry|expires LATER)/i;
   for (const [name, src] of [['routes/auth.js', authSrc], ['utils/cacheKeyInventory.js', inventory]]) {
-    const asserted = src
-      // The corrected text QUOTES the old claim in order to say it was false.
-      // Strip anything within a sentence of "FALSE", "falsified" or "claimed".
-      .split(/(?<=\.)\s+/)
-      .filter((sentence) => !/fals|claim|an earlier change |a5-2/i.test(sentence))
-      .join(' ');
-    assert.doesNotMatch(asserted, FALSIFIED,
-      `${name} still asserts the property the audit falsified at 18,009 requests, outside a `
-      + 'sentence that marks it as the old claim');
+    assert.doesNotMatch(src, FALSIFIED,
+      `${name} claims every write a flooder makes expires later than the block it aims at. `
+      + '18,009 requests from rotating addresses show it does not.');
   }
 
   // And both must name what replaced it, so the row is checkable rather than

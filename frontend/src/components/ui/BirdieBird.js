@@ -49,8 +49,7 @@ export const WARM_BIRD = {
   neck: '62% 32%',
 };
 
-// shared pointer One set of window listeners for the whole page however many birds are on
-// it.
+// One set of window listeners for the whole page, however many birds are on it.
 const pointer = { x: 0, y: 0, seen: false, at: -Infinity };
 let pointerRefs = 0;
 
@@ -243,8 +242,8 @@ export default function BirdieBird({ size = 200, dark = false, style, bird = BIR
     let qHX = NaN, qHY = NaN, qHR = NaN;
     let qFA = NaN;
 
-    // cached geometry getBoundingClientRect in the frame callback forces a synchronous
-    // layout every frame, per bird, right after that same frame wrote transforms.
+    // The bird's box, cached: reading getBoundingClientRect every frame, right after that frame
+    // wrote transforms, would force a layout each time.
     let mx = 0, my = 0, mw = 0, mh = 0;
     let measuredAt = -Infinity;
     let stale = true;

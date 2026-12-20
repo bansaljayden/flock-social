@@ -111,9 +111,8 @@ async function markFlockAttendance(userId, placeId) {
            -- reject the whole UPDATE, so attendance was never recorded
            WHERE venue_id = $2
              AND status NOT IN ('completed', 'cancelled')
-             -- Only within the event window (checking in today must
-             -- not pre-credit attendance for next week's flock — reliability
-             -- scores were inflatable above 100%)
+             -- Only within the event window: checking in today must not credit attendance for next
+             -- week's plan.
              AND event_time IS NOT NULL
              AND (NOW() AT TIME ZONE 'UTC') BETWEEN event_time - INTERVAL '3 hours' AND event_time + INTERVAL '12 hours'
          )`,

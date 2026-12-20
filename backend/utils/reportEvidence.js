@@ -1,5 +1,5 @@
-// messages and guest_rsvps cascade away with their flock, so a plan delete used
-// to take reported content with it and leave the report pointing at nothing.
+// Messages and guest answers go when their plan is deleted. Reported ones are copied first, so an
+// open report still has something to show.
 
 const pool = require('../config/database');
 

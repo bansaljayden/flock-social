@@ -40,18 +40,9 @@ const { FREE_MONTHLY_FORECASTS, getUsedThisMonth, recordView, hasViewed } = requ
 
 const router = express.Router();
 
-//   gateForecast()    — the FIELDS, for THIS route's payload shape. Every
-//                       surface names the same three answers differently
-//                       (`bestTime` here, `best_time` in routes/publicCrowd.js
-//                       and routes/ai.js), so the stripping cannot be shared;
-//                       what is shared is the rule that all three go.
-//
-// routes/crowd.js was the ONLY metered door. routes/publicCrowd.js
-// (unauthenticated) and routes/ai.js (Birdie) both served the same best time,
-// peak and hourly curve with no gate at all, so the moment PAYWALL_ENABLED went
-// true the meter would have been decorative: a locked user asks Birdie, or the
-// public demo, and gets the thing they just hit a wall for. Both now apply this
-// same policy to their own shapes. See __tests__/forecastGateParity.test.js.
+// The forecast gate. Three doors serve a best time, a peak and an hourly curve: this file,
+// routes/publicCrowd.js and routes/ai.js. Each strips its own payload, because the field names
+// differ, and all three follow this one policy (__tests__/forecastGateParity.test.js).
 
 // Frozen: it is handed out by reference to every caller, including
 // routes/ai.js, and a shared policy object that one route can mutate is a
@@ -155,22 +146,12 @@ async function gateForecast(result, userId, { count, placeId } = {}) {
   return { ...lockedCard(result), forecastAccess: forecastAccessField };
 }
 
-// Who may see a crowd number for which venue on the list surfaces: POST /batch
-// (map pins, the heatmap, the vote list and a plan's event-time scores) and
-// "less crowded nearby". Neither ever charges a view. One answer per request,
-// as a predicate over place ids:
-//   * paywall off, Pro, the first week, or a month not yet spent: every venue;
-//   * a spent month: only the venues this account opened this month, the same
-//     set the card keeps open. Without this the pins and lists went on printing
-//     the number the card had just covered, which made covering it pointless,
-//     and the batch stayed a free oracle for the whole map;
-//   * a tier lookup that FAILED: no venue, for this request only. The card
-//     answers that case with a retryable 503; a list cannot, because the map
-//     and the vote list call it in the background and a 503 there is an error
-//     over the map. So the list comes back whole with its numbers withheld and
-//     the next refresh asks again. Failing open instead would hand every spent
-//     account the numbers during any database blip, the direction a meter must
-//     not fail in.
+// Which venues may show a crowd number on the list surfaces (POST /batch and "less crowded
+// nearby"), as a predicate over place ids. Neither ever charges a view.
+// - Paywall off, Pro, the first week, or views left this month: every venue.
+// - A spent month: only the venues this account opened this month, as on the card.
+// - A tier lookup that failed: none, for this request only. Failing open would give every spent
+//   account the numbers during a database blip.
 const SEE_ALL = () => true;
 const SEE_NONE = () => false;
 async function crowdVisibility(userId) {
@@ -321,13 +302,8 @@ const bestTimeForCard = new WeakMap();
 const { allowPlacesSearch, refundPlacesSearch, placesRetryAfter, PER_USER_HOURLY } = require('../utils/placesBudget');
 const { waitPhrase, refusalBody } = require('../utils/retryAfter');
 
-// Both sites below used to answer "Loading venues too fast. Give it a few
-// seconds." That sentence described a per-second rate, and no per-second rate
-// exists here. allowPlacesSearch charges PER_USER_HOURLY (30) over a ROLLING 60
-// minutes and GLOBAL_DAILY (3000) over a FIXED UTC day, so somebody who spent
-// their allowance in a burst waits most of an hour. They wait five seconds on
-// the strength of that line, get refused again, and conclude the venue card is
-// broken rather than rationed.
+// allowPlacesSearch counts over a rolling hour and a UTC day, so a refusal may not tell people to
+// wait a few seconds.
 function placesRefusal(res, userId, cost = 1) {
   const { leg, ms } = placesRetryAfter(userId, cost);
   if (leg === 'global-day') {
@@ -564,24 +540,8 @@ router.get('/:placeId',
       clientTime.setDate(clientTime.getDate() + crowdEngine.weekdayOffset(clientTime.getDay(), localDay));
       clientTime.setHours(localHour, 0, 0, 0);
 
-      // predictBusyness buys the current hour's events, and the strip's
-      // prefetchEventRange buys the rest in one wide call, skipping only slots
-      // whose cached answer is still good, so it was never going to ride on the
-      // card's single-slot lookup whichever order the two ran in. Inside
-      // services/mlPredictor.js the pieces that could collide are written for
-      // concurrency already: init() hands every caller the same load promise,
-      // getNearbyEvents coalesces in-flight misses per cache key, and
-      // weatherService coalesces its own fetches. What genuinely changes is
-      // which of the two buys the current hour when the event budget has one
-      // unit left, and both sides answer a refusal as "not observed" rather
-      // than as an empty street, so neither ordering publishes a wrong number.
-      //
-      // Promise.all attaches a handler to BOTH promises, so a throw on one side
-      // cannot escape as an unhandled rejection while the other is still in
-      // flight; it lands in this route's own catch as the same 500 it did
-      // before. routes/venueDashboard.js scoreOne already runs this exact pair
-      // under one Promise.all, and the batch route below already scores many
-      // venues concurrently. This route was the straggler.
+      // Run together. The fetches the two share are coalesced, and both answer a refused event
+      // lookup as "not observed", so neither order publishes a wrong number.
       const ownerCapacityRead = ownerReports.getOwnerCapacity(placeId);
       const [scored, fullDay] = await Promise.all([
         mlPredictor.predictBusyness(venue, weather, clientTime, { userId: req.user.id }),
@@ -608,7 +568,7 @@ router.get('/:placeId',
                FROM venue_feedback
               WHERE venue_place_id = $1
                 AND (day_of_week, hour) IN (($2::int, $3::int), ($4::int, $5::int), ($6::int, $7::int))
-                AND verified = true -- only presence-verified reports: Sybil accounts could steer public predictions (REVIEW-ROUND5)
+                AND verified = true -- presence-verified only, or made-up accounts could steer the number
                 AND created_at > NOW() - INTERVAL '28 days'
               ORDER BY user_id, created_at DESC
            ) newest_per_reporter
@@ -810,15 +770,8 @@ router.post('/batch',
       let localDay = req.body.localDay != null ? parseInt(req.body.localDay, 10) : null;
       if (!Number.isInteger(localHour) || localHour < 0 || localHour > 23) localHour = null;
       if (!Number.isInteger(localDay) || localDay < 0 || localDay > 6) localDay = null;
-      //   * this endpoint makes NO paid Google call, so a junk id costs nothing;
-      //   * it never WRITES a place id anywhere. It reads venue_feedback
-      //     (parameterised) and the predictor's caches, which are bounded.
-      //
-      // `utcOffsetMinutes: 1e15` moved one venue from `predictionMethod: "ml"`
-      // and score 62 to `rule_engine_no_baseline` and score 27, published with
-      // 42% confidence and no error anywhere. An earlier change fixed exactly this bug
-      // for `localHour`/`localDay` (see the parse above); this field was added
-      // afterwards and inherited none of it.
+      // Every number is range-checked, because one absurd utcOffsetMinutes would move a venue's
+      // score. Place ids are only cut to length: nothing here pays Google for one or stores it.
       const inRange = (n, min, max) => (Number.isFinite(n) && n >= min && n <= max ? n : null);
       const intInRange = (n, min, max) => (Number.isInteger(n) && n >= min && n <= max ? n : null);
 
@@ -925,18 +878,14 @@ router.post('/batch',
         // An empty tuple list is a round trip that can only return zero rows:
         // every item in this body was malformed enough to lose its place id.
         const fbResult = fbPlaceIds.length === 0 ? { rows: [] } : await pool.query(
-          //   * a NULL user_id is the one row shape that JS counts individually,
-          //     and no such row can exist: routes/feedback.js is the only writer
-          //     and always binds the authenticated caller, and the column is
-          //     `REFERENCES users(id) ON DELETE CASCADE` (migration 001), so a
-          //     deleted account takes its reports with it rather than orphaning
-          //     them as NULLs. Change that FK to SET NULL and this query starts
-          //     counting one dead account as many reporters.
+          // Rows with a NULL user_id would each count as a reporter, and none can exist:
+          // routes/feedback.js always binds the caller and the column cascades on delete (migration
+          // 001). Changing that key to SET NULL would break this count.
           `SELECT venue_place_id, crowd_level, predicted_score, user_id, created_at FROM venue_feedback
            WHERE (venue_place_id, day_of_week, hour) IN (
                    SELECT w.place_id, w.dow, w.hr
                      FROM unnest($1::text[], $2::int[], $3::int[]) AS w(place_id, dow, hr))
-             AND verified = true -- only presence-verified reports: Sybil accounts could steer public predictions (REVIEW-ROUND5)
+             AND verified = true -- presence-verified only, or made-up accounts could steer the number
              AND created_at > NOW() - INTERVAL '28 days'`,
           [fbPlaceIds, fbDays, fbHours]
         );
@@ -1199,7 +1148,7 @@ router.get('/:placeId/alternatives',
               },
               maxResultCount: 10,
             }),
-            signal: upstreamSignal('places'), // an earlier change
+            signal: upstreamSignal('places'),
           });
           searchData = await searchResponse.json();
           if (searchResponse.ok && !searchData.error) setCache(searchCacheKey, searchData);
@@ -1360,13 +1309,8 @@ router.get('/:placeId/alternatives',
 );
 
 module.exports = router;
-// routes/ai.js imports this rather than re-deriving "is this user locked" from
-// entitlements + forecastUsage, because a second copy of that derivation is
-// exactly how routes/publicCrowd.js and routes/ai.js came to have no gate at
-// all while this file had one. A route module importing another route module is
-// unusual; the alternative was a third private copy of the rule that decides
-// who has paid, and that is worse. (No cycle: routes/ai.js is never required
-// from here.)
+// routes/ai.js imports this rather than keeping a second copy of the rule that decides who has
+// paid. No cycle: routes/ai.js is never required from here.
 module.exports.forecastAccess = forecastAccess;
 // THE confidence-measurement normalizer, for every route that publishes a
 // confidence. Exported for the same reason forecastAccess is, and against the

@@ -228,8 +228,8 @@ test('an unknown {{fact:id}} rejects the whole response', async () => {
 test('an em dash is mended in place, and an answer that never uses the data goes to the template', async () => {
   resetAll({ flag: true });
   allowGlobalSpend();
-  // house rule 1 still holds for what the owner reads; the dash is punctuation,
-  // so it is mended rather than costing the answer.
+  // The owner never reads an em dash, but it is only punctuation, so it is
+  // mended rather than costing the answer.
   nextModelReply = 'Your peak lands at {{fact:peak_hour}} — a strong slot.';
   let out = await advisorPhrasing.phrase(PEAK_BLOCK(), { venueUserId: 7 });
   assert.strictEqual(out.mode, 'phrased');
@@ -745,7 +745,7 @@ test('every advisor endpoint sits behind authenticate + a venue tier gate (sourc
   }
 });
 
-// ── 5. Copy: no em dashes anywhere the owner can see (house rule 1) ───
+// ── 5. Copy: no em dashes anywhere the owner can see ───
 
 test('no em dash in any template string, chip, refusal frame, or the system prompt', () => {
   const strings = [...advisorPhrasing.__copyStrings(), advisorPhrasing.SYSTEM_PROMPT];

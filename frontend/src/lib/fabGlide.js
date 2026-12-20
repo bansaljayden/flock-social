@@ -3,7 +3,7 @@
  * is back for every move the button does not make itself.
  */
 
-// .fab-corner's own transition in index.css.
+// The same as .fab-corner's transition in index.css.
 export const FAB_GLIDE_MS = 400;
 export const FAB_GLIDE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 

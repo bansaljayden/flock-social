@@ -151,7 +151,7 @@ test('consolidation: a new signup mails one confirmation through the service, de
       assert.strictEqual(payload.from, 'Flock <social@flockcorp.com>');
       assert.strictEqual(payload.subject, "You're on the Flock waitlist");
       assert.ok(options && options.signal instanceof AbortSignal,
-        'an earlier change: every send carries an abort signal');
+        'every send carries an abort signal');
       assert.strictEqual(waitlistRouter.__test.mailSendsToday(), 1,
         'a real send spends the daily budget');
     });
@@ -332,7 +332,7 @@ test('the waitlist mail carries a working unsubscribe: a body link, the RFC 8058
       assert.strictEqual(payload.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
       assert.ok(typeof payload.text === 'string' && payload.text.includes('/api/unsubscribe?token='),
         'the plain-text part needs the link too, or a text-only reader cannot unsubscribe');
-      assert.ok(!/[—–]/.test(payload.text), 'no em dash in user-visible copy (house rules)');
+      assert.ok(!/[—–]/.test(payload.text), 'no em dash in user-visible copy');
     });
   } finally { r.restore(); emailService.resetClient(); }
 });
@@ -373,7 +373,7 @@ test('copy: plain signoff, www logo host, headline intact, no em dash, no slop',
       assert.ok(!/Team,|warmly|cheers|best regards/i.test(html), 'the signoff must stay plain');
       assert.ok(html.includes(`${emailService.PROD_WEB_URL}/flock-logo.png`),
         'the logo must ride the pinned www host');
-      assert.ok(!/—/.test(subject + html), 'no em dashes (house rules, first law)');
+      assert.ok(!/—/.test(subject + html), 'no em dashes');
       for (const re of [/seamless/i, /effortless/i, /unlock/i, /supercharge/i, /empower/i]) {
         assert.ok(!re.test(html), `body violates ${re}`);
       }

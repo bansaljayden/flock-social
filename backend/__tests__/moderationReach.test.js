@@ -454,7 +454,7 @@ test('content that has since been deleted names the action still available', asy
   const res = await call('GET', '/api/admin/reports/7/image');
   assert.strictEqual(res.status, 404);
   assert.match(res.body.error, /Dismiss the report/);
-  assert.ok(!res.body.error.includes('—'), 'house rule 1: no em dashes in user-visible copy');
+  assert.ok(!res.body.error.includes('—'), 'no em dashes in user-visible copy');
 });
 
 test('an unknown, non-numeric or out-of-range report id is a 404, never a 500', async () => {

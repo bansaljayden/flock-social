@@ -306,14 +306,11 @@ function openTables(row, waits) {
   return null;
 }
 
-//   null    "Party of 6: 3 tables open, seats unknown", or "tables open,
-//           seats unknown" with no count: tables are open and none is known
-//           to seat the party, which is not the same as none does
-//   false   "Party of 4: about 12 min, table 6 next" from the server's
-//           estimate, so "about" (under a minute said as that rather than
-//           "about 0 min"); "Party of 4: table 6 next, no estimate yet" when
-//           it named the table and could not say when; and "Party of 4: no
-//           table that fits right now" only when it named nothing
+// What a waiting party's row says when no table is open for it (row.open_now).
+// - null: tables are open and none is known to seat the party, which is not the same as none does.
+//   "Party of 6: 3 tables open, seats unknown".
+// - false: the server's estimate, so "about"; the table it named when it could not say when; and
+//   "no table that fits right now" only when it named nothing.
 export function waitText(row, waits) {
   const party = Math.round(num(row.party));
   const table = num(row.table);

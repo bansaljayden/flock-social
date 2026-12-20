@@ -488,11 +488,8 @@ router.get('/:placeId/history',
            ROUND(AVG(occupancy_high))::int AS occupancy_high,
            ROUND(AVG(dwell_minutes))::int AS dwell_minutes,
            COUNT(*)::int AS sample_count,
-           -- [sum, non-null count] per averaged figure. A live reading is
-           -- folded into this hour on the client (frontend/src/lib/
-           -- sensorHistory.js); from the rounded average and the row count it
-           -- drifted (every fold rounded away a steady change) and divided by
-           -- readings that carried no value for that figure.
+           -- [sum, non-null count] per averaged figure, so the client can fold a live reading into
+           -- this hour without rounding drift (frontend/src/lib/sensorHistory.js).
            json_build_object(
              'thermal_headcount', json_build_array(SUM(thermal_headcount), COUNT(thermal_headcount)),
              'noise_db', json_build_array(SUM(noise_db), COUNT(noise_db)),

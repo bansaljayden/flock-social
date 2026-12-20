@@ -10,15 +10,14 @@ const { INVENTORY, SWEPT, SWEPT_FILES } = require('../utils/cacheKeyInventory');
 const BACKEND = path.join(__dirname, '..');
 
 // The message every failure below ends with. It has to say what to DO, because
-// the person who trips it is adding a feature, not reading an audit report.
+// the person who trips it is adding a feature.
 const HOWTO = `
   ────────────────────────────────────────────────────────────────────────────
   ADD YOUR CACHE OR BUDGET TO backend/utils/cacheKeyInventory.js.
 
   A cache key or a spend counter is a security control, and it is only as good
-  as the part of the key the CALLER CANNOT CHOOSE. Four audit rounds in a row
-  found a control whose key or denominator the caller partly picked, so a new
-  one does not get to land unexamined.
+  as the part of the key the CALLER CANNOT CHOOSE, so a new one does not get
+  to land unexamined.
 
   Copy an existing row and answer these, honestly, in the row itself:
 
@@ -38,8 +37,8 @@ const HOWTO = `
                     wanted gone). Never clear().
     verdict         SAFE only if you argued it. OPEN if you found something and
                     are not fixing it here — then write the exploit in "why".
-    why             one line the next audit round can CHECK instead of
-                    rediscovering your map from scratch.
+    why             one line the next reader can CHECK instead of working
+                    your map out from scratch.
 
   Two things to get right that are easy to miss:
     * A budget that refuses a MISS must also refuse the cache WRITE, or the
@@ -125,9 +124,8 @@ test('no inventory row names a cache that has been deleted or renamed', () => {
 
   assert.deepStrictEqual(stale.map((e) => `${e.file}::${e.name}`), [],
     'the inventory describes caches that no longer exist. A stale row is worse than '
-    + 'no row: the next audit round reasons from a key that is gone, which is exactly '
-    + 'what round-4 finding R4-I6 was. Delete the row in the same change that deletes '
-    + 'the map.');
+    + 'no row: the next reader reasons from a key that is gone. Delete the row in the '
+    + 'same change that deletes the map.');
 });
 
 // ── 3. Every row has to actually say something ──────────────────────────────
@@ -144,8 +142,8 @@ test('every inventory row answers the questions, and no row is a shrug', () => {
     }
     assert.ok(VERDICTS.has(e.verdict),
       `${e.file}::${e.name} has verdict "${e.verdict}"; use SAFE, OPEN or FIXED.`);
-    // The `why` line is the whole point of the row — it is what the next round
-    // checks instead of re-deriving the map. A one-word "safe" is not that.
+    // The `why` line is the whole point of the row: what the next reader checks
+    // instead of working the map out again.
     assert.ok(e.why.length >= 40,
       `${e.file}::${e.name} has a "why" too short to be an argument: "${e.why}"\n`
       + 'Say WHY the caller-controlled part of the key cannot be turned into work, '
@@ -162,7 +160,7 @@ test('every inventory row answers the questions, and no row is a shrug', () => {
 
 // ── 4. The rule itself, kept where a contributor will read it ───────────────
 
-test('the inventory states the rule the four audit rounds converged on', () => {
+test('the inventory states its own rule in its header', () => {
   // Comment prefixes and wrapping are stripped first: the rule is a sentence,
   // and a sentence that happens to break across two lines is still the rule.
   const src = fs.readFileSync(path.join(BACKEND, 'utils', 'cacheKeyInventory.js'), 'utf8')

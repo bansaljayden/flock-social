@@ -895,7 +895,7 @@ test('every chip still works, and /ask still refuses prose by shape', async () =
 
 // ── 8. Copy ─────────────────────────────────────────────────────────────────
 
-test('no em dash in any free-text refusal, marker, or in either new prompt (house rule 1)', () => {
+test('no em dash in any free-text refusal, marker, or in either new prompt', () => {
   for (const s of advisorFreeText.__copyStrings()) {
     assert.ok(!s.includes('—'), `em dash found in: ${s.slice(0, 70)}`);
     assert.ok(!/seamless|effortless|unlock deeper|supercharge/i.test(s), `class words found in: ${s.slice(0, 70)}`);

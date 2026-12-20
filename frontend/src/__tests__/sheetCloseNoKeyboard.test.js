@@ -1,7 +1,4 @@
-/**
- * A tester searched "torre", tapped the result, read the sheet and closed it with X to
- * see the crowd card underneath.
- */
+// Closing a sheet on a phone must not raise the keyboard by putting the caret back in the search box.
 import { restoreFocusTo } from '../App';
 import { isTextEntryField, isCoarsePointer } from '../lib/textEntry';
 

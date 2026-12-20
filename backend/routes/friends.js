@@ -31,9 +31,6 @@ const { refusalBody, waitPhrase } = require('../utils/retryAfter');
 const router = express.Router();
 router.use(authenticate);
 
-// friendships table lives in migrations/003 — route-owned DDL raced the
-// migration runner on fresh deployments.
-
 // /request and /add-by-code both say whether somebody is behind an id, and push to them,
 // so the two share one budget.
 const friendProbeBudget = createUserBudget({ name: 'friend-probe', hourly: 20, daily: 60 });
@@ -238,8 +235,7 @@ async function severedByFreshBlock(a, b) {
 //   routes/moderation.js's block probe were built on.
 const NOT_BANNED_SQL = 'COALESCE(u.is_banned, FALSE) = FALSE';
 
-// A crossed pair is an orphan that no screen can clear (§o round: "two things at once",
-// the other direction).
+// A crossed pair is an orphan that no screen can clear.
 async function collapseToOneFriendship(a, b, io) {
   await deliverFirstMessage(io, a, b);
   try {
@@ -421,15 +417,9 @@ router.post('/request',
         return await answerPending(sentence, row.id, { isNew: true });
       }
 
-      // ON CONFLICT DO NOTHING, because the read above and this write are not
-      // one operation (§O round: "two things at once"). friendships carries
-      // UNIQUE(requester_id, addressee_id). Two taps of the same button, or the
-      // client's own retry after a lost connection, both read "no relationship"
-      // and both INSERT; the loser raised 23505 straight into the outer catch
-      // and answered 500 — for a request that had in fact succeeded a
-      // millisecond earlier, on a row already committed and a push already sent
-      // to the other person. The user sees a failure, taps again, and the same
-      // thing happens for as long as the row exists.
+      // ON CONFLICT DO NOTHING, because the read above and this write are not one operation: two
+      // taps, or a retry after a lost connection, both read "no relationship" and both insert. The
+      // second one answers as already sent, which is true, and not with a 500.
       const inserted = await pool.query(
         `INSERT INTO friendships (requester_id, addressee_id, status, first_message, first_message_client_id, first_message_at)
          VALUES ($1, $2, 'pending', $3::text, $4, CASE WHEN $3::text IS NOT NULL THEN NOW() END)
@@ -769,9 +759,7 @@ router.get('/suggestions', async (req, res) => {
            FROM friendships
           WHERE status = 'accepted' AND (requester_id = $1 OR addressee_id = $1)
        ), theirs AS (
-         -- Either end of the friend's own rows. The old join only matched a
-         -- friend who was the ADDRESSEE of f2, so every friend-of-a-friend
-         -- where the friend had sent the request never surfaced.
+         -- Either end of the friend's own rows, whoever sent the request.
          SELECT CASE WHEN f2.requester_id = m.friend_id THEN f2.addressee_id ELSE f2.requester_id END AS candidate
            FROM mine m
            JOIN friendships f2

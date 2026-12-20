@@ -85,8 +85,7 @@ describe('the landing page says Birdie is AI', () => {
   });
 
   test('no em dash in the disclosure', () => {
-    // house rule 1. An en dash is allowed in numeric ranges elsewhere on
-    // the page; neither belongs in this sentence.
+    // An en dash is allowed in numeric ranges elsewhere on the page.
     expect(DISCLOSURE).not.toMatch(/[—–]/);
     const paragraph = texts(renderedHome).find((t) => t.includes(DISCLOSURE));
     expect(paragraph).toBeDefined();

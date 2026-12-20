@@ -220,15 +220,10 @@ function buildMoneyMoveCard(advisorFacts, weekFacts, ctx) {
   }
 }
 
-// the money-move chip (routes/advisor.js weekFor) and Roost's own Week ahead
-// card (GET /api/venue/advisor/cards). Where the corpus gate is the reason,
-// the email reads the same card the same way: advisorFacts.buildWeekProjection,
-// which is the card's own function (routes/venueDashboard.js
-// venueIntelligence) and, within the hour, the dashboard's own cache entry. A
-// cold card costs one Places lookup, charged to the owner's Places budget
-// exactly as the dashboard's is, and it is read once per venue per sweep,
-// here, for both sections. The listing lines keep the venue's own week, as
-// Roost's listing card does.
+// The week the digest writes from, the same one the money-move chip (routes/advisor.js weekFor) and
+// Roost's Week ahead card show. A venue outside the corpus gets the card's own projection
+// (advisorFacts.buildWeekProjection). A cold card costs one Places lookup, charged to the owner's
+// budget as the dashboard's is, and it is read once per venue per sweep, for both sections.
 async function shownWeekFor(advisorFacts, ctx, weekFacts, { userId }) {
   if (typeof advisorFacts.corpusGate !== 'function' || typeof advisorFacts.buildWeekProjection !== 'function') return weekFacts;
   try {

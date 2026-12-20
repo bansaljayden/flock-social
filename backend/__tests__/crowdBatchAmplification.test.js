@@ -12,8 +12,8 @@ process.env.TICKETMASTER_API_KEY = 'tm-amplification-test-key';
 delete process.env.PAYWALL_ENABLED;
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 
-// pg fake that dispatches on the clause under test House rule: an unrecognised statement
-// is RECORDED, never silently answered with zero rows.
+// A pg fake that answers by the clause under test. A statement it does not know is RECORDED, never
+// silently answered with zero rows.
 const pool = require('../config/database');
 
 let unknownSql = [];

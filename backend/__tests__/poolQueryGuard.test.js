@@ -70,8 +70,11 @@ test('the venue-profile UPDATE — the statement the guard actually killed — p
   const src = fs.readFileSync(path.join(BACKEND, 'routes/venueProfile.js'), 'utf8');
   const stmt = sqlStringsIn(src).find((s) => /UPDATE venue_profiles SET/i.test(s) && /notification_prefs/.test(s));
   assert.ok(stmt, 'routes/venueProfile.js must still hold the PUT statement this test is named for');
-  assert.match(stmt, /truncated/, 'the comment that tripped the guard is the point of this test');
   assert.equal(dangerous(stmt), null, 'PUT /api/venue-profile must not be refused by the pool guard');
+  // A note in this statement once said "truncated", and the guard refused every save.
+  const noted = stmt.replace(/UPDATE venue_profiles SET/i, (m) => `${m}\n        -- and reaches Postgres truncated at that point`);
+  assert.match(noted, /-- and reaches Postgres truncated/);
+  assert.equal(dangerous(noted), null, 'a word in a note is not a statement');
 });
 
 test('no migration is refused either — the runner would fail the boot', () => {

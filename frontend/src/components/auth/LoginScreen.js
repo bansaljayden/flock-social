@@ -83,9 +83,8 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  // Google's round trip, kept apart from the email form's. The two shared
-  // `loading`, so a Google tap drew "Signing in…" on the email button while the
-  // Google button went on saying Continue with Google.
+  // Google's round trip, kept apart from the email form's, so each button shows only its own
+  // progress.
   const [googleBusy, setGoogleBusy] = useState(false);
   // Legacy accounts created before the age gate have no DOB on file. The
   // backend answers 403 {needsDob: true}; we collect a date and retry.
@@ -111,12 +110,9 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
   // screen; this screen decides only when to open it and what to show around it.
   const apple = useAppleYearStep({ fieldId: 'login-apple-year', onSuccess: onLoginSuccess });
   const appleStep = apple.step;
-  // The Google step, the same step for a new Google account. Its creation 403
-  // comes with the proof from Google's sheet held (makeResume in
-  // useGoogleAuth.js), and the sign-up screen already finishes with it. This
-  // screen used to drop it and say "tap Continue with Google again", which
-  // cost a brand-new account a second Google sheet. Now the year is asked in
-  // the Google button's place and Continue posts the same proof with it.
+  // The Google step for a new account. Its 403 comes with the proof from Google's sheet held
+  // (makeResume in useGoogleAuth.js), so the year is asked in the Google button's place and
+  // Continue posts the same proof with it.
   const google = useAppleYearStep({ fieldId: 'login-google-year', provider: 'Google', onSuccess: onLoginSuccess });
   // One step open at a time, so there is only ever one year field on screen.
   const stepOpen = Boolean(appleStep || google.step);
@@ -175,13 +171,9 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
         openOffer('google', resume);
         return;
       }
-      // Only a 'create' gets it (a 'signin' is told noAccount first), so this
-      // is a tap a line sent the person back to: after a hold that ran out, or
-      // after an earlier warning the server has since forgotten. Its sentence
-      // ends "tap Continue with Google again", and that next tap has to do
-      // what it says, as it does when the warning answers Create account
-      // (createFor above). It used to send 'signin' and open the no-account
-      // panel instead. Shown where any other refusal is, below.
+      // Only a 'create' gets this (a 'signin' is told noAccount first): a hold that ran out, or a
+      // warning the server has forgotten. Its sentence ends "tap Continue with Google again", so
+      // that next tap creates too (createFor above).
       if (err?.data?.unconfirmedAccount) setCreateFor('google');
       if (err?.data?.needsDob) {
         const granularity = err.data.dobGranularity || null;
@@ -557,18 +549,10 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
 
   const appleBlock = (
     <>
-      {/*
-         Apple guideline 4.8: Google login is offered, so the native iOS app must offer
-         Sign in with Apple too.
-
-          `dob` and the needsDob branch are not decoration. Apple never sends a
-          date of birth, so the server refuses to CREATE an account without one
-          and answers 403 {needsDob:true}. Someone whose first ever tap is
-          Continue with Apple on this screen — a reviewer, say — used to get a
-          message pointing at a field that was not on the page and a button
-          that could never send it, which is a dead end on the first screen of
-          the app.
-      */}
+      {/* Apple guideline 4.8: Google login is offered, so the iOS app must offer Sign in with Apple
+          too.
+          Apple never sends a date of birth, so the server answers a new account without one 403
+          {needsDob:true}. The needsDob branch asks for it on this screen. */}
       {appleStep && (
         <AppleYearStep
           idPrefix="login"
@@ -604,9 +588,8 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
           }
           if (err?.data?.unconfirmedAccount) setCreateFor('apple');
           if (err?.data?.needsDob) {
-            // Read off the answer, not off screen state: askYearOnly is the
-            // PREVIOUS render's value, which is how the first message used to
-            // say "date of birth" over a field labelled "Year of birth".
+            // Read off the answer, not off screen state: askYearOnly is still the previous render's
+            // value here.
             const granularity = err.data.dobGranularity || null;
             setNeedsDob(true);
             setDobGranularity(granularity);

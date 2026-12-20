@@ -279,38 +279,30 @@ const publicCrowdSrc = fs.readFileSync(path.join(BACKEND, 'routes', 'publicCrowd
 const DEMO_DAILY = Number(/if \(dayCount >= (\d+)\) return false;/.exec(publicCrowdSrc)[1]);
 const DEMO_IP_HOURLY = require('../routes/publicCrowd').__testables.IP_LIMIT;
 
-test('CLAIM R: "about 40 addresses" still computes, but the sentence around it is stale', () => {
-  assert.match(inventorySrc, /reachable with about 40 addresses/,
-    'the published sentence is still in the file');
-
-  // The three unauthenticated doors, as they stand today.
+test('CLAIM R: the inventory states the three doors with no account as the code sets them', () => {
   const doors = [
     { name: 'public demo', daily: DEMO_DAILY, perIpHourly: DEMO_IP_HOURLY },
     { name: 'badge', daily: badge.BADGE_DAILY, perIpHourly: badge.BADGE_IP_HOURLY },
     { name: 'photo proxy', daily: photoStore.PHOTO_FETCH_BURST_PER_DAY, perIpHourly: venueSearchTest.PHOTO_MISS_PER_IP_HOURLY },
   ];
-  const addresses = doors.reduce((n, d) => n + Math.ceil(d.daily / d.perIpHourly), 0);
-  assert.strictEqual(addresses, 40, 'the headline number survives');
-
-  // ...but only because the two photo constants moved together. The inventory
-  // names 300/IP/hr and 1500/day for the photo proxy; both are gone.
-  assert.match(inventorySrc, /the photo proxy 300\/IP\/hr under 1500\/day/,
-    'the published inputs');
-  assert.strictEqual(venueSearchTest.PHOTO_MISS_PER_IP_HOURLY, 100, 'the real per-IP rate is a third of that');
-  assert.strictEqual(photoStore.PHOTO_FETCH_BURST_PER_DAY, 451, 'and the real daily leg is under a third');
-
-  // And the conclusion the sentence draws is wrong by more than a factor of four.
+  for (const d of doors) {
+    assert.ok(inventorySrc.includes(`${d.name} ${d.perIpHourly}/IP/hr under ${d.daily}/day`),
+      `the dayCount row states another limit for the ${d.name} than the code's`);
+    assert.ok(d.daily < placesBudget.UNAUTH_DAILY, `the ${d.name}'s own ceiling never binds`);
+  }
   const doorSum = doors.reduce((n, d) => n + d.daily, 0);
-  assert.strictEqual(doorSum, 1651, 'the published sum of 2700 is now 1651');
-  assert.match(inventorySrc, /600 \+ 1500 \+ 600 = 2700 is 90% of 3000/, 'as published');
-  assert.strictEqual(placesBudget.GLOBAL_DAILY - doorSum, 1349,
-    'the published "left the authenticated product 300 calls a day" is now 1349');
+  assert.ok(inventorySrc.includes(`${doorSum.toLocaleString('en-US')} of the 3,000`),
+    `the three doors add up to ${doorSum}, and the dayCount row says otherwise`);
+  assert.strictEqual(placesBudget.GLOBAL_DAILY, 3000);
+
+  const addresses = doors.reduce((n, d) => n + Math.ceil(d.daily / d.perIpHourly), 0);
+  assert.strictEqual(addresses, 40, 'the addresses it takes to spend every door inside an hour');
   assert.strictEqual(placesBudget.GLOBAL_DAILY - placesBudget.UNAUTH_DAILY, 1200,
-    'and it is hard-floored at 1200 by UNAUTH_DAILY regardless of what the doors do');
+    'the share no door can reach, whatever the doors add up to');
 });
 
-test('CLAIM S: "~34 cooperating accounts for about three dollars" is still exactly true', () => {
-  assert.match(inventorySrc, /~34 cooperating accounts \(2000\/60\) turn off every image upload/);
+test('CLAIM S: 34 accounts can spend a day of image checks, for about three dollars', () => {
+  assert.match(inventorySrc, /about 34 cooperating accounts \(2000\/60\) can turn off every image upload/);
   assert.strictEqual(visionBudget.VISION_GLOBAL_DAILY, 2000);
   assert.strictEqual(visionBudget.VISION_USER_DAILY, 60);
   assert.strictEqual(Math.ceil(visionBudget.VISION_GLOBAL_DAILY / visionBudget.VISION_USER_DAILY), 34);
@@ -336,7 +328,7 @@ test('ABUSE T: the photo proxy charges the shared Places ledger before its own d
   const addressesToDrainUnauth = Math.ceil(placesBudget.UNAUTH_DAILY / perAddressPerHour);
   assert.strictEqual(addressesToDrainUnauth, 18);
   assert.ok(addressesToDrainUnauth < 40,
-    'cheaper than the published 40, through a door the published arithmetic scores at 451 a day');
+    'cheaper than the 40 above, through a door whose own ceiling is 451 a day');
 
   // What it does NOT buy, which is the part that keeps this a nuisance rather
   // than an outage: the authenticated reserve is untouched.

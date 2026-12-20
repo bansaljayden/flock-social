@@ -127,7 +127,7 @@ test('the icon badge flock count mirrors the same filters and only accepted memb
   assert.match(badgeFn, /fm\.last_read_message_id > 0/,
     'the flock half counts only cursors the client has proven it can move: '
       + 'installed builds without the read call would otherwise carry a badge '
-      + 'they can never clear (code review, 2026-09-01)');
+      + 'they can never clear');
   assert.match(badgeFn, /m\.id > COALESCE\(fm\.last_read_message_id, 0\)/);
   assert.match(badgeFn, /m\.sender_id IS NOT NULL/);
   assert.match(badgeFn, /m\.is_hidden IS NOT TRUE/);

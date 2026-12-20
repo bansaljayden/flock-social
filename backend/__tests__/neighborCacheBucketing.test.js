@@ -100,7 +100,7 @@ test('twenty unique place ids in one batch buy one range scan, not twenty', asyn
     await getNeighborActivity(`spoof-${i}`, 40.71, -74.01, DOW, HOUR);
   }
   assert.strictEqual(rangeScans.length, 1,
-    `the audit's request shape still fans out: ${rangeScans.length} range scans for 20 items`);
+    `20 items in one box still fan out: ${rangeScans.length} range scans`);
   assertModelled();
 });
 

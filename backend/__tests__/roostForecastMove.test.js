@@ -888,9 +888,6 @@ test('the dashboard, Roost\'s card and Roost\'s chips opening together build the
   assert.strictEqual(placesCalls - calls, 2, 'a failed lookup was kept as the answer');
 });
 
-// is answered off the card's today, which the card's own function reads on today's hours
-// although its week starts tomorrow.
-
 // Google's periods: one window per listed weekday (0 is Sunday).
 const periodsOf = (byDay) => Object.entries(byDay).map(([day, [open, close]]) => ({
   open: { day: Number(day), hour: open, minute: 0 }, close: { day: Number(day), hour: close, minute: 0 },
@@ -3572,8 +3569,6 @@ test('one day against the same weekday past the seven days leads with the day th
 });
 
 test('under the quiet days\' chip a busy day alone gets the busy day\'s move, and advice keeps the day the owner names', async () => {
-  // said the shut Sunday, then Saturday at 74, the week's high, and ended on "Give
-  // Saturday one recurring reason to visit" (second recheck).
   await pinnedAt('2026-11-07T00:30:00Z', async () => {
     cafeOpenOn('ChIJr9WriteOffCafeSat000', [1, 2, 3, 4, 5, 6]);
     route = { mode: 'grounded', intentId: 'quiet_nights' };
@@ -3872,8 +3867,8 @@ test('advice keeps the day the owner names to fill, discount or promote, in its 
 });
 
 test('in the small hours, advice about tomorrow or the day after leads as main led it', async () => {
-  // lost main's day lead (third recheck's 33 sweep rows): tomorrow then may be the coming
-  // daytime or the calendar's next day, so the lead is main's, the week's busiest.
+  // Tomorrow may then be the coming daytime or the calendar's next day, so the week's
+  // busiest day leads.
   await pinnedAt('2026-11-07T02:00:00Z', async () => {
     setUp({ placeId: 'ChIJrASmallHoursStaff000', phrasing: true });
     draftFor = () => null;
@@ -3939,8 +3934,6 @@ test('the refusal for a weekend past the seven days never names today as the day
 });
 
 test('in the small hours a day past the seven days comes into them on a day said by name, never "tomorrow", which the owner still up could hear as today', async () => {
-  // at 12:30 AM on a Sunday, with Saturday night still running, where it comes into them
-  // on Monday.
   await withNightCurve('ChIJr9ComesInSmallHours0', () => pinnedAt('2026-11-08T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question: 'How slow will Sunday be next week?' });
@@ -4174,8 +4167,7 @@ test('today put in a ranking that says no week takes main\'s path, and with a we
 });
 
 test('today put in the week ranked takes main\'s path while last night is still running', async () => {
-  // is ranked from the calendar's Sunday, as main ranks it: next Saturday, never the
-  // night still running.
+  // Ranked from the calendar's Sunday: next Saturday, never the night still running.
   await withNightCurve('ChIJr10CountingTonightSm', () => pinnedAt('2026-11-08T00:30:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question: 'counting tonight, which night will be the busiest' });
@@ -4198,8 +4190,6 @@ test('the week ranked on the weekend\'s route takes main\'s path: on a Sunday it
 });
 
 test('two days joined by "and" on the peaks\' route lead with the day main leads with, the other day and the week\'s ends after it', async () => {
-  // on a Friday, opened on the week's busiest day, where main opens on the weekday its
-  // reader names, the last written out.
   await withNightCurve('ChIJr10PairAndLeadSun000', () => pinnedAt('2026-11-08T16:00:00Z', async () => {
     route = { mode: 'grounded', intentId: 'peak_hours' };
     const r = await call('/api/venue/advisor/question', { question: 'how steady will it be today and wednesday' });
@@ -4248,8 +4238,6 @@ test('a question about the quiet end that leaves today out is ranked from the qu
 });
 
 test('advice never reads the week a second time where main does not: a weekday written short, on a route with no plan of its own', async () => {
-  // read the card a second time for Monday, one more Google Places lookup, where main's
-  // reader reads weekdays written out and read none.
   await pinnedAt('2026-11-06T16:00:00Z', async () => {
     setUp({ placeId: 'ChIJr10AdviceShortMon000', phrasing: true });
     draftFor = () => null;
@@ -4268,8 +4256,7 @@ test('advice never reads the week a second time where main does not: a weekday w
       reads.restore();
     }
   });
-  // never says "Tuesday projects as the busiest day this week" from the shut Monday's
-  // answer.
+  // Never "Tuesday projects as the busiest day this week" from the shut Monday's answer.
   await pinnedAt('2026-11-08T20:00:00Z', async () => {
     setUp({ placeId: 'ChIJr10AdviceShutTmrw000', phrasing: true });
     draftFor = () => null;

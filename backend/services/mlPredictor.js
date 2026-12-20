@@ -627,22 +627,9 @@ function artifactFigure(accuracy, version) {
   return { status: 'measured', percent: m.within15, metric: 'within_15_real_readings', population: m.population, rows: m.rows };
 }
 
-// And the promise must never reject. Memoising a
-// promise converts a ONE-TIME failure into a PERMANENT one. `await init()` sits
-// OUTSIDE the try/catch in both predictBusyness and predictHourlyForecast, so a
-// stored rejection would reject every prediction for the life of the process —
-// routes/crowd.js turns that into a 500 and the card renders nothing, where the
-// old code merely degraded to the rule engine once. loadModel's own try/catch
-// does not cover the fs.existsSync calls that precede it, so this is reachable
-// (an unreadable model volume), not theoretical.
-//
-// Sticky by design: the settled promise is kept for the life of the process,
-// so a failed load (missing files, gate refusal, corrupt artifact) is decided
-// ONCE and every later prediction takes the rule engine without re-reading
-// disk or re-attempting InferenceSession.create per request — the alternative
-// is a load-retry storm on the hottest path in the API. Fixing the artifact
-// on disk therefore requires a process restart, which is how an artifact gets
-// fixed anyway (a deploy). Pinned in __tests__/mlPredictorHarness.test.js.
+// The promise must never reject. It is kept for the life of the process, so a stored rejection
+// would fail every later prediction. A failed load is decided once: the rule engine answers until
+// the next deploy (__tests__/mlPredictorHarness.test.js).
 function init() {
   if (!loadPromise) {
     loadPromise = loadModel().catch((err) => {
@@ -1421,21 +1408,14 @@ async function getUserFeedback(placeId, userId) {
       `WITH latest AS (
         SELECT DISTINCT ON (vf.user_id)
                vf.user_id, vf.crowd_level, vf.predicted_score
-        -- Two variants of the feedback-error feature. 'mapped' (20/50/80 minus
-        -- score, one scale) is the sane definition and what the training
-        -- export emits; 'legacy' (raw ordinal minus score) is what models
-        -- trained before an earlier change saw. Feature assembly picks by model metadata.
-        --
-        -- verified only: unverified rows are stored for product UX but must not
-        -- move live predictions. And not against an owner-set card:
-        -- a comparison with a number the model did not produce is not model
-        -- error, and routes/feedback.js closes that at the source.
+        -- Two variants of the feedback-error feature, picked by the model's metadata. 'mapped'
+        -- (20/50/80 minus score, one scale) is what the training export writes; 'legacy' (raw
+        -- ordinal minus score) is what older models were trained on. Verified rows only, and never
+        -- against an owner-set card, which is not a number the model made (routes/feedback.js).
           FROM venue_feedback vf
          WHERE vf.venue_place_id = $1
            AND vf.verified = true
-           -- Equal to crowdEngine.CALIBRATION_MAX_AGE_MS. A report from last
-           -- spring may not vote on tonight's features any more than it may
-           -- vote on tonight's number.
+           -- Equal to crowdEngine.CALIBRATION_MAX_AGE_MS.
            AND vf.created_at > NOW() - INTERVAL '28 days'
            AND NOT EXISTS (
              SELECT 1 FROM served_predictions sp

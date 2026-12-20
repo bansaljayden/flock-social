@@ -108,7 +108,7 @@ test('a real off-topic question is refused plainly, not bluntly, and the scope s
 
 // ── Copy rules ──────────────────────────────────────────────────────────────
 
-test('the greeting replies obey house rule 1 and never sell anything', () => {
+test('the greeting replies use no em dash and never sell anything', () => {
   for (const s of GREETING_REPLIES) {
     assert.ok(!s.includes('—'), `em dash in: ${s}`);
     assert.ok(!/upgrade|plan|premium|pro\b/i.test(s), `an upsell in a greeting: ${s}`);

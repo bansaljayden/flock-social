@@ -491,10 +491,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     ? 'Opening checkout…'
     : (webTrialDays > 0 ? `Start ${webTrialDays}-day free trial` : `Get Pro, ${webSelected?.label || ''}/${periodOf(webSelected?.id)}`);
 
-  // The backdrop keeps the rule Escape and the close button keep: never while
-  // a purchase, a restore or the trip to Stripe's checkout is under way. A tap
-  // outside the sheet used to close it mid-checkout, and the redirect to
-  // Stripe still happened a moment later, from a sheet that was gone.
+  // The backdrop keeps the rule Escape and the close button keep: it does nothing while a purchase,
+  // a restore or the trip to Stripe's checkout is under way.
   const closeFromBackdrop = () => {
     if (busy || restoring) return;
     onClose?.();

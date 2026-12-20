@@ -65,7 +65,7 @@ describe('reportWindowWords', () => {
   });
 });
 
-// answer stops counting, on the phone's clock: the moment the Nest stops asking
+// When an answer stops counting, on the phone's clock: the moment the Nest stops asking
 // (nestAsksHowItWas).
 describe('howWasItClosesAt', () => {
   const { howWasItClosesAt, HOW_WAS_IT_CLOSE_HOUR, HOW_WAS_IT_FLOOR_MS } = require('../lib/planNight');

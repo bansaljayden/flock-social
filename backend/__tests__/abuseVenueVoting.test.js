@@ -140,7 +140,7 @@ async function dispatch(sql, params) {
     const rows = [...byName.values()].sort((a, b) => b.member_count - a.member_count);
     return { rows, rowCount: rows.length };
   }
-  // guest tally. A guest who said out (`out: true`) is left out only when the
+  // The guest tally. A guest who said out (`out: true`) is left out only when the
   // arriving SQL carries the 'in' predicate, so dropping it goes red below.
   if (/FROM guest_votes gv JOIN guest_rsvps gr/.test(flat)) {
     const onlyIn = /AND gr\.status = 'in'/.test(flat);

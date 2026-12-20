@@ -161,22 +161,10 @@ export const POSTHOG_SIGNED_IN_CONFIG = {
   persistence: 'memory',
 };
 
-// frontend/.env carries a live REACT_APP_POSTHOG_KEY, which means every
-// `npm start` has been reporting into the production project since analytics
-// was switched on. Measured against PostHog on 2026-08-25: of 1,794 pageviews
-// in the whole history of the project, 1,526 came from a localhost origin and
-// 244 from www.flockcorp.com. The headline number a person would read off the
-// dashboard, and every ratio built on it, was mostly a dev server, restarted
-// over and over by whoever was working that day, each restart of a cleared
-// browser profile arriving as another new visitor.
-//
-//   * iOS serves the app from capacitor://localhost. Not an http origin, so
-//     the protocol test lets it through.
-//   * ANDROID serves it from https://localhost, which is indistinguishable
-//     from a dev server by hostname and protocol alone. window.Capacitor is
-//     injected by the native bridge before this bundle runs and is absent from
-//     the web build (see detectNativeShell in lib/nativeShell.js, which relies
-//     on the same fact), so the bridge is the only thing that separates them.
+// Local development never reports: frontend/.env carries the live key, and a dev server's pageviews
+// would drown the real ones. iOS serves the app from capacitor://localhost, which is not an http
+// origin. Android serves it from https://localhost, so only the native bridge (window.Capacitor)
+// tells it from a dev server.
 export const isLocalAnalyticsOrigin = (loc, hasNativeBridge) => {
   try {
     if (!loc) return false;
@@ -200,12 +188,8 @@ const analyticsEnabled = !!process.env.REACT_APP_POSTHOG_KEY && (
   || !isLocalAnalyticsOrigin(window.location, !!window.Capacitor)
 );
 
-/*
-   This used to run here, at module scope, on page load — before render, before
-   routing, and before any interaction. A first-time visitor to flockcorp.com, a
-   legal page, or a guest invite got a $pageview sent with their IP and a
-   distinct_id written to localStorage, unasked.
-*/
+/* PostHog loads only when something below starts it, never on page load: a visitor to the website
+   sends nothing before a yes. */
 function initPostHog(deviceStorage) {
   return import('posthog-js').then(({ default: posthog }) => {
     posthog.init(process.env.REACT_APP_POSTHOG_KEY, deviceStorage ? POSTHOG_PRIVACY_CONFIG : POSTHOG_SIGNED_IN_CONFIG);
@@ -243,20 +227,11 @@ function startAnalyticsForReturningYes() {
     .catch(() => { /* analytics is never load-bearing */ });
 }
 
-/*
-   On the app routes, web and iOS, there is no analytics question on screen.
-
-   start() starts PostHog for an account whose answer is on, with
-   POSTHOG_SIGNED_IN_CONFIG, so nothing at all is written to the device for it,
-   unless this browser holds an explicit yes from the website's bar, the one
-   case that already agreed to local storage. It resolves true once PostHog is
-   running, and api.js names the account and sends what it held. stop() resets
-   PostHog and turns capture off, and clears anything PostHog kept for this
-   project on the device. Neither ever calls opt_in_capturing or
-   opt_out_capturing, because both of those WRITE a record of the choice to
-   local storage; capture is turned off and on with
-   opt_out_capturing_by_default instead, which lives in memory.
-*/
+/* Analytics for a signed-in account, web and iOS. The app asks no question on screen. start() runs
+   PostHog with POSTHOG_SIGNED_IN_CONFIG, which writes nothing to the device unless this browser
+   said yes on the website's bar. stop() resets it and clears what it kept.
+   Neither calls opt_in_capturing or opt_out_capturing, because both write the choice to local
+   storage; opt_out_capturing_by_default does the same job in memory. */
 let accountPostHog = null;
 
 // Removals only: PostHog's keys for this project, in local and session storage.

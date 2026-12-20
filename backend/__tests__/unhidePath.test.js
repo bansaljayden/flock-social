@@ -688,7 +688,7 @@ test('editing a hidden promotion is refused and the takedown is named', async ()
   assert.strictEqual(res.status, 409);
   assert.strictEqual(res.body.code, 'CONTENT_HIDDEN');
   assert.match(res.body.error, /taken down by moderation/);
-  // house rule 1: no em dashes in user-visible copy.
+  // No em dashes in user-visible copy.
   assert.ok(!res.body.error.includes('—'));
 });
 

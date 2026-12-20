@@ -13,155 +13,65 @@ const DYNAMIC_PORTS_FROM = 49152;
 // Every suite that boots an embedded Postgres must appear here, with a slot no other
 // suite uses.
 const SUITE_SLOTS = {
-  budgetCeilingBackfill: 0,      // was 59787
-  feedbackBackfillMigration: 1,  // was 59641
-  mlClockAxisBackfill: 2,        // was 59643
-  mlCorpusDedupe: 3,             // was 59647
-  mlLabelProvenance: 4,          // was 59651
-  mlExportContracts: 5,          // was 59723
-  mlFeedbackLabels: 6,           // was 59751
-  mlExportColumnGrowth: 7,       // was 59761
-  moderationProfileBio: 8,       // was 54411
-  migrationBootSafety: 9,        // new in 2026-08-20; never had a hardcoded port
-  migrationSearchPath: 10,       // new in 2026-08-20; never had a hardcoded port
-  photoSpendLedger: 11,          // new in 2026-08-20; never had a hardcoded port
-  flockLifecycle: 12,            // new in 2026-08-25; never had a hardcoded port
-  accountDeletionSurface: 13,    // new in 2026-08-26; never had a hardcoded port
-  dumpLiteralRestore: 14,        // new in 2026-08-26; never had a hardcoded port
-  userSearchRanking: 15,         // new in 2026-08-26; never had a hardcoded port
-  demoLocalStack: 16,            // scripts/demoLocalStack.js, not a suite: the
-  mlOpenHoursSkip: 17,           // new in 2026-09-03; the open-hours call filter
-  sqlParameterTypes: 18,         // new in 2026-09-22; prepares every static
-                                 // statement in the app against a migrated schema, so
-                                 // Postgres is the judge of whether a parameter's types
-                                 // agree.
-  venueBillingWriter: 19,        // new in 2026-09-24; runs the Roost Stripe
-                                 // writer's one statement against a real,
-                                 // migrated schema.
-  usageMeters: 20,               // new in 2026-09-24; the free-tier meters
-                                 // written through to usage_meters and loaded back as a
-                                 // restart would, and the first-week grace computed by
-                                 // Postgres.
-  graceIdentity: 21,             // new in 2026-09-24; the first week once per
-                                 // identity, through real signup and
-                                 // deletion routes (migration 076).
-  budgetBillIntegrity: 22,       // new in 2026-09-25; the budget's settled
-                                 // number across departures and resets, the bill's payer
-                                 // handoff, the block rule on its total, and answers that
-                                 // cross on the wire, through the real routes.
-  roostNotice: 23,               // new in 2026-09-24; the Roost notice sweep,
-                                 // its window and the deals and digest it keeps on
-                                 // (migration 077).
-  checkThenActRaces: 24,         // new in 2026-09-25; bursts against the mail
-                                 // budget claims and overlapping Pro syncs, on
-                                 // real advisory locks.
-  sosStandDownEndsTheChase: 25,  // new in 2026-09-25; an SOS, its stand-down
-                                 // and the location follow-up that must not outlive it,
-                                 // through the real routes (migration 084).
-  flockTransactionIntegrity: 26, // new in 2026-09-25; an account deletion
-                                 // racing a plan delete, and a plan edit
-                                 // whose night-of reset fails, on real locks.
-  deviceTokenClaims: 27,         // new in 2026-09-25; which session keeps a
-                                 // phone's push token when two registrations race, what
-                                 // sign-out deletes, and whose clock quiet hours read
-                                 // (migration 085).
-  planFlowRaces: 28,             // new in 2026-09-25; overlapping completion
-                                 // sweeps, the guest-to-member vote carry and
-                                 // the two venue tallies, on real row locks.
-  planFlowLocks: 29,             // new in 2026-09-25; whose guest row a join
-                                 // may retire, the join/vote lock order, the plan closing
-                                 // mid-join, fan-outs under the row lock and the
-                                 // un-vote's reads.
-  venueCurrentOwner: 30,         // new in 2026-09-25; only the current
-                                 // verified, unbanned owner of a place speaks as it or
-                                 // reads its owner data (replies, readings, cohort, tap
-                                 // name, sensor status).
-  sensorIngestStatement: 31,     // new in 2026-09-25; the one-statement sensor
-                                 // ingest run against a real, migrated schema.
-  sessionRenewal: 36,            // new in 2026-09-27; the refresh credential
-                                 // (migration 097): rotation, replay, the token_version
-                                 // bind and bans, on real row locks.
-  profileSettingsAndStreak: 57,  // new in 2026-09-27; overlapping settings
-                                 // saves merged by the upsert, and the profile streak
-                                 // counted in the person's own days.
-  harvestVenueFilter: 64,        // new in 2026-09-28; the Venue Filter harvest
-                                 // writing weekly rows and new ml_venues rows into a
-                                 // real, migrated schema.
-  harvestedIsolation: 65,        // new in 2026-09-28; harvested venues change
-                                 // no other venue's neighbour features or score,
-                                 // and the export leaves them out by default.
-  friendWithdrawnRealDb: 66,     // new in 2026-10-03; a declined request,
-                                 // cancelled, through the real friends router
-                                 // and migration 113's widened CHECK.
-  venueReplyReportRealDb: 67,    // new in 2026-10-03; an owner's reply
-                                 // reported, hidden and replaced through the
-                                 // real routes and migration 114.
-  reviewSeedBudgetRealDb: 68,    // new in 2026-10-03; the App Review seed
-                                 // run for real, then the budget route shows
-                                 // the reviewer a ceiling.
-  collectWeeklyStalest: 81,      // new in 2026-10-06; the weekly refresh run
-                                 // piece after piece with --order=stalest.
-  birdiePlanRealDb: 53,          // new in 2026-11-03; the plan Birdie reads for
-                                 // a member asking from inside a flock: the membership
-                                 // gate, the going count and the picks, on a real,
-                                 // migrated schema.
-  birdieConsentCopyRealDb: 90,   // new in 2026-10-06; which question a Birdie
-                                 // yes answered (migration 122) and the zone /chat reads
-                                 // on it, through the real router.
-  venuePublicEventsRealDb: 93,   // new in 2026-10-20; a venue's events on its
-                                 // card (GET /public-events): verified owners, dates, the
-                                 // 21 rule, reports and takedowns, through the real
-                                 // routes.
-  invitesAndSuggestions: 47,     // new in 2026-11-02; who can add an account
-                                 // to a plan and who Quick Add suggests it to (migration
-                                 // 133), through the real invite, socket and suggestion
-                                 // code.
-  venueDealsParity: 86,          // new in 2026-11-03; one deals read for the
-  adminAccessKeys: 59,           // new in 2026-11-05; admin access keys
-                                 // (migration 135): minting, the route list, expiry,
-                                 // revocation and the use log, through every real router
-                                 // in server.js order.
-  sensorTableHistoryStatement: 92, // new in 2026-10-23; the table history
-                                 // (migration 131): the seatings statement, the medians,
-                                 // the waits, the switches and the public summary against
-                                 // a real, migrated schema.
-  receiptInboxRealDb: 77,        // new in 2026-11-05; receipts forwarded from
-                                 // the owner's Gmail through the signed webhook, and what
-                                 // each one does to the reconciled lines and the expense
-                                 // list (migration 134).
-  feedbackPlanWindowRealDb: 74,  // new in 2026-11-06; a plan member's report
-                                 // counting until noon the next day (migration 136),
-                                 // through the real feedback router.
-  ownerStrikeAssertionRealDb: 61, // new in 2026-11-17; the owner slider's
-  setAsideHarvestedCurves: 94,   // new in 2026-11-21; the curve table swapped
-                                 // for one without the harvested venues'
-                                 // curves, and those put back for the ship.
-  googleSignInRealDb: 83,        // new in 2026-11-23; an iPhone Google sign-in
-                                 // through the real token check and the real
-                                 // route, onto a migrated schema.
-  oauthAccountConflictsRealDb: 32, // new in 2026-11-24; Google and Apple
-                                 // sign-ins meeting an address another way in holds, an
-                                 // unconfirmed account with friends in it, `intent` and
-                                 // `created`, and build 53's Confirm-it's-you re-send.
-  importFilterCache: 88,         // new in 2026-11-25; the filter cache replayed
-                                 // offline through the harvest's real writer, exported,
-                                 // and compared row for row with the offline import's
-                                 // generator (--parity).
-  labelQuarantineSql: 37,        // new in 2026-11-27; the label quarantine's
-                                 // SQL (the older CSV export and the admin
-                                 // Model card) run against the real schema.
-  addFriendsRealDb: 44,          // new in 2026-11-23; the Add Friends rebuild's
-                                 // server half (code links and previews, the cancel that
-                                 // only cancels, a yes to a declined request, contact and
-                                 // Quick Add photos) through the real friends router.
-  noDeviceEmailRealDb: 33,       // new in 2026-12-08; the email a friend
-                                 // request or a plan invite sends when the account has no
-                                 // device: the one-a-day claim under its lock, and the
-                                 // push path that calls it.
-  sendOnceRealDb: 40,            // new in 2026-12-10; a retry of a message
-  friendFirstMessageRealDb: 62,  // new in 2026-12-16; the one message a
-                                 // friend request carries (migration 142), through the
-                                 // friends, messages and moderation routers.
+  budgetCeilingBackfill: 0,
+  feedbackBackfillMigration: 1,
+  mlClockAxisBackfill: 2,
+  mlCorpusDedupe: 3,
+  mlLabelProvenance: 4,
+  mlExportContracts: 5,
+  mlFeedbackLabels: 6,
+  mlExportColumnGrowth: 7,
+  moderationProfileBio: 8,
+  migrationBootSafety: 9,
+  migrationSearchPath: 10,
+  photoSpendLedger: 11,
+  flockLifecycle: 12,
+  accountDeletionSurface: 13,
+  dumpLiteralRestore: 14,
+  userSearchRanking: 15,
+  demoLocalStack: 16, // scripts/demoLocalStack.js, the screenshot demo database
+  mlOpenHoursSkip: 17,
+  sqlParameterTypes: 18,
+  venueBillingWriter: 19,
+  usageMeters: 20,
+  graceIdentity: 21,
+  budgetBillIntegrity: 22,
+  roostNotice: 23,
+  checkThenActRaces: 24,
+  sosStandDownEndsTheChase: 25,
+  flockTransactionIntegrity: 26,
+  deviceTokenClaims: 27,
+  planFlowRaces: 28,
+  planFlowLocks: 29,
+  venueCurrentOwner: 30,
+  sensorIngestStatement: 31,
+  sessionRenewal: 36,
+  profileSettingsAndStreak: 57,
+  harvestVenueFilter: 64,
+  harvestedIsolation: 65,
+  friendWithdrawnRealDb: 66,
+  venueReplyReportRealDb: 67,
+  reviewSeedBudgetRealDb: 68,
+  collectWeeklyStalest: 81,
+  birdiePlanRealDb: 53,
+  birdieConsentCopyRealDb: 90,
+  venuePublicEventsRealDb: 93,
+  invitesAndSuggestions: 47,
+  venueDealsParity: 86,
+  adminAccessKeys: 59,
+  sensorTableHistoryStatement: 92,
+  receiptInboxRealDb: 77,
+  feedbackPlanWindowRealDb: 74,
+  ownerStrikeAssertionRealDb: 61,
+  setAsideHarvestedCurves: 94,
+  googleSignInRealDb: 83,
+  oauthAccountConflictsRealDb: 32,
+  importFilterCache: 88,
+  labelQuarantineSql: 37,
+  addFriendsRealDb: 44,
+  noDeviceEmailRealDb: 33,
+  sendOnceRealDb: 40,
+  friendFirstMessageRealDb: 62,
 };
 
 // Two suites sharing a slot would silently reintroduce exactly the collision the slots
