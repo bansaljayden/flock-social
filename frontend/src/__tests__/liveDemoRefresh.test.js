@@ -56,6 +56,27 @@ describe('the hourly refresh of the demo', () => {
     expect(screen.getAllByText('Second Place').length).toBeGreaterThan(0);
   });
 
+  test('a search made while the location is being found is run again near the visitor', async () => {
+    let lands;
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true, value: { getCurrentPosition: (ok) => { lands = ok; } },
+    });
+    try {
+      render(<LiveDemo />);
+      await settle();
+      await answer(area1, area('First Place'));
+      fireEvent.click(screen.getByRole('button', { name: /my location/i }));
+      await search('tacos');
+      await answer(area2, area('Second Place'));
+      act(() => lands({ coords: { latitude: 41.5, longitude: -75 } }));
+      await settle();
+      await answer((url) => area2(url) && url.includes('lat=41.50'), area('Near Place'));
+      expect(screen.getAllByText('Near Place').length).toBeGreaterThan(0);
+    } finally {
+      delete navigator.geolocation;
+    }
+  });
+
   test('a search dropped for a tap on a venue leaves the venues on screen theirs', async () => {
     render(<LiveDemo />);
     await settle();
