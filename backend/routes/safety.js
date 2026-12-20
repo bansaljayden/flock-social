@@ -393,6 +393,34 @@ const STOOD_DOWN_CHASE_SOURCE_SQL = `SELECT id, latitude, longitude, withdrawn_a
 
 const CALL_911 = 'If you are in danger, call 911.';
 
+// Alerts whose emails are still going out, by alert id. "I'm OK" waits for them, so the all-clear
+// comes after the alarm and goes to whoever it reached.
+const alertsSending = new Map();
+// Longer than both tries of an email take (services/emailService.js).
+const SENDING_WAIT_MS = 14000;
+
+async function whileSending(alertId, delivery) {
+  alertsSending.set(Number(alertId), delivery);
+  try {
+    return await delivery;
+  } finally {
+    alertsSending.delete(Number(alertId));
+  }
+}
+
+const settledWithin = (promises, ms) => new Promise((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  Promise.allSettled(promises).then(() => { clearTimeout(timer); resolve(); });
+});
+
+// A contact as an alert's row keeps them. `unconfirmed` is one the mail provider gave no answer
+// about, who may be holding the alarm all the same.
+const contactOnRow = (c, confirmed) => ({
+  name: String(c.contact_name || '').slice(0, 100),
+  email: c.contact_email,
+  ...(confirmed ? {} : { unconfirmed: true }),
+});
+
 // Metres between two coordinate pairs (haversine). Only ever compared against
 // ESCALATION_METERS, so precision beyond a few metres is irrelevant.
 function metresBetween(a, b) {
@@ -429,13 +457,21 @@ function isLocationFollowUp(coords, previous, ageMs) {
   return Number(ageMs) <= LOCATION_FOLLOWUP_WINDOW_MS;
 }
 
-// "Mum has" / "Mum and Dad have" / "Mum, Dad and 2 others have".
+const realNames = (names) => names.map((n) => String(n == null ? '' : n).trim()).filter(Boolean);
+
+// "Mum" / "Mum and Dad" / "Mum, Dad and 2 others".
+function nameList(names) {
+  const list = realNames(names);
+  if (list.length === 0) return 'your contacts';
+  if (list.length <= 2) return list.join(' and ');
+  return `${list[0]}, ${list[1]} and ${list.length - 2} other${list.length - 2 === 1 ? '' : 's'}`;
+}
+
+// "Mum has" / "Mum and Dad have".
 function namePhrase(names) {
-  const list = names.map((n) => String(n == null ? '' : n).trim()).filter(Boolean);
-  if (list.length === 0) return 'They have';
-  if (list.length === 1) return `${list[0]} has`;
-  if (list.length === 2) return `${list[0]} and ${list[1]} have`;
-  return `${list[0]}, ${list[1]} and ${list.length - 2} other${list.length - 2 === 1 ? '' : 's'} have`;
+  const count = realNames(names).length;
+  if (count === 0) return 'They have';
+  return `${nameList(names)} ${count === 1 ? 'has' : 'have'}`;
 }
 
 function agoPhrase(ms) {
@@ -727,6 +763,7 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
           await client.query('ROLLBACK');
           return res.status(429).json({
             error: `An alert is already going out. Give it a moment before trying again. ${CALL_911}`,
+            sending: true,
           });
         }
 
@@ -803,10 +840,15 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       const user = await client.query('SELECT name FROM users WHERE id = $1', [req.user.id]);
       userName = user.rows[0]?.name || 'A Flock user';
 
+      // Everyone about to be mailed is on the row from the start, unconfirmed until the provider
+      // answers, so a restart in between does not forget who may be holding the alarm.
+      const mailing = contacts.rows
+        .filter((c) => isMailableAddress(c.contact_email))
+        .map((c) => contactOnRow(c, false));
       const claim = await client.query(
         `INSERT INTO emergency_alerts (user_id, latitude, longitude, contacts_alerted, flock_recipient_ids, contact_recipients)
-         VALUES ($1, $2, $3, 0, '{}'::int[], '[]'::jsonb) RETURNING id`,
-        [req.user.id, coords?.lat ?? null, coords?.lng ?? null]
+         VALUES ($1, $2, $3, 0, '{}'::int[], $4::jsonb) RETURNING id`,
+        [req.user.id, coords?.lat ?? null, coords?.lng ?? null, JSON.stringify(mailing)]
       );
       alertId = claim.rows[0].id;
 
@@ -885,51 +927,59 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       }
     }
 
-    const settled = await Promise.allSettled(
-      withEmail.map((c) => sendAlertEmail(
-        c.contact_email,
-        `🚨 ${updateKind ? 'Update: ' : ''}Emergency Alert from ${safeSubjectText(userName)}`,
-        htmlBody,
-        // The one send in Flock that the do-not-mail list does not get a vote on.
-        { category: EMERGENCY_CATEGORY }
-      ))
-    );
-    settled.forEach((outcome, i) => {
-      const c = withEmail[i];
-      const sent = outcome.status === 'fulfilled' && outcome.value?.sent === true;
-      if (outcome.status === 'rejected') {
-        // This line put it into Railway's log in full on every send failure.
-        console.error('[Safety] Alert email threw for', maskAddress(c.contact_email), outcome.reason?.message);
-      }
-      alerts.push({ contactName: c.contact_name, email: c.contact_email, sent });
-      if (sent) emailsSent++;
-    });
-
-    // Record what actually happened on the row we already claimed.
-    if (emailsSent > 0) {
-      // The contacts the mail provider accepted, kept on the row so the
-      // stand-down reaches them whether or not they are still on the list
-      // (migration 063).
-      const contactRecipients = alerts
-        .filter((a) => a.sent === true && isMailableAddress(a.email))
-        .map((a) => ({ name: String(a.contactName || '').slice(0, 100), email: a.email }));
-      const recordCount = () => pool.query(
-        'UPDATE emergency_alerts SET contacts_alerted = $1, contact_recipients = $3::jsonb WHERE id = $2',
-        [emailsSent, alertId, JSON.stringify(contactRecipients)]
+    const unconfirmed = [];
+    await whileSending(alertId, (async () => {
+      const settled = await Promise.allSettled(
+        withEmail.map((c) => sendAlertEmail(
+          c.contact_email,
+          `🚨 ${updateKind ? 'Update: ' : ''}Emergency Alert from ${safeSubjectText(userName)}`,
+          htmlBody,
+          // The one send in Flock that the do-not-mail list does not get a vote on.
+          { category: EMERGENCY_CATEGORY }
+        ))
       );
-      await recordCount().catch(() => recordCount()).catch((e) => console.error(
-        `[Safety] alert ${alertId} was DELIVERED to ${emailsSent} contact(s) but the count could not be recorded: ${e.message}. The cooldown for this user is not armed.`
-      ));
-    } else {
-      // Telling someone their SOS failed and then refusing their retry is the worst
-      // behavior in this file.
-      await pool.query(
-        `UPDATE emergency_alerts
-         SET created_at = NOW() - ($1::int || ' milliseconds')::interval
-         WHERE id = $2`,
-        [ALERT_FLOOR_MS + 1000, alertId]
-      ).catch((e) => console.error('[Safety] Failed to release alert claim:', e.message));
-    }
+      // Who the stand-down has to reach, whether or not they are still on the list by then
+      // (migration 063).
+      const recipients = [];
+      settled.forEach((outcome, i) => {
+        const c = withEmail[i];
+        const result = outcome.status === 'fulfilled' ? outcome.value : null;
+        const sent = result?.sent === true;
+        // No answer is not a no: the provider may have taken the email and lost its reply.
+        const unsure = !sent && !(result?.refused || result?.skipped);
+        if (outcome.status === 'rejected') {
+          // This line put it into Railway's log in full on every send failure.
+          console.error('[Safety] Alert email threw for', maskAddress(c.contact_email), outcome.reason?.message);
+        }
+        alerts.push({
+          contactName: c.contact_name, email: c.contact_email, sent, ...(unsure ? { unconfirmed: true } : {}),
+        });
+        if (sent) emailsSent++;
+        if (unsure) unconfirmed.push(c.contact_name);
+        if (sent || unsure) recipients.push(contactOnRow(c, sent));
+      });
+
+      // Record what actually happened on the row we already claimed.
+      if (emailsSent > 0) {
+        const recordCount = () => pool.query(
+          'UPDATE emergency_alerts SET contacts_alerted = $1, contact_recipients = $3::jsonb WHERE id = $2',
+          [emailsSent, alertId, JSON.stringify(recipients)]
+        );
+        await recordCount().catch(() => recordCount()).catch((e) => console.error(
+          `[Safety] alert ${alertId} was DELIVERED to ${emailsSent} contact(s) but the count could not be recorded: ${e.message}. The cooldown for this user is not armed.`
+        ));
+      } else {
+        // Telling someone their SOS failed and then refusing their retry is the worst
+        // behavior in this file.
+        await pool.query(
+          `UPDATE emergency_alerts
+           SET created_at = NOW() - ($1::int || ' milliseconds')::interval,
+               contact_recipients = $3::jsonb
+           WHERE id = $2`,
+          [ALERT_FLOOR_MS + 1000, alertId, JSON.stringify(recipients)]
+        ).catch((e) => console.error('[Safety] Failed to release alert claim:', e.message));
+      }
+    })());
 
     // Who the alarm reached goes on the row (migration 063) so the all-clear
     // can go to them; best effort, the live-audience fallback stands otherwise.
@@ -945,14 +995,17 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
       ));
 
     if (emailsSent === 0) {
-      // Nobody was reached — say so loudly, and the retry path is open now.
+      // Nobody is known to have been reached — say so loudly, and the retry path is open now.
       return res.status(502).json({
         success: false,
-        error: `Your alert could not be delivered to any contact. ${CALL_911} You can try again right away.`,
+        error: unconfirmed.length > 0
+          ? `We cannot tell whether your alert reached ${nameList(unconfirmed)}. ${CALL_911} You can try again right away.`
+          : `Your alert could not be delivered to any contact. ${CALL_911} You can try again right away.`,
         canRetry: true,
-        // No contact was emailed. The app says exactly that on its stand-down
-        // control rather than "your contacts were alerted".
+        // What the app's stand-down control says rests on these two: none were emailed, or it
+        // could not be confirmed.
         contactsAlerted: 0,
+        contactsUnconfirmed: unconfirmed.length,
         alertId,
         alerts,
       });
@@ -960,8 +1013,9 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
 
     // App.js puts it straight into the toast that is the only confirmation a frightened
     // person gets, and it answered the machinery's question rather than theirs.
-    const notReached = contacts.rows.length - emailsSent;
+    const notReached = contacts.rows.length - emailsSent - unconfirmed.length;
     const parts = [`${namePhrase(alerts.filter((a) => a.sent).map((a) => a.contactName))} been told`];
+    if (unconfirmed.length > 0) parts.push(`We could not confirm it reached ${nameList(unconfirmed)}`);
     if (notReached > 0) parts.push(`${notReached} contact${notReached > 1 ? 's' : ''} could not be reached`);
 
     res.json({
@@ -1016,14 +1070,23 @@ function allowCancel(userId, now = Date.now()) {
   return true;
 }
 
-// An alert reached somebody when a contact's email was accepted or the flock leg addressed anybody.
-// contacts_alerted counts confirmed sends only, and the flock leg runs whatever the email did, so
-// an all-clear gated on the emails alone would leave the alarm on flockmates' phones whenever the
-// mail provider was down.
+// An alert reached somebody when a contact's email was accepted, or may have been, or the flock leg
+// addressed anybody. contacts_alerted counts confirmed sends only, and the flock leg runs whatever
+// the email did, so an all-clear gated on the emails alone would leave the alarm on flockmates'
+// phones whenever the mail provider was down.
 function reachedAnybody(row) {
   return (Number(row.contacts_alerted) || 0) > 0
+    || (Array.isArray(row.contact_recipients) && row.contact_recipients.length > 0)
     || (Array.isArray(row.flock_recipient_ids) && row.flock_recipient_ids.length > 0);
 }
+
+function giveBackCancel(userId) {
+  const entry = cancelWrites.get(userId);
+  if (entry && entry.count > 0) entry.count -= 1;
+}
+
+const STAND_DOWN_COLUMNS = `id, created_at, withdrawn_at, contacts_alerted, flock_recipient_ids, contact_recipients,
+                FLOOR(EXTRACT(EPOCH FROM (withdrawn_at AT TIME ZONE 'UTC')) * 1000)::bigint AS withdrawn_ms`;
 
 // The union is deduplicated: a contact is mailed one all-clear however many
 // alerts reached them, and a flockmate gets one push. A row from before the
@@ -1054,7 +1117,7 @@ function standDownCoverage(found, marked = []) {
   }
 
   const contacts = [];
-  const seen = new Set();
+  const seen = new Map();
   let legacyCutoff = null;
   for (const { now } of covered) {
     // A recorded empty list is "no contact got this alarm", so nobody gets an
@@ -1066,9 +1129,16 @@ function standDownCoverage(found, marked = []) {
     for (const c of now.contact_recipients) {
       if (!c || !isMailableAddress(c.email)) continue;
       const key = String(c.email).trim().toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      contacts.push({ contact_name: String(c.name || 'Your contact').slice(0, 100), contact_email: c.email });
+      const known = seen.get(key);
+      if (known) {
+        // One confirmed alarm is enough to speak of it as received.
+        if (c.unconfirmed !== true) delete known.unconfirmed;
+        continue;
+      }
+      const contact = { contact_name: String(c.name || 'Your contact').slice(0, 100), contact_email: c.email };
+      if (c.unconfirmed === true) contact.unconfirmed = true;
+      seen.set(key, contact);
+      contacts.push(contact);
     }
   }
 
@@ -1100,8 +1170,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
       // FOR UPDATE, so a flock leg writing who an alarm rang has finished
       // before the stand-down is stamped.
       found = await client.query(
-        `SELECT id, created_at, withdrawn_at, contacts_alerted, flock_recipient_ids, contact_recipients,
-                FLOOR(EXTRACT(EPOCH FROM (withdrawn_at AT TIME ZONE 'UTC')) * 1000)::bigint AS withdrawn_ms
+        `SELECT ${STAND_DOWN_COLUMNS}
            FROM emergency_alerts
           WHERE user_id = $1
             AND created_at > (NOW() AT TIME ZONE 'UTC') - ($2::int || ' milliseconds')::interval
@@ -1132,8 +1201,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
           `UPDATE emergency_alerts
               SET withdrawn_at = statement_timestamp()
             WHERE user_id = $1 AND id = ANY($2::int[]) AND withdrawn_at IS NULL
-          RETURNING id, created_at, withdrawn_at, contacts_alerted, flock_recipient_ids, contact_recipients,
-                    FLOOR(EXTRACT(EPOCH FROM (withdrawn_at AT TIME ZONE 'UTC')) * 1000)::bigint AS withdrawn_ms`,
+          RETURNING ${STAND_DOWN_COLUMNS}`,
           [req.user.id, ids]
         );
         marked = withdrawn.rows;
@@ -1172,10 +1240,27 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
 
     // The contacts the alarms' emails reached, as recorded on each row; a
     // contact removed since still gets the all-clear, because they still
-    // hold the alarm. A row from before migration 063 falls back to the list
-    // as it stood when that alarm went out, merged in without repeating
-    // anybody the recorded lists already name.
-    const withEmail = cover.contacts;
+    // hold the alarm. An alarm still being mailed is waited for first. A row
+    // from before migration 063 falls back to the list as it stood when that
+    // alarm went out, merged in without repeating anybody the recorded lists
+    // already name.
+    let withEmail = cover.contacts;
+    const sending = found.rows.map((r) => alertsSending.get(Number(r.id))).filter(Boolean);
+    if (sending.length > 0) {
+      await settledWithin(sending, SENDING_WAIT_MS);
+      const now = await pool.query(
+        `SELECT ${STAND_DOWN_COLUMNS} FROM emergency_alerts WHERE user_id = $1 AND id = ANY($2::int[]) ORDER BY created_at DESC`,
+        [req.user.id, found.rows.map((r) => Number(r.id))]
+      );
+      if (!now.rows.some(reachedAnybody)) {
+        giveBackCancel(req.user.id);
+        return res.status(400).json({
+          error: 'Your alert did not reach anyone, so there is nothing to stand down.',
+          nothingToCancel: true,
+        });
+      }
+      withEmail = standDownCoverage(found.rows, now.rows).contacts;
+    }
     if (cover.legacyCutoff !== null) {
       const contacts = await pool.query(
         `SELECT contact_name, contact_email
@@ -1217,13 +1302,15 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
     try { time = new Date().toLocaleString('en-US', { timeZone: tz, timeZoneName: 'short' }); }
     catch { time = `${new Date().toLocaleString('en-US', { timeZone: 'UTC' })} UTC`; }
 
-    const htmlBody = `
+    const htmlBody = (unconfirmed) => `
       <div style="font-family:Arial,sans-serif;max-width:500px;margin:0 auto;padding:20px">
         <div style="background:#dcfce7;border-radius:12px;padding:20px;text-align:center;margin-bottom:20px">
           <h1 style="color:#15803d;margin:0 0 8px;font-size:24px">All Clear</h1>
           <p style="color:#166534;margin:0;font-size:16px"><strong>${safeName}</strong> says they are OK</p>
         </div>
-        <p style="font-size:15px;color:#1e293b">${safeName} has withdrawn the emergency alert you were sent earlier and says they are safe. Nothing further is needed.</p>
+        <p style="font-size:15px;color:#1e293b">${unconfirmed
+    ? `${safeName} sent an emergency alert earlier, and we could not confirm that it reached you. They have withdrawn it and say they are safe. Nothing further is needed.`
+    : `${safeName} has withdrawn the emergency alert you were sent earlier and says they are safe. Nothing further is needed.`}</p>
         <p style="font-size:15px;color:#1e293b">This came from ${safeName}'s own phone, not from us. If you are not satisfied that they are safe, contact them directly.</p>
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0">
         <p style="color:#6b7280;font-size:12px">Stood down at ${time}</p>
@@ -1236,7 +1323,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
       withEmail.map((c) => sendAlertEmail(
         c.contact_email,
         `${safeSubjectText(userName)} is OK`,
-        htmlBody,
+        htmlBody(c.unconfirmed === true),
         { category: EMERGENCY_CATEGORY }
       ))
     );
@@ -1254,8 +1341,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
     if (told.length === 0) {
       // The meter is given back, because an attempt that reached nobody has not withdrawn
       // anything.
-      const entry = cancelWrites.get(req.user.id);
-      if (entry && entry.count > 0) entry.count -= 1;
+      giveBackCancel(req.user.id);
       return res.status(502).json({
         success: false,
         error: flockCount > 0
@@ -1465,6 +1551,7 @@ module.exports.__test = {
   MAX_CANCELS_PER_WINDOW,
   MAX_CANCEL_ATTEMPTS_PER_WINDOW,
   resetCancels: () => cancelWrites.clear(),
+  forgetSending: () => alertsSending.clear(),
   ALERT_COOLDOWN_MS,
   ALERT_FLOOR_MS,
   LOCATION_FOLLOWUP_WINDOW_MS,
