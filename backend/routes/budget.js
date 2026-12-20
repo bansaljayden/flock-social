@@ -781,16 +781,6 @@ router.post('/:flockId/remind',
         return res.status(409).json({ error: 'This plan is finished, so there is nothing to remind anyone about', code: 'FLOCK_CLOSED' });
       }
 
-      // Rate limit: 1 reminder per flock per 5 minutes.
-      const cooldownKey = `remind:${flockId}`;
-      const now = Date.now();
-      const lastReminder = reminderCooldowns.get(cooldownKey);
-      if (lastReminder && now - lastReminder < REMINDER_COOLDOWN_MS) {
-        return res.status(429).json({ error: 'Please wait before sending another reminder' });
-      }
-      reminderCooldowns.set(cooldownKey, now);
-      sweepReminderCooldowns(now);
-
       // The creator is left out: they are a member of their own flock, and the push skips the
       // presence check, so the reminder would buzz the phone that sent it.
       const missingResult = await pool.query(
@@ -802,6 +792,18 @@ router.post('/:flockId/remind',
                           WHERE bs.flock_id = $1 AND bs.user_id = fm.user_id)`,
         [flockId, userId]
       );
+      if (missingResult.rows.length === 0) return res.json({ reminded: 0 });
+
+      // 1 reminder per flock per 5 minutes. Claimed after the last read, so a failed one does not
+      // use it up, and with nothing awaited in between, so two taps cannot both pass.
+      const cooldownKey = `remind:${flockId}`;
+      const now = Date.now();
+      const lastReminder = reminderCooldowns.get(cooldownKey);
+      if (lastReminder && now - lastReminder < REMINDER_COOLDOWN_MS) {
+        return res.status(429).json({ error: 'Please wait before sending another reminder' });
+      }
+      reminderCooldowns.set(cooldownKey, now);
+      sweepReminderCooldowns(now);
 
       const io = req.app.get('io');
       const flockName = flockResult.rows[0].name;

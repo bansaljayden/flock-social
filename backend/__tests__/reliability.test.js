@@ -37,9 +37,11 @@ let txQueries;    // queries issued on a pooled client (the transaction paths)
 let locksHeld;    // advisory lock key -> promise chain tail
 let nextRowId;
 let failNextVoteInsert; // forces a mid-transaction failure
+let unanswered; // who has not answered the budget: 'bob', 'nobody', or 'fails' for a broken read
 
 function reset() {
   failNextVoteInsert = false;
+  unanswered = 'bob';
   dmVotes = [];
   reviews = [];
   blocks = [];
@@ -212,6 +214,8 @@ async function dispatch(text, params = [], sink) {
     return { rows: [{ creator_id: 1, name: 'Dinner', budget_enabled: true, budget_locked: false, status: 'planning' }], rowCount: 1 };
   }
   if (has('FROM flock_members fm JOIN users u ON u.id = fm.user_id')) {
+    if (unanswered === 'fails') throw new Error('simulated read failure');
+    if (unanswered === 'nobody') return { rows: [], rowCount: 0 };
     return { rows: [{ id: 2, name: 'Bob' }], rowCount: 1 };
   }
 
@@ -575,6 +579,21 @@ test('two concurrent reminders send one, not two', async () => {
   const codes = [a.status, b.status].sort();
   assert.deepStrictEqual(codes, [200, 429],
     'the cooldown was read and written on either side of the whole push fan-out, so both requests passed it');
+});
+
+test('a reminder that failed, or had nobody left to remind, does not start the wait', async () => {
+  const remind = () => call('POST', `/api/budget/${FLOCK_ID}/remind`, 'alice');
+  unanswered = 'fails';
+  assert.strictEqual((await remind()).status, 500);
+  unanswered = 'nobody';
+  const none = await remind();
+  assert.strictEqual(none.status, 200);
+  assert.deepStrictEqual(await none.json(), { reminded: 0 });
+  unanswered = 'bob';
+  const sent = await remind();
+  assert.strictEqual(sent.status, 200, 'nothing had been sent, so nothing to wait for');
+  assert.deepStrictEqual(await sent.json(), { reminded: 1 });
+  assert.strictEqual((await remind()).status, 429);
 });
 
 test('the cooldown map sheds expired entries instead of growing forever', async () => {
