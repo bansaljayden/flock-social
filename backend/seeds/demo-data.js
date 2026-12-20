@@ -166,14 +166,6 @@ async function seed() {
     const realUserExisted = realBefore.rows.length > 0;
     const realUserIdBefore = realUserExisted ? realBefore.rows[0].id : null;
 
-    // Count non-demo flocks before we start (for verification later)
-    const nonDemoFlocksBefore = await client.query(
-      `SELECT COUNT(*) as count FROM flocks WHERE creator_id NOT IN (
-        SELECT id FROM users WHERE email LIKE '%@demo.com'
-      )`
-    );
-    const nonDemoFlockCountBefore = parseInt(nonDemoFlocksBefore.rows[0].count);
-
     // Clean ONLY previous demo data (NEVER touch real users)
     console.log('Cleaning previous demo data (demo users only)...');
 
@@ -595,14 +587,6 @@ async function seed() {
       `SELECT COUNT(*) as count FROM stories WHERE expires_at > NOW()`
     );
     console.log(`  ✅ Active stories: ${storyCheck.rows[0].count}`);
-
-    // Check non-demo flocks weren't touched
-    const nonDemoFlocksAfter = await client.query(
-      `SELECT COUNT(*) as count FROM flocks WHERE creator_id NOT IN (
-        SELECT id FROM users WHERE email LIKE '%@demo.com'
-      ) AND name NOT IN (${demoFlockNames.map((_, i) => `$${i + 1}`).join(',')})`,
-      demoFlockNames
-    );
 
     // Check demo users
     const demoCheck = await client.query(
