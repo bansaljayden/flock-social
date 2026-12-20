@@ -813,6 +813,10 @@ export function onFlockMemberLeft(callback) {
   return register('flock_member_left', callback);
 }
 
+export function onFlockMembersInvited(callback) {
+  return register('flock_members_invited', callback);
+}
+
 // routes/flocks.js POST /:id/attendance emits this to each scored member's
 // user room, carrying the fresh score. Until this listener existed the emit
 // reached the client and fell on the floor: the profile's reliability number

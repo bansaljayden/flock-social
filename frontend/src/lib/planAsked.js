@@ -8,6 +8,17 @@ export const askedMemberIds = (serverMembers, blockedIds) => (Array.isArray(serv
   .filter((m) => m && typeof m === 'object' && m.id != null && !(blockedIds && blockedIds.has(String(m.id))))
   .map((m) => String(m.id));
 
+// More people asked while the plan is open here. A plan whose roster has not been read has no list
+// to add to, and its next read brings everybody.
+export const withMoreAsked = (flock, ids, blockedIds) => {
+  if (!flock || !Array.isArray(flock.askedIds) || !Array.isArray(ids)) return flock;
+  const held = new Set(flock.askedIds);
+  for (const id of ids) {
+    if (id != null && !(blockedIds && blockedIds.has(String(id)))) held.add(String(id));
+  }
+  return held.size === flock.askedIds.length ? flock : { ...flock, askedIds: [...held] };
+};
+
 // Everyone asked: askedIds and the roster on hand, each person once, and the guests.
 export const askedCount = (flock) => {
   if (!flock) return 0;
