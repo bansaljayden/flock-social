@@ -61,7 +61,9 @@ export default function StatusLine({
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
-          padding: '3px 0 0',
+          /* No `padding` shorthand: this is the same element as the "Sending" line below, and React
+             would write the shorthand over a paddingLeft it believes is already there. */
+          paddingTop: '3px',
           paddingLeft: STATUS_INDENT,
         }}
       >
