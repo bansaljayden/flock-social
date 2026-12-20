@@ -153,25 +153,31 @@ async function fetchOnce(url, signal) {
   // The clock covers the body read too.
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
   try {
+    const unanswered = (e) => {
+      if (signal?.aborted) return e; // the component moved on; nothing to show
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return demoError(OFFLINE_MSG);
+      if (e && e.name === 'AbortError') {
+        const timeout = demoError('That took longer than it should have. Try again.');
+        timeout.timedOut = true;
+        return timeout;
+      }
+      const unreachable = demoError('Could not reach the demo. School and work networks often block it, so try a phone off the wifi. Otherwise check your connection and try again.');
+      unreachable.unreachable = true;
+      return unreachable;
+    };
     let res;
     try {
       res = await fetch(url, { signal: ctrl.signal });
     } catch (e) {
-      if (signal?.aborted) throw e; // the component moved on; nothing to show
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) throw demoError(OFFLINE_MSG);
-      if (e && e.name === 'AbortError') {
-        const timeout = demoError('That took longer than it should have. Try again.');
-        timeout.timedOut = true;
-        throw timeout;
-      }
-      const unreachable = demoError('Could not reach the demo. School and work networks often block it, so try a phone off the wifi. Otherwise check your connection and try again.');
-      unreachable.unreachable = true;
-      throw unreachable;
+      throw unanswered(e);
     }
-    // A rate limiter, a proxy or a cold container can answer with HTML. Reading
-    // the body must never be the thing that decides what the visitor is told.
-    const data = await res.json().catch(() => ({}));
+    // A refusal can come as HTML, and its status is the answer. A success with no
+    // readable body is no answer at all.
+    let data;
+    let unread = null;
+    try { data = await res.json(); } catch (e) { unread = e || new Error('unread'); }
     if (!res.ok) throw httpError(res.status, data);
+    if (unread) throw unanswered(unread);
     return data;
   } finally {
     clearTimeout(timer);
@@ -509,6 +515,7 @@ export default function LiveDemo() {
     if (!last) return;
     try {
       const data = await fetchDemo(venuesPath(last.center, last.q));
+      if (lastSearchRef.current !== last) return; // a newer search is on screen
       if (Array.isArray(data.venues)) {
         setVenues(data.venues);
         // Google can hand back a different set an hour later.
