@@ -4368,9 +4368,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Two taps in a row raced: the first venue's slower reads landed after the
   // second's and overwrote the open sheet with the wrong place. Only the newest open may write.
   const venueDetailSeqRef = useRef(0);
+  // What the sheet was last opened for, so a read that failed can be asked again from it.
+  const venueDetailAskRef = useRef(null);
   const openVenueDetail = useCallback(async (placeId, fallbackData, { panMap } = {}) => {
     const seq = ++venueDetailSeqRef.current;
     const current = () => seq === venueDetailSeqRef.current;
+    venueDetailAskRef.current = [placeId, fallbackData, { panMap }];
     setVenueDetailLoading(true);
     setVenueDetailPhotoIdx(0);
     // The sheet's own read (venueDetailCrowd has why it is not the map card's crowdData).
@@ -4413,9 +4416,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           // titles its bars Today and draws that day's usual night from it.
           ...(fallbackData && fallbackData.planDay ? { planDay: fallbackData.planDay } : {}),
           loading: false,
+          detailsFailed: detailResult.status !== 'fulfilled',
         });
-      } else if (fallbackData) setVenueDetailModal({ ...fallbackData, loading: false });
-      else setVenueDetailModal(null);
+      } else setVenueDetailModal({ ...(fallbackData || { name: '' }), loading: false, detailsFailed: true });
 
       // Written in the same commit as the venue above, so the forecast never draws one
       // place's read under another's name.
@@ -4447,8 +4450,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (err) {
       if (!current()) return;
       console.error('[VenueDetail] Failed:', err.message);
-      if (fallbackData) setVenueDetailModal({ ...fallbackData, loading: false });
-      else setVenueDetailModal(null);
+      setVenueDetailModal({ ...(fallbackData || { name: '' }), loading: false, detailsFailed: true });
       // Nothing came back to draw, so the forecast says there is no read
       // rather than waiting on one.
       setVenueDetailCrowd(prev => (prev && prev.loading ? { ...prev, loading: false, failed: !prev.read } : prev));
@@ -4456,6 +4458,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (current()) setVenueDetailLoading(false);
     }
   }, []);
+  const retryVenueDetail = useCallback(() => {
+    if (venueDetailAskRef.current) openVenueDetail(...venueDetailAskRef.current);
+  }, [openVenueDetail]);
 
   const handleVenueQueryChange = useCallback((val) => {
     setVenueQuery(val);
@@ -17340,6 +17345,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             colors={colors}
             venueDetailModal={venueDetailModal}
             setVenueDetailModal={closeVenueDetailSheet}
+            retryVenueDetail={retryVenueDetail}
             venueDetailPhotoIdx={venueDetailPhotoIdx}
             setVenueDetailPhotoIdx={setVenueDetailPhotoIdx}
             venueDetailPlaceId={venueDetailPlaceId}

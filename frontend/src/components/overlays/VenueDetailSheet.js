@@ -84,6 +84,7 @@ const VenueDetailSheet = ({
   // The sheet and its own view state.
   venueDetailModal,
   setVenueDetailModal,
+  retryVenueDetail,
   venueDetailPhotoIdx,
   setVenueDetailPhotoIdx,
   venueDetailPlaceId,
@@ -146,6 +147,9 @@ const VenueDetailSheet = ({
   // The gate lives in App.js; this only stops a future caller crashing on
   // venueDetailModal.name before the sheet has anything to draw.
   if (!venueDetailModal) return null;
+  if (venueDetailModal.detailsFailed && !venueDetailModal.name) {
+    return <PlaceNotLoaded DialogBehavior={DialogBehavior} colors={colors} onRetry={retryVenueDetail} onClose={() => setVenueDetailModal(null)} />;
+  }
         const closeVenueDetail = () => { setVenueDetailModal(null); };
         const returnToChat = () => {
           setVenueDetailModal(null);
@@ -405,6 +409,13 @@ const VenueDetailSheet = ({
                     onReport={(e) => setModerationTarget({ userName: 'this venue', contentType: 'venue_event', contentId: e.id })}
                   />
 
+                  {venueDetailModal.detailsFailed && (
+                    <div role="status" style={{ textAlign: 'center', padding: '8px 0', marginBottom: '14px' }}>
+                      <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--t-meta)', margin: '0 0 6px' }}>Couldn't load the hours and phone number.</p>
+                      <button className="hit44" onClick={retryVenueDetail} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+                    </div>
+                  )}
+
                   {/* Hours */}
                   {venueDetailModal.opening_hours?.weekdayDescriptions && (
                     <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', marginBottom: '14px', border: '1px solid var(--border-subtle)' }}>
@@ -661,5 +672,23 @@ const VenueDetailSheet = ({
         </div>
         );
 };
+
+// A place opened with no name in hand (a check-in, the way back from Pro) whose read failed.
+function PlaceNotLoaded({ DialogBehavior, colors, onRetry, onClose }) {
+  const button = { flex: 1, padding: '13px', borderRadius: 'var(--r-md)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' };
+  return (
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 9998, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <DialogBehavior onClose={onClose} label="This place didn't load" />
+      <div role="alert" style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-xl)', padding: '24px', width: '100%', maxWidth: '340px', boxSizing: 'border-box' }}>
+        <h2 style={{ fontSize: 'var(--t-title)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 8px' }}>This place didn't load</h2>
+        <p style={{ fontSize: 'var(--t-label)', lineHeight: 1.55, color: 'var(--text-secondary)', margin: '0 0 18px' }}>Check your connection and try again.</p>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button className="hit44" onClick={onClose} style={{ ...button, border: '1.5px solid var(--border-default)', background: 'var(--bg-card-solid)', color: 'var(--text-primary)' }}>Close</button>
+          <button className="hit44" onClick={onRetry} style={{ ...button, border: 'none', background: colors.navyBg, color: 'white' }}>Try again</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default VenueDetailSheet;
