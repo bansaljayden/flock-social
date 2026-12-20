@@ -11,8 +11,6 @@ const {
   pickEmbeddedPgPort, createEmbeddedPostgres, startEmbeddedPostgres,
 } = require('../__tests__/helpers/embeddedPgPort');
 
-const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
-
 async function main() {
   const port = pickEmbeddedPgPort('demoLocalStack');
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flock-demo-pg-'));

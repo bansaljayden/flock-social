@@ -2,7 +2,7 @@ const express = require('express');
 const { body, param, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate } = require('../middleware/auth');
-const { rejectIfProfane, rejectIfProfaneVenue } = require('../utils/moderation');
+const { rejectIfProfaneVenue } = require('../utils/moderation');
 const { getInvisibleUserIds } = require('../utils/blocks');
 const { pushIfOffline, isPushConfigured } = require('../services/pushHelper');
 // Shape before content — see validators/shape.js.

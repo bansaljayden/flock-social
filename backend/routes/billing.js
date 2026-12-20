@@ -20,7 +20,7 @@ const INT4_MAX = 2147483647;
 // Bill events name every member and what they owe, so they go to each accepted member's own
 // room, with the membership read again at send time. The flock room is checked only once,
 // when a client joins it.
-const { emitToFlockMembers, emitToFlockExcludingBlocked } = require('../sockets/handlers');
+const { emitToFlockMembers } = require('../sockets/handlers');
 
 // The tally over every row, after a settlement moved. The client cannot rebuild it: its `shares`
 // leave out anyone the viewer has blocked, and share_settled and share_unsettled are filtered the
