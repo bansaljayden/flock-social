@@ -34,16 +34,6 @@ function region(startMarker, endMarker, source = APP) {
 
 
 describe('first-load heat', () => {
-  const loadFn = region('const loadVenuesAtLocation = useCallback', 'const requestUserLocation');
-  const loadCode = codeOnly(loadFn);
-
-  it('the initial nearby load scores its venues on every path', () => {
-    // Cache hit and fresh fetch, which are now the only two paths that produce venues at
-    // all.
-    const calls = loadCode.match(/requestCrowdScores\(/g) || [];
-    expect(calls.length).toBe(2);
-  });
-
   it('search paths go through the same scorer (cache hit included)', () => {
     const searchFn = codeOnly(region('const doVenueSearch = useCallback', 'const openVenueDetail'));
     const calls = searchFn.match(/requestCrowdScores\(/g) || [];

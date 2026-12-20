@@ -3722,6 +3722,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // that answers late can tell it is no longer wanted. See doVenueSearch.
   const venueQueryRef = useRef('');
   const venueSearchSeqRef = useRef(0);
+  // Counts what asks for the map's pins: a nearby load that is no longer the newest only
+  // fills the cache.
+  const pinsSeqRef = useRef(0);
+  // Counts committed searches and the owner's map: a position that lands after one of
+  // those moves the person and leaves the pins.
+  const pinsTakenRef = useRef(0);
   useEffect(() => { venueQueryRef.current = venueQuery; }, [venueQuery]);
   // The skeleton is only for a list that has no rows yet.
   const [venueResultsFor, setVenueResultsFor] = useState('');
@@ -3846,6 +3852,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (geolocationAvailable()) {
         setLocationLoading(true);
         const ask = locationAskRef.current;
+        const taken = pinsTakenRef.current;
         getCurrentPosition(
           (pos) => {
             // A stale answer leaves the spinner to the request that replaced
@@ -3863,7 +3870,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             // settings pull turn Location on through here, and without a load
             // the map sat under "Finding venues near you." until the person
             // left Discover and came back.
-            loadVenuesAtLocationRef.current(latitude, longitude);
+            if (taken === pinsTakenRef.current) loadVenuesAtLocationRef.current(latitude, longitude);
           },
           (err) => {
             if (ask !== locationAskRef.current) return;
@@ -4204,7 +4211,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       return true;
     }).map((v, i) => {
       const seed = ((v.place_id || '').charCodeAt(0) || 0) + i;
-      const prediction = crowdPredictions[v.place_id];
+      const prediction = crowdPredictionsRef.current[v.place_id];
       // null, not a number invented from the place id.
       const crowd = prediction ? prediction.score : null;
       return {
@@ -4235,7 +4242,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         opening_hours: v.opening_hours || null,
       };
     });
-  }, [categorizeVenue, crowdPredictions]);
+  }, [categorizeVenue]);
 
   // A committed search frames its results (MapLibreMapView fitRequest): the ones within
   // 25 km of the person, or the cluster when none is that close.
@@ -4261,6 +4268,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [pinsFor, setPinsFor] = useState('');
   const commitSearchPins = useCallback((venues, focus = null, forQuery = '') => {
     pendingPinsCommitRef.current = null;
+    pinsSeqRef.current += 1;
+    pinsTakenRef.current += 1;
+    setMapVenuesLoaded(true);
     setPinsFor(forQuery);
     setAllVenues(venues.length > 0 ? venuesToMapPins(venues) : []);
     setActiveVenue(null);
@@ -7928,91 +7938,56 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Core venue loading function Venues around a point WITHOUT claiming the user is
   // standing on it.
   const browseVenuesAt = useCallback((lat, lng) => {
+    pinsSeqRef.current += 1;
+    const mine = pinsSeqRef.current;
+    // From the cache or the network, an answer clears an earlier failure.
+    const show = (venues) => {
+      setAllVenues(venuesToMapPins(venues));
+      setPinsFor('');
+      setMapVenuesLoaded(true);
+      setVenueLoadError('');
+      requestCrowdScores(venues);
+    };
     const locStr = `${lat},${lng}`;
     const cacheKey = `nearby|${locStr}`;
     const cached = searchCacheRef.current[cacheKey];
     if (cached && Date.now() - cached.timestamp < 300000) {
-      setAllVenues(venuesToMapPins(cached.data));
-      setPinsFor('');
-      setMapVenuesLoaded(true);
-      // A cache HIT is a successful answer and has to clear a failure the same way the
-      // fetch path does.
-      setVenueLoadError('');
-      requestCrowdScores(cached.data);
+      show(cached.data);
       return;
     }
     searchVenues('popular restaurants cafes bars fast food', locStr)
       .then((data) => {
         const venues = data.venues || [];
         searchCacheRef.current[cacheKey] = { data: venues, timestamp: Date.now() };
-        setAllVenues(venuesToMapPins(venues));
-        setPinsFor('');
-        setMapVenuesLoaded(true);
-        setVenueLoadError('');
-        requestCrowdScores(venues);
+        if (mine === pinsSeqRef.current) show(venues);
       })
       .catch((err) => {
-        // The same answer its sibling gives, and for the same reason. This
-        // catch was a console line and nothing else, so a refused search left
-        // mapVenuesLoaded false and venueLoadError empty: zero pins, a banner
-        // blaming the location, and a Try again that re-ran the search that
-        // had just failed. The Discover tab handler re-runs this on every
-        // switch back, so it spent Places quota on the same refusal all
-        // session with nothing on screen ever saying why.
-        console.error('[Geo] Fallback venue browse failed:', err);
-        setAllVenues([]);
-        setPinsFor('');
-        setMapVenuesLoaded(true);
-        setVenueLoadError(userMessage(err, 'Venues are not loading right now. Try again in a moment.'));
-      });
-  }, [venuesToMapPins, requestCrowdScores]);
-
-  const loadVenuesAtLocation = useCallback((lat, lng) => {
-    setLocationError('');
-    setUserLocation({ lat, lng });
-    lsSet('flock_user_lat', String(lat));
-    lsSet('flock_user_lng', String(lng));
-    const locStr = `${lat},${lng}`;
-    const cacheKey = `nearby|${locStr}`;
-    const cached = searchCacheRef.current[cacheKey];
-    if (cached && Date.now() - cached.timestamp < 300000) {
-      setAllVenues(venuesToMapPins(cached.data));
-      setPinsFor('');
-      setMapVenuesLoaded(true);
-      // A cache HIT is a successful answer and has to clear a failure the same way the
-      // fetch path does.
-      setVenueLoadError('');
-      requestCrowdScores(cached.data);
-      return;
-    }
-
-    // Single query for popular venues nearby (1 API call instead of 8)
-    searchVenues('popular restaurants cafes bars fast food', locStr)
-      .then((data) => {
-        const venues = data.venues || [];
-        searchCacheRef.current[cacheKey] = { data: venues, timestamp: Date.now() };
-        setAllVenues(venuesToMapPins(venues));
-        setPinsFor('');
-        setMapVenuesLoaded(true);
-        setVenueLoadError('');
-        // Score it like any other list.
-        requestCrowdScores(venues);
-      })
-      .catch((err) => {
+        if (mine !== pinsSeqRef.current) return;
         console.error('[Geo] Nearby venue search failed:', err);
         setAllVenues([]);
         setPinsFor('');
         setMapVenuesLoaded(true);
         setVenueLoadError(userMessage(err, 'Venues are not loading right now. Try again in a moment.'));
       });
+  }, [venuesToMapPins, requestCrowdScores]);
 
+  const rememberLocation = useCallback((lat, lng) => {
+    setLocationError('');
+    setUserLocation({ lat, lng });
+    lsSet('flock_user_lat', String(lat));
+    lsSet('flock_user_lng', String(lng));
+  }, []);
+
+  const loadVenuesAtLocation = useCallback((lat, lng) => {
+    rememberLocation(lat, lng);
+    browseVenuesAt(lat, lng);
     // Fetch featured events (non-blocking)
     if (!featuredEventsFetchedRef.current) {
       featuredEventsFetchedRef.current = true;
-      fetchFeaturedEvents(locStr);
+      fetchFeaturedEvents(`${lat},${lng}`);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [venuesToMapPins, requestCrowdScores]);
+  }, [rememberLocation, browseVenuesAt]);
   // toggleLocation, far above, starts this when Location is turned on, so it
   // reads it through a ref (it is declared after toggleLocation).
   const loadVenuesAtLocationRef = useRef(loadVenuesAtLocation);
@@ -8044,19 +8019,19 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Request user geolocation and load venues
   // forceRefresh=true forces fresh GPS + reloads popular chains near user
   const requestUserLocation = useCallback((forceRefresh = false) => {
+    // The search box's X, the All chip and the crosshair come here with Location off too.
+    if (!locationEnabledRef.current) return;
     const savedLat = localStorage.getItem('flock_user_lat');
     const savedLng = localStorage.getItem('flock_user_lng');
+    const known = !!(savedLat && savedLng);
+    const loadLastKnown = () => loadVenuesAtLocation(parseFloat(savedLat), parseFloat(savedLng));
+    const canAsk = geolocationAvailable();
 
     // Use saved location immediately so map has data right away
-    if (!forceRefresh && savedLat && savedLng) {
-      const lat = parseFloat(savedLat);
-      const lng = parseFloat(savedLng);
-      setUserLocation({ lat, lng }); // Set blue dot immediately
-      loadVenuesAtLocation(lat, lng);
-    }
+    if (known && (!forceRefresh || !canAsk)) loadLastKnown();
 
-    if (!geolocationAvailable()) {
-      if (!savedLat) {
+    if (!canAsk) {
+      if (!known) {
         setLocationError('This browser cannot share a location, so nothing here knows where you are. Showing Philadelphia. Search any place by name to look somewhere else.');
         browseVenuesAt(NO_LOCATION_VIEW.lat, NO_LOCATION_VIEW.lng);
       }
@@ -8065,6 +8040,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
     setLocationLoading(true);
     const ask = locationAskRef.current;
+    const taken = pinsTakenRef.current;
     getCurrentPosition(
       (pos) => {
         if (ask !== locationAskRef.current) return;
@@ -8072,6 +8048,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setLocationLoading(false);
         if (!locationEnabledRef.current) return;
         deviceFixRef.current = stampFix(latitude, longitude);
+        if (taken !== pinsTakenRef.current) { rememberLocation(latitude, longitude); return; }
         loadVenuesAtLocation(latitude, longitude);
         if (forceRefresh && window.__flockGoToMyLocation) {
           window.__flockGoToMyLocation();
@@ -8082,8 +8059,14 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         if (ask !== locationAskRef.current) return;
         setLocationLoading(false);
         trackLocationError(err, 'discover');
-        if (savedLat && savedLng && !forceRefresh) {
-          // Already loaded from saved above
+        if (taken !== pinsTakenRef.current) return;
+        if (known) {
+          // Already loaded from saved above, unless this was a fresh ask.
+          if (!forceRefresh) return;
+          loadLastKnown();
+          setLocationError(err && err.code === 1
+            ? 'Location is still off on your device, so this is around where you were last. Turn it on in Settings, or search any place by name.'
+            : 'Could not get your location just now, so this is around where you were last.');
         } else {
           // A refused permission answers getCurrentPosition in a single frame,
           // so tapping Try again cleared the banner and set it right back to the
@@ -8100,7 +8083,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: forceRefresh ? 0 : 30000 }
     );
-  }, [loadVenuesAtLocation, browseVenuesAt]);
+  }, [loadVenuesAtLocation, browseVenuesAt, rememberLocation]);
 
   // Location is not asked for on the home tab, where nothing uses it. Tapping Explore, the All
   // chip, "Try again" on the location banner or the settings toggle asks, because there the reason
@@ -14493,6 +14476,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         nearby = res?.venues || [];
       } catch { /* the owner's own pin still renders; nearby stays empty */ }
       const raw = [ownerVenue, ...nearby];
+      pinsSeqRef.current += 1;
+      pinsTakenRef.current += 1;
       setAllVenues(venuesToMapPins(raw));
       setPinsFor('');
       requestCrowdScores(raw);

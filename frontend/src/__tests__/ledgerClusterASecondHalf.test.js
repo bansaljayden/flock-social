@@ -158,7 +158,7 @@ describe('A9 / A10: the Discover location controls answer the tap', () => {
   it('A9: a refused retry says something different from the first refusal', () => {
     // A denied permission answers in one frame, so a retry that sets the identical
     // sentence looks like nothing happened.
-    const geo = between(APP, 'const requestUserLocation = useCallback', '[loadVenuesAtLocation, browseVenuesAt]', 400, 5000);
+    const geo = between(APP, 'const requestUserLocation = useCallback', '[loadVenuesAtLocation, browseVenuesAt, rememberLocation]', 400, 5000);
     expect(geo).toContain('forceRefresh');
     expect(geo).toContain('Location is still off');
     // The point of A9 stated directly, so a future reword cannot make the two
