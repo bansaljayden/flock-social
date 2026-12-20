@@ -157,6 +157,23 @@ test('a wide photo sits in the cropper the way it will be cut', async ({ page })
   expect(errors).toEqual([]);
 });
 
+test('a cropped photo is saved, and is still there after a reload', async ({ page }) => {
+  const { errors } = await enterApp(page, 'Photo Tester');
+  await openSettings(page);
+  const face = page.getByRole('button', { name: 'Change your profile photo' });
+  await face.click();
+  await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(path.join(__dirname, '..', '..', 'frontend', 'public', 'og-image.png'));
+  await expect(page.getByRole('heading', { name: 'Crop Photo' })).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => page.getByAltText('Crop').evaluate((el) => el.naturalWidth), { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText('Profile picture updated.')).toBeVisible({ timeout: 25_000 });
+
+  await page.reload();
+  await openSettings(page);
+  await expect(face.locator('img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/, { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
 test('Edit photo on a generated avatar offers the photo options, not a cropper that cannot save', async ({ page }) => {
   const { errors } = await enterApp(page, 'Avatar Tester');
   await openSettings(page);
