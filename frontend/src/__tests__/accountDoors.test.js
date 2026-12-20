@@ -40,7 +40,7 @@ test('and it offers a way to ask for the link again, on the same cooldown the se
 
 test('a saved payment handle is read back, and sign out everywhere has a door', () => {
   const settings = read('screens/ProfileSettings.js');
-  expect(settings).toMatch(/onUserUpdated\?\.\(\{ venmo_username: venmoUsername, cashapp_cashtag: cashappCashtag, zelle_identifier: zelleIdentifier \}\);/);
+  expect(settings).toMatch(/const saved = await updatePaymentMethods\(typed\);\s+onUserUpdated\?\.\(\{ \.\.\.typed, \.\.\.saved \}\);/);
   expect(settings).toMatch(/await logoutAll\(\{ account \}\);/);
   expect(settings).toMatch(/Sign out everywhere/);
   const app = read('App.js');

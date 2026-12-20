@@ -101,6 +101,59 @@ function UsageAnalyticsRow({ Toggle, colors }) {
   );
 }
 
+/** "how friends pay you back". Each box starts from the account, whichever way the page was
+ *  opened, and Save sends only the ones typed in, so it cannot empty the others. */
+function PayBackHandles({ SearchInputLocal, authUser, colors, confirmClick, needsEmailVerification, onUserUpdated, showToast, styles }) {
+  const [typed, setTyped] = React.useState({});
+  const [saving, setSaving] = React.useState(false);
+  const held = (field) => typed[field] ?? authUser?.[field] ?? '';
+  const type = (field) => (value) => setTyped((prev) => ({ ...prev, [field]: value }));
+  const save = async (e) => {
+    confirmClick(e);
+    setSaving(true);
+    try {
+      if (Object.keys(typed).length > 0) {
+        const saved = await updatePaymentMethods(typed);
+        onUserUpdated?.({ ...typed, ...saved });
+      }
+      showToast('Pay-back handles saved');
+    } catch (err) { if (!needsEmailVerification(err, 'save a pay-back handle')) showToast(userMessage(err, "Those handles didn't save. Try again."), 'error'); }
+    setSaving(false);
+  };
+  return (
+    <div style={styles.card}>
+      <h2 style={{ fontWeight: '700', fontSize: 'var(--t-title)', color: colors.navy, margin: '0 0 16px' }}>How friends pay you back</h2>
+
+      <div style={{ marginBottom: '16px' }}>
+        <label style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px', display: 'block' }}>Venmo</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy }}>@</span>
+          <SearchInputLocal aria-label="Venmo username" type="text" initialValue={held('venmo_username')} onCommit={type('venmo_username')} transform={(v) => v.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 50)} placeholder="your-venmo-username" style={{ ...styles.input, flex: 1 }} autoComplete="off" />
+        </div>
+      </div>
+
+      <div style={{ marginBottom: '16px' }}>
+        <label style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px', display: 'block' }}>Cash App</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy }}>$</span>
+          <SearchInputLocal aria-label="Cash App cashtag" type="text" initialValue={held('cashapp_cashtag')} onCommit={type('cashapp_cashtag')} transform={(v) => v.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 50)} placeholder="your-cashtag" style={{ ...styles.input, flex: 1 }} autoComplete="off" />
+        </div>
+      </div>
+
+      <div style={{ marginBottom: '16px' }}>
+        <label style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px', display: 'block' }}>Zelle</label>
+        {/* Trimmed, unlike the other two, which strip whitespace already
+            through their character filter. */}
+        <SearchInputLocal aria-label="Zelle email or phone number" type="text" initialValue={held('zelle_identifier')} onCommit={type('zelle_identifier')} transform={(v) => v.trim().slice(0, 255)} placeholder="email or phone number" style={{ ...styles.input, width: '100%', boxSizing: 'border-box' }} autoComplete="off" />
+      </div>
+
+      <button className="hit44 glass-btn glass-primary" disabled={saving} onClick={save} style={{ ...styles.gradientButton, marginTop: '4px', opacity: saving ? 0.5 : 1 }}>
+        {saving ? 'Saving...' : 'Save'}
+      </button>
+    </div>
+  );
+}
+
 // The two switches on Invites and Quick Add.
 export const INVITES_SWITCH = 'Only friends can invite me to flocks';
 export const SUGGESTIONS_SWITCH = 'Show me in Quick Add';
@@ -232,7 +285,6 @@ export default function ProfileSettings({
   blockedError,
   blockedLoading,
   blockedUsers,
-  cashappCashtag,
   colors,
   confirmClick,
   crowdAlertsOn,
@@ -275,7 +327,6 @@ export default function ProfileSettings({
   openVenueDashboard,
   openAdminDashboard,
   onUserUpdated,
-  paymentSaving,
   pendingRequests,
   phoneDiscoverable,
   phoneDiscoveryBusy,
@@ -290,7 +341,6 @@ export default function ProfileSettings({
   safetyLoading,
   safetyOn,
   setAutoMode,
-  setCashappCashtag,
   setCropImageSrc,
   setCropOffset,
   setCropZoom,
@@ -308,7 +358,6 @@ export default function ProfileSettings({
   setNewContact,
   setNewInterest,
   setNotifStatus,
-  setPaymentSaving,
   setPaywallTrigger,
   setPhoneDiscoverable,
   setPhoneDiscoveryError,
@@ -324,8 +373,6 @@ export default function ProfileSettings({
   setShowPicModal,
   setUnblockTarget,
   setUserInterests,
-  setVenmoUsername,
-  setZelleIdentifier,
   showAddContact,
   showDeleteAccount,
   showExportData,
@@ -345,8 +392,6 @@ export default function ProfileSettings({
   userInterests,
   userMode,
   userStatsLoaded,
-  venmoUsername,
-  zelleIdentifier,
 }) {
     // Above the branch, because a hook has to run on every render; the ref is only
     // attached to the root of a page, so on the You tab itself there is nothing to swipe.
@@ -711,50 +756,16 @@ export default function ProfileSettings({
               </div>
             )}
             {profileScreen === 'payment' && (
-              <div>
-                <div style={styles.card}>
-                  <h2 style={{ fontWeight: '700', fontSize: 'var(--t-title)', color: colors.navy, margin: '0 0 16px' }}>How friends pay you back</h2>
-
-                  {/* Venmo */}
-                  <div style={{ marginBottom: '16px' }}>
-                    <label style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px', display: 'block' }}>Venmo</label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy }}>@</span>
-                      <SearchInputLocal aria-label="Venmo username" type="text" initialValue={venmoUsername} onCommit={setVenmoUsername} transform={(v) => v.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 50)} placeholder="your-venmo-username" style={{ ...styles.input, flex: 1 }} autoComplete="off" />
-                    </div>
-                  </div>
-
-                  {/* Cash App */}
-                  <div style={{ marginBottom: '16px' }}>
-                    <label style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px', display: 'block' }}>Cash App</label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy }}>$</span>
-                      <SearchInputLocal aria-label="Cash App cashtag" type="text" initialValue={cashappCashtag} onCommit={setCashappCashtag} transform={(v) => v.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 50)} placeholder="your-cashtag" style={{ ...styles.input, flex: 1 }} autoComplete="off" />
-                    </div>
-                  </div>
-
-                  {/* Zelle */}
-                  <div style={{ marginBottom: '16px' }}>
-                    <label style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, marginBottom: '6px', display: 'block' }}>Zelle</label>
-                    {/* Trimmed, unlike the other two, which strip whitespace already
-                        through their character filter. */}
-                    <SearchInputLocal aria-label="Zelle email or phone number" type="text" initialValue={zelleIdentifier} onCommit={setZelleIdentifier} transform={(v) => v.trim().slice(0, 255)} placeholder="email or phone number" style={{ ...styles.input, width: '100%', boxSizing: 'border-box' }} autoComplete="off" />
-                  </div>
-
-                  <button className="hit44 glass-btn glass-primary" disabled={paymentSaving} onClick={async (e) => {
-                    confirmClick(e);
-                    setPaymentSaving(true);
-                    try {
-                      await updatePaymentMethods({ venmo_username: venmoUsername, cashapp_cashtag: cashappCashtag, zelle_identifier: zelleIdentifier });
-                      onUserUpdated?.({ venmo_username: venmoUsername, cashapp_cashtag: cashappCashtag, zelle_identifier: zelleIdentifier });
-                      showToast('Pay-back handles saved');
-                    } catch (err) { if (!needsEmailVerification(err, 'save a pay-back handle')) showToast(userMessage(err, "Those handles didn't save. Try again."), 'error'); }
-                    setPaymentSaving(false);
-                  }} style={{ ...styles.gradientButton, marginTop: '4px', opacity: paymentSaving ? 0.5 : 1 }}>
-                    {paymentSaving ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
-              </div>
+              <PayBackHandles
+                SearchInputLocal={SearchInputLocal}
+                authUser={authUser}
+                colors={colors}
+                confirmClick={confirmClick}
+                needsEmailVerification={needsEmailVerification}
+                onUserUpdated={onUserUpdated}
+                showToast={showToast}
+                styles={styles}
+              />
             )}
             {/* Room for the keyboard, sized by useScrollBoxKeyboard. Last, and
                 never given a style here. */}
@@ -866,7 +877,7 @@ export default function ProfileSettings({
               <h4 style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-tertiary)', margin: '0 0 6px' }}>{group.g}</h4>
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', boxShadow: 'var(--card-shadow-sm)', overflow: 'hidden' }}>
                 {group.rows.map((m, i) => (
-                  <button key={m.s} className="hit44 glass-btn glass-secondary press-row" onClick={() => { if (m.s === 'venue') { openVenueDashboard(); return; } if (m.s === 'admin') { openAdminDashboard(); return; } setProfileScreen(m.s); if (m.s === 'safety') loadTrustedContacts(); if (m.s === 'blocked') { setUnblockTarget(null); loadBlockedUsers(); } if (m.s === 'payment') { setVenmoUsername(authUser?.venmo_username || ''); setCashappCashtag(authUser?.cashapp_cashtag || ''); setZelleIdentifier(authUser?.zelle_identifier || ''); } if (m.s === 'phonediscovery') { setPhoneDiscoveryError(''); setPhoneDiscoveryNeedsNumber(false); loadPhoneDiscovery(); } }} style={{ width: '100%', padding: '12px', textAlign: 'left', borderBottom: i < group.rows.length - 1 ? '1px solid var(--border-light)' : 'none', display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'var(--bg-card-solid)', border: 'none', cursor: 'pointer' }}>
+                  <button key={m.s} className="hit44 glass-btn glass-secondary press-row" onClick={() => { if (m.s === 'venue') { openVenueDashboard(); return; } if (m.s === 'admin') { openAdminDashboard(); return; } setProfileScreen(m.s); if (m.s === 'safety') loadTrustedContacts(); if (m.s === 'blocked') { setUnblockTarget(null); loadBlockedUsers(); } if (m.s === 'phonediscovery') { setPhoneDiscoveryError(''); setPhoneDiscoveryNeedsNumber(false); loadPhoneDiscovery(); } }} style={{ width: '100%', padding: '12px', textAlign: 'left', borderBottom: i < group.rows.length - 1 ? '1px solid var(--border-light)' : 'none', display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: 'var(--bg-card-solid)', border: 'none', cursor: 'pointer' }}>
                     <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--icon-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{m.icon(colors.navy, m.size || 18)}</div>
                     <span style={{ flex: 1, fontWeight: '600', fontSize: 'var(--t-body)', color: colors.navy }}>{m.l}</span>
                     {m.v && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', maxWidth: '45%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.v}</span>}

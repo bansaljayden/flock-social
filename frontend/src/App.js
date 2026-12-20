@@ -6633,10 +6633,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [billTotal, setBillTotal] = useState('');
   const [billTip, setBillTip] = useState(18);
   const [billPaidBy, setBillPaidBy] = useState(null);
-  const [venmoUsername, setVenmoUsername] = useState('');
-  const [cashappCashtag, setCashappCashtag] = useState('');
-  const [zelleIdentifier, setZelleIdentifier] = useState('');
-  const [paymentSaving, setPaymentSaving] = useState(false);
   const [paymentOptions, setPaymentOptions] = useState(null);
   const [showPaymentPicker, setPaymentPickerOpen] = useState(false);
   /* Opening the picker warms its own chunk, and this wrapper exists only so that it can. */
@@ -16429,7 +16425,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           blockedError,
           blockedLoading,
           blockedUsers,
-          cashappCashtag,
           colors,
           confirmClick,
           crowdAlertsOn,
@@ -16469,7 +16464,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           newInterest,
           notifStatus,
           onLogout,
-          paymentSaving,
           pendingRequests,
           phoneDiscoverable,
           phoneDiscoveryBusy,
@@ -16484,7 +16478,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           safetyLoading,
           safetyOn,
           setAutoMode,
-          setCashappCashtag,
           setCropImageSrc,
           setCropOffset,
           setCropZoom,
@@ -16502,7 +16495,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           setNewContact,
           setNewInterest,
           setNotifStatus,
-          setPaymentSaving,
           setPaywallTrigger,
           setPhoneDiscoverable,
           setPhoneDiscoveryError,
@@ -16518,8 +16510,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           setShowPicModal,
           setUnblockTarget,
           setUserInterests,
-          setVenmoUsername,
-          setZelleIdentifier,
           showAddContact,
           showDeleteAccount,
           showExportData,
@@ -16539,8 +16529,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           userInterests,
           userMode,
           userStatsLoaded,
-          venmoUsername,
-          zelleIdentifier,
         };
         return (
         <React.Suspense fallback={<ScreenChunkFallback />}>
