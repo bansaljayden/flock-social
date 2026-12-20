@@ -160,9 +160,11 @@ const EmergencySheet = ({
         {alertLive && (
           <div className="es-standdown">
             <p className="es-standdown-line">
-              {contactsAlerted
-                ? 'Your contacts were alerted. They have not been told anything since.'
-                : 'None of your contacts could be emailed. Anyone on a plan with you may still have been alerted in the app.'}
+              {contactsAlerted === 'maybe'
+                ? 'Your contacts may have been alerted. Flock could not confirm it.'
+                : contactsAlerted
+                  ? 'Your contacts were alerted. They have not been told anything since.'
+                  : 'None of your contacts could be emailed. Anyone on a plan with you may still have been alerted in the app.'}
             </p>
             <button
               type="button"

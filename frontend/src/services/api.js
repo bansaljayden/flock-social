@@ -1017,7 +1017,7 @@ async function request(endpoint, options = {}) {
   for (;;) {
     // Fail fast when the device knows it has no network. The alternative is
     // a spinner that runs the full timeout for a request that cannot succeed.
-    if (isOffline()) throw connectionError();
+    if (isOffline()) throw Object.assign(connectionError(), { notSent: true });
 
     let res;
     let data;

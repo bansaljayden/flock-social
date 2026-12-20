@@ -412,11 +412,9 @@ describe('SOS stand-down', () => {
   it('App.js arms the band from what the server said about the contacts', () => {
     const h = APP.slice(APP.indexOf('const handleEmergencyAlert = useCallback'));
     const body = h.slice(0, h.indexOf('const handleStandDown'));
-    // A 200 reached a contact; a 429 with alreadySent names an alert that did;
-    // a 502 reached none, and the band must say so.
+    // A 200 reached a contact. What a failure did is lib/sosFailure.js's to say (sosFailure.test.js).
     expect(body).toContain('rememberSosAlert(Date.now(), true);');
-    expect(body).toMatch(/if \(err\?\.status === 429 && err\?\.data\?\.alreadySent === true\) rememberSosAlert\(Date\.now\(\), true\);/);
-    expect(body).toMatch(/if \(err\?\.status === 502\) rememberSosAlert\(Date\.now\(\), false\);/);
+    expect(body).toContain('if (reached !== null) rememberSosAlert(Date.now(), reached);');
   });
 
   it('the stand-down ends the location chase before it asks the server anything', () => {

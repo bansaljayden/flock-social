@@ -102,12 +102,9 @@ test('a declined request still reads as pending to the person who sent it', () =
 });
 
 
-test('the location follow-up is sent the moment a fix lands, and a 502 alarm can still be stood down', () => {
+test('the location follow-up is sent the moment a fix lands', () => {
   expect(app).not.toMatch(/SOS_FOLLOW_UP_GAP_MS/);
   // The chase lives in services/sosFollowUp.js now, where sosFollowUpChase.test.js drives
   // it: the fix is posted the moment it lands.
   expect(app).toMatch(/createSosFollowUp\(\s*\(\) => getSosPosition\(SOS_FOLLOW_UP_FIX_MS, 0\),\s*sendEmergencyAlert,\s*\)/);
-  // A 502 is remembered as an alert that reached NO contact, so the band is
-  // offered without claiming the contacts were alerted.
-  expect(app).toMatch(/if \(err\?\.status === 502\) rememberSosAlert\(Date\.now\(\), false\);/);
 });

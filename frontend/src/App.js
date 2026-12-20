@@ -67,6 +67,7 @@ import { forgetTables, nextIncomingState, nextTablesState, nextWaitsState, remem
 // Whether the viewer's own Tonight pulse is still on. See lib/pulse.js.
 import { livePulse, pulseEndsAt, pulseTapAction, friendsDownLine, mergePlanFriends } from './lib/pulse';
 import { socketRefusalToShow } from './lib/socketRefusals';
+import { sosFailure } from './lib/sosFailure';
 import { advancePlanHandOffs, planDmSends, planFormReopened, tapPlanHandOff } from './lib/planAsDm';
 import { cameraErrorCopy } from './lib/cameraErrorCopy';
 // PaywallSheet is NOT imported here; it is fetched, at the lazy block below.
@@ -7541,7 +7542,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   /* This is what the band's sentence rests on. */
   const [sosContactsReached, setSosContactsReached] = useState(() => {
     try {
-      return window.localStorage.getItem('flock.sosContactsReached') !== '0';
+      const raw = window.localStorage.getItem('flock.sosContactsReached');
+      return raw === 'maybe' ? raw : raw !== '0';
     } catch (_) {
       return true;
     }
@@ -7552,14 +7554,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const rememberSosAlert = useCallback((at, contactsReached = true) => {
     const prev = sosAlertMemoryRef.current;
     const prevLive = prev.at > 0 && (Date.now() - prev.at) < SOS_CANCEL_WINDOW_MS;
-    const reached = !!at && (!!contactsReached || (prevLive && prev.reached));
+    // The most any live alert is known to have done: true, then 'maybe', then false.
+    const before = prevLive ? prev.reached : false;
+    const reached = !!at && (before === true || contactsReached === true || contactsReached || before);
     sosAlertMemoryRef.current = { at, reached };
     setSosAlertAt(at);
     setSosContactsReached(reached);
     try {
       if (at) {
         window.localStorage.setItem('flock.sosAlertAt', String(at));
-        window.localStorage.setItem('flock.sosContactsReached', reached ? '1' : '0');
+        window.localStorage.setItem('flock.sosContactsReached', reached === 'maybe' ? reached : reached ? '1' : '0');
       } else {
         window.localStorage.removeItem('flock.sosAlertAt');
         window.localStorage.removeItem('flock.sosContactsReached');
@@ -12106,14 +12110,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // permission the user has already refused.
       if (!loc && !first.denied && geolocationAvailable()) startSosLocationFollowUp(data.alertId);
     } catch (err) {
-      // The server sends that flag only for an alert that reached contacts.
-      if (err?.status === 429 && err?.data?.alreadySent === true) rememberSosAlert(Date.now(), true);
-      if (err?.status === 502) rememberSosAlert(Date.now(), false);
-      const line = userMessage(err, 'Failed to send alert');
-      // The most likely 1am failure gets the same guidance as the rest.
-      showToast((err?.isNetworkError || err?.isTimeout)
-        ? `${line} Nobody has been alerted. Call 911 if you need help now.`
-        : line, 'error');
+      const { reached, text } = sosFailure(err, userMessage(err, 'Your alert was not sent.'));
+      if (reached !== null) rememberSosAlert(Date.now(), reached);
+      showToast(text, 'error');
     } finally {
       setSosAlertSending(false);
     }
