@@ -213,11 +213,11 @@ describe('somebody joins, leaves or is asked while the plan is being read', () =
     expect(answers).toHaveLength(3);
   });
 
-  test('it stops listening with the screen, and both loaders read through it', () => {
+  test('it stops listening with the screen, and every loader reads through it', () => {
     const { live, stop } = plan();
     stop();
     expect(live).toEqual({});
-    expect(app.match(/readRoster\((flockId|selectedFlockId)\)/g)).toEqual(['readRoster(flockId)', 'readRoster(selectedFlockId)']);
+    expect(app.match(/readRoster\((flockId|selectedFlockId)\)/g)).toEqual(['readRoster(selectedFlockId)', 'readRoster(flockId)', 'readRoster(selectedFlockId)']);
   });
 });
 

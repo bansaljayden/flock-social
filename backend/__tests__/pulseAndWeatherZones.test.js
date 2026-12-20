@@ -7,7 +7,13 @@ const path = require('path');
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('a live pulse carries the face the client reads', () => {
-  assert.match(read('routes/availability.js'), /profile_image_url: await ownAvatar\(req\.user\.id\),/);
+  const route = read('routes/availability.js');
+  assert.match(route, /const avatar = await ownAvatar\(req\.user\.id\);/);
+  assert.match(route, /profile_image_url: avatar,/);
+  // Nothing is waited for between reading the friends and telling them, so one just removed is not told.
+  const told = route.slice(route.indexOf('friendIds = friends.rows.map'), route.indexOf("emit('availability_updated', payload)"));
+  assert.ok(told.length > 0);
+  assert.doesNotMatch(told, /await/);
 });
 
 test('no route reads a photo off req.user, which never has one', () => {

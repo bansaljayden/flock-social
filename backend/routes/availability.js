@@ -105,6 +105,8 @@ router.post('/',
       const io = req.app.get('io');
       let friendIds = [];
       if (io) {
+        const avatar = await ownAvatar(req.user.id);
+        // Read last, so a friend removed a moment ago is not sent it.
         // Blocking deletes the friendship too, in a separate statement, so the two can briefly
         // coexist. This sends a name and a free-text note in real time, so it filters blocks
         // itself, like every comparable list.
@@ -126,7 +128,7 @@ router.post('/',
         const payload = {
           userId: req.user.id,
           name: req.user.name,
-          profile_image_url: await ownAvatar(req.user.id),
+          profile_image_url: avatar,
           status: pulse.status,
           note: pulse.note,
           setAt: pulse.set_at,
