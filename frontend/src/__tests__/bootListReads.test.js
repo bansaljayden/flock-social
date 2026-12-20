@@ -198,7 +198,7 @@ function liftedLoadFlocks({ invite, primed }) {
   const loadFlocks = new Function(
     'useCallback', 'setFlocksLoading', 'setFlocksError', 'redeemPendingInvite', 'takeBootRead', 'getFlocks',
     'formatEventTime', 'resolveVenuePhoto', 'setFlocks', 'setPendingFlockInvites', 'setDeclinedFlockInvites',
-    'setVerifyPrompt', 'setVerifyNote', 'openJoinedFlock', 'prefetchUnreadRef', 'showToast',
+    'setVerifyPrompt', 'setVerifyNote', 'openJoinedFlock', 'prefetchUnreadRef', 'showToast', 'flocksReadRef',
     `${callbackFrom(app, 'const loadFlocks = useCallback(')}\nreturn loadFlocks;`,
   )(
     (fn) => fn, () => {}, (message) => { state.error = message; }, () => Promise.resolve(invite),
@@ -209,6 +209,7 @@ function liftedLoadFlocks({ invite, primed }) {
     () => {}, () => {}, () => {}, () => {}, (inv) => { state.opened = inv; },
     { current: (order) => { state.readAhead = order; } },
     (message, type) => { state.toasts.push([message, type]); },
+    { current: { sent: 0, landed: 0 } },
   );
   return { state, loadFlocks };
 }

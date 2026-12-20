@@ -38,6 +38,7 @@ function clientSocketImports({ io, getToken, BASE_URL }) {
   const { travelFields } = loadPureModule(path.join('lib', 'travel.js'), ['travelFields']);
   const { sameSignIn } = loadPureModule(path.join('lib', 'sessionIdentity.js'), ['sameSignIn']);
   const { dropGooglePhotoLinks } = loadPureModule(path.join('lib', 'avatarImage.js'), ['dropGooglePhotoLinks']);
+  const { noteChange } = loadPureModule(path.join('lib', 'readUntilQuiet.js'), ['noteChange']);
   const provided = {
     io,
     getToken,
@@ -46,6 +47,7 @@ function clientSocketImports({ io, getToken, BASE_URL }) {
     travelFields,
     sameSignIn,
     dropGooglePhotoLinks,
+    noteChange,
   };
   const needed = importedNames(src, 'services/socket.js');
   const missing = needed.filter((n) => !(n in provided));

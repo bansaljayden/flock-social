@@ -2,6 +2,7 @@ import { io } from 'socket.io-client';
 import { travelFields } from '../lib/travel';
 import { getToken, BASE_URL, storedSessionIsThisTabs } from './api';
 import { sameSignIn } from '../lib/sessionIdentity';
+import { noteChange } from '../lib/readUntilQuiet';
 import { dropGooglePhotoLinks } from '../lib/avatarImage';
 
 let socket = null;
@@ -52,6 +53,21 @@ function register(event, callback) {
     if (socket) socket.off(event, callback);
   };
 }
+
+// The lists a live event changes: one being read at that moment is read again (readList, api.js).
+[
+  'new_message', 'flock_message_unsent', 'flock_invite_received', 'flock_invite_responded', 'flock_member_left',
+  'flock_deleted', 'flock_updated', 'venue_selected', 'guest_rsvp',
+].forEach((event) => register(event, () => noteChange('plans')));
+[
+  'budget_updated', 'budget_locked', 'bill_created', 'share_settled', 'share_unsettled', 'bill_tally', 'ghost_committed',
+].forEach((event) => register(event, (data) => {
+  noteChange('plans');
+  noteChange(`money:${data?.flockId}`);
+}));
+register('new_vote', (data) => noteChange(`votes:${data?.flockId}`));
+['new_dm', 'dm_message_unsent'].forEach((event) => register(event, () => noteChange('dms')));
+['dm_new_vote', 'dm_venue_pinned'].forEach((event) => register(event, (data) => noteChange(`dm:${data?.withUserId}`)));
 
 function applyRegistry(instance) {
   listeners.forEach((bucket, event) => {

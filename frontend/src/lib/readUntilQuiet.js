@@ -5,3 +5,9 @@ export async function readUntilQuiet(read, heard, reads = 3) {
   const data = await read();
   return reads > 1 && heard() !== before ? readUntilQuiet(read, heard, reads - 1) : data;
 }
+
+// How often each list has changed: by this phone's own requests (services/api.js) and by live
+// news (services/socket.js).
+const changed = {};
+export const noteChange = (list) => { changed[list] = (changed[list] || 0) + 1; };
+export const changesTo = (list) => changed[list] || 0;
