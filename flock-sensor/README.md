@@ -1245,8 +1245,7 @@ Things that are still open, so nobody has to rediscover them.
    figure back until someone has. This device's own display already says
    "level", not "dB".
 5. **`ir_beam_count` is crossings, not entries**, but the backend's history
-   endpoint sums it as "entries per hour" and `RETRAIN.md` lists it as high
-   quality ground truth.
+   endpoint sums it by the hour, so a person who walks in and out counts twice.
 6. **Dependencies are unpinned** (see Pinning).
 7. **Fleet health has a read but no reader.** `GET /:placeId/status` exists (see
    "Is a deployed unit alive?"), and nothing calls it. The venue dashboard

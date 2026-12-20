@@ -1721,8 +1721,7 @@ class NoiseScale(unittest.TestCase):
         self.assertEqual(plain, scaled)
 
     def test_it_refuses_rather_than_dividing_by_a_silent_room(self):
-        # The crash the review found: listen() subtracted None from a float, in
-        # exactly the 4am quiet venue the tool tells people to measure in.
+        # The tool tells people to measure in a quiet venue, so silence is a real input.
         self.assertIsNone(main.recommend_noise_settings(0, 100))
         self.assertIsNone(main.recommend_noise_settings(-1, 100))
 
