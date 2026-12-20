@@ -3,13 +3,16 @@
 // ---------------------------------------------------------------------------
 // /relay/public/* - the website demo's same-origin path to the backend.
 //
-// WHY A FUNCTION AND NOT A REWRITE. The demo (src/website/LiveDemo.js) calls
-// same-origin /relay/public/* in production because school and work filters
-// block *.railway.app. That used to be a bare rewrite in vercel.json straight
-// to the backend, which meant every request reached Railway from Vercel's
-// egress address: the backend's per-visitor limits (20 demo requests an hour,
-// and three venues' crowd levels a day while the paywall is on) were metering
-// Vercel's edge, not people, so everyone behind one edge shared one allowance.
+// THE SECOND TRY, since 2026-12-19. The demo (src/website/LiveDemo.js) asks
+// api.flockcorp.com first, where the backend sees the visitor's own address,
+// and comes here only when the browser cannot reach that host: some school and
+// work filters allow nothing but the site in the address bar.
+//
+// WHY A FUNCTION AND NOT A REWRITE. A bare rewrite reaches Railway from the
+// host's egress address: the backend's per-visitor limits (20 demo requests an
+// hour, and three venues' crowd levels a day while the paywall is on) were
+// metering the edge, not people, so everyone behind one edge shared one
+// allowance. On Cloudflare that is one address for every visitor there is.
 //
 // This function forwards the same two requests and adds who is asking, in a
 // form the backend can check and a direct caller cannot forge:
