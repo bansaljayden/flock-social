@@ -555,9 +555,10 @@ export default function BirdiePanel({
           </div>
 
           {/* Suggested Questions — mid-conversation only; the empty state
-              carries its own chips under the bird */}
+              carries its own chips under the bird. With the keys up on a small phone these give
+              way, and scroll, so the box being typed in stays on screen. */}
           {!isInline && !aiTyping && aiMessages.length > 0 && !outOfChirps && (
-            <div style={{ padding: isAiPanel ? '6px 10px' : '8px 12px', borderTop: '1px solid var(--divider)', backgroundColor: 'var(--bg-tertiary)', flexShrink: 0 }}>
+            <div data-birdie-suggestions="" style={{ padding: isAiPanel ? '6px 10px' : '8px 12px', borderTop: '1px solid var(--divider)', backgroundColor: 'var(--bg-tertiary)', minHeight: 0, overflowY: 'auto' }}>
               {isAiFullscreen && <p style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: 'var(--text-secondary)', margin: '0 0 6px' }}>Try asking</p>}
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {(isAiPanel ? aiSuggestedQuestions.slice(0, 2) : aiSuggestedQuestions).map((q, i) => (
@@ -570,7 +571,7 @@ export default function BirdiePanel({
             </div>
           )}
 
-          <div data-nest-birdie-field={isInline ? '' : undefined} style={isInline ? { marginTop: '10px' } : { padding: isAiFullscreen ? '8px 12px calc(10px + var(--safe-bottom))' : '8px 12px 10px', backgroundColor: 'var(--bg-card-solid)' }}>
+          <div data-nest-birdie-field={isInline ? '' : undefined} style={isInline ? { marginTop: '10px' } : { flexShrink: 0, padding: isAiFullscreen ? '8px 12px calc(10px + var(--safe-bottom))' : '8px 12px 10px', backgroundColor: 'var(--bg-card-solid)' }}>
             {/* The field sets no outline; the box draws its keyboard ring
                 on its own edge (index.css .birdie-compose-box). */}
             <div className="birdie-compose-box" style={isInline ? { borderRadius: 'var(--r-md)', backgroundColor: 'var(--bg-card-solid)', padding: '4px 4px 4px 6px' } : { borderRadius: 'var(--r-xl)', backgroundColor: 'var(--bg-tertiary)', padding: '6px' }}>
