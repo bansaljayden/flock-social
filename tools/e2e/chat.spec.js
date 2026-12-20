@@ -575,6 +575,7 @@ test.describe('flock chat, with two people watching it', () => {
     await sendInFlock(ada.page, 'the last word');
     await expect(bo.page.getByText('the last word')).toBeVisible({ timeout: 20_000 });
     await expect(bo.page.getByText('the last word')).toBeInViewport();
+    await expect(bo.page.locator('.chat-row-body').last()).toContainText('the last word');
     expect(errors.slice(before)).toEqual([]);
   });
 
