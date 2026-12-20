@@ -84,6 +84,23 @@ describe('ProPage never hardcodes a price', () => {
     await screen.findByRole('link', { name: 'Sign in to continue' });
   });
 
+  test('signed out and the offer never answers: the sign-in shows after ten seconds', async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch = jest.fn((url, opts) => new Promise((_, reject) => {
+        opts.signal.addEventListener('abort', () => reject(new Error('aborted')));
+      }));
+      getToken.mockReturnValue(null);
+      render(<ProPage />);
+      await act(async () => { jest.advanceTimersByTime(9900); });
+      expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
+      await act(async () => { jest.advanceTimersByTime(200); });
+      expect(screen.getByRole('link', { name: 'Sign in to continue' })).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('signed out with Pro on sale: the public prices, and signing in comes back here', async () => {
     global.fetch = offerFetch({ available: true, plans: [MONTHLY, YEARLY], trialDays: 0, taxAdded: false });
     getToken.mockReturnValue(null);

@@ -358,7 +358,7 @@ describe('what the app can tell the user', () => {
     const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
     const gate = app.slice(app.indexOf('const OfflineGate = () => {'), app.indexOf('<FlockBirdGame />'));
     expect(gate).toContain('useState(() => isDeviceOffline())');
-    const probe = gate.indexOf("await fetch(`${BASE_URL}/api/auth/me`, { cache: 'no-store' });");
+    const probe = gate.indexOf("await fetchWithin(`${BASE_URL}/api/auth/me`, 8000, { cache: 'no-store' });");
     const told = gate.indexOf('markReachable();');
     const hidden = gate.indexOf('setOffline(false);', probe);
     expect(probe).toBeGreaterThan(-1);

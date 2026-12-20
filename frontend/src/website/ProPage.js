@@ -6,6 +6,7 @@ import { cancelProSubscription, getProStatus, getToken, openProPortal, resumePro
 import { perMonthLabel, planSavingsPercent } from '../lib/proPricing';
 import { rememberReturnAfterSignIn } from '../lib/returnAfterSignIn';
 import { isNativeShell } from '../lib/nativeShell';
+import { fetchWithin } from '../lib/fetchWithin';
 import useRestoredPage from '../hooks/useRestoredPage';
 
 /* /pro: Flock Pro on the web. */
@@ -140,7 +141,7 @@ export default function ProPage() {
   useEffect(() => {
     if (native || signedIn || typeof fetch !== 'function') return undefined;
     let live = true;
-    fetch(`${API}/api/pro-offer`)
+    fetchWithin(`${API}/api/pro-offer`, 10000)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!live) return;
