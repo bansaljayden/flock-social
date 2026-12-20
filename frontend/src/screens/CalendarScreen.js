@@ -108,15 +108,17 @@ export default function CalendarScreen({
       { id: 'music', label: 'Music', color: colors.music, icon: Icons.music },
     ];
 
+    // The event whose change is on its way: its form holds still until the answer closes it.
+    const [savingId, setSavingId] = React.useState(null);
+    const saving = !!calendarEdit && calendarEdit.id === savingId;
     // The form is for the day picked, so the grid and an edit's Day field move together.
     const pickDay = (day) => {
       setSelectedDate(day);
-      if (calendarEdit) setNewEventDate(formatDateStr(day));
+      if (calendarEdit && !saving) setNewEventDate(formatDateStr(day));
     };
     const showDay = (day) => { setSelectedDate(day); setCalendarMonth(day); };
 
     const formHeadRef = React.useRef(null);
-    const [saving, setSaving] = React.useState(false);
     const startEdit = (event) => {
       setNewEventTitle(event.title);
       setNewEventVenue(event.venue === 'TBD' ? '' : event.venue);
@@ -150,8 +152,10 @@ export default function CalendarScreen({
       }
       // A time nobody touched keeps its own words, which the field may not be able to show.
       const time = newEventTime === clockOf(calendarEdit) ? calendarEdit.time : label;
-      setSaving(true);
-      saveCalendarEvent(calendarEdit, { title: newEventTitle, venue, date: newEventDate, time, color }).finally(() => setSaving(false));
+      const { id } = calendarEdit;
+      setSavingId(id);
+      saveCalendarEvent(calendarEdit, { title: newEventTitle, venue, date: newEventDate, time, color })
+        .finally(() => setSavingId((now) => (now === id ? null : now)));
     };
 
     // Upcoming events (next 7 days)
@@ -301,23 +305,23 @@ export default function CalendarScreen({
           {showAddEvent && (
             <div style={{ ...styles.card, border: `2px solid ${colors.navy}` }}>
               <h4 ref={formHeadRef} tabIndex={-1} style={{ fontSize: 'var(--t-label)', fontWeight: '600', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px', outline: 'none' }}>{calendarEdit ? Icons.edit(colors.navy, 14) : Icons.plus(colors.navy, 14)} {calendarEdit ? 'Edit event' : 'New event'}</h4>
-              <SearchInputLocal aria-label="Event title" key="event-title" id="event-title" type="text" maxLength={120} initialValue={newEventTitle} onCommit={setNewEventTitle} placeholder="Event title" style={{ ...styles.input, marginBottom: '8px' }} autoComplete="off" />
-              <SearchInputLocal aria-label="Venue (optional)" key="event-venue" id="event-venue" type="text" maxLength={200} initialValue={newEventVenue} onCommit={setNewEventVenue} placeholder="Venue (optional)" style={{ ...styles.input, marginBottom: '10px' }} autoComplete="off" />
+              <SearchInputLocal aria-label="Event title" key="event-title" id="event-title" type="text" maxLength={120} initialValue={newEventTitle} onCommit={setNewEventTitle} readOnly={saving} placeholder="Event title" style={{ ...styles.input, marginBottom: '8px' }} autoComplete="off" />
+              <SearchInputLocal aria-label="Venue (optional)" key="event-venue" id="event-venue" type="text" maxLength={200} initialValue={newEventVenue} onCommit={setNewEventVenue} readOnly={saving} placeholder="Venue (optional)" style={{ ...styles.input, marginBottom: '10px' }} autoComplete="off" />
               {calendarEdit && (
                 <div style={whenRow}>
                   <span style={whenName}>Day</span>
-                  <input aria-label="Day" type="date" value={newEventDate} onChange={(e) => { setNewEventDate(e.target.value); const day = typedDay(e.target.value); if (day) showDay(day); }} style={whenField} />
+                  <input aria-label="Day" type="date" readOnly={saving} value={newEventDate} onChange={(e) => { setNewEventDate(e.target.value); const day = typedDay(e.target.value); if (day) showDay(day); }} style={whenField} />
                 </div>
               )}
               <div style={whenRow}>
                 <span style={whenName}>Time</span>
-                <input aria-label="Time" type="time" value={newEventTime} onChange={(e) => setNewEventTime(e.target.value)} style={whenField} />
+                <input aria-label="Time" type="time" readOnly={saving} value={newEventTime} onChange={(e) => setNewEventTime(e.target.value)} style={whenField} />
               </div>
               {/* Event categories */}
               <p style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'var(--text-secondary)', marginBottom: '6px' }}>Category</p>
               <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', flexWrap: 'wrap' }}>
                 {eventCategories.map(cat => (
-                  <button className="hit44" key={cat.id} aria-pressed={newEventCategory === cat.id} onClick={() => setNewEventCategory(cat.id)} style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', border: newEventCategory === cat.id ? `2px solid ${cat.color}` : '1px solid var(--border-default)', backgroundColor: newEventCategory === cat.id ? `${cat.color}18` : 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-meta)', color: cat.color, fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <button className="hit44" key={cat.id} disabled={saving} aria-pressed={newEventCategory === cat.id} onClick={() => setNewEventCategory(cat.id)} style={{ padding: '6px 10px', borderRadius: 'var(--r-sm)', border: newEventCategory === cat.id ? `2px solid ${cat.color}` : '1px solid var(--border-default)', backgroundColor: newEventCategory === cat.id ? `${cat.color}18` : 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-meta)', color: cat.color, fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     {cat.icon(cat.color, 12)} {cat.label}
                   </button>
                 ))}

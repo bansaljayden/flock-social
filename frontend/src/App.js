@@ -8232,19 +8232,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // A refused change leaves the form open, so what was typed is still there to send again.
   const saveCalendarEvent = useCallback((event, fields) => {
-    const close = () => { if (calendarEditRef.current?.id === event.id) closeEventForm(); };
+    const stillOpen = () => calendarEditRef.current?.id === event.id;
     calendarWritesRef.current += 1;
     return updateCalendarEvent(event.id, fields).then((saved) => {
       calendarWritesRef.current += 1;
       setCalendarEvents(prev => prev.map(e => (e.id === event.id ? saved : e)));
-      close();
+      if (stillOpen()) closeEventForm();
     }).catch((err) => {
       calendarWritesRef.current += 1;
       if (err?.sessionExpired) return;
       if (err?.status === 404) {
         setCalendarEvents(prev => prev.filter(e => e.id !== event.id));
-        close();
-        showToast('That event was already removed.', 'error');
+        // Removed on another device: the form stays, now for a new event.
+        const typed = stillOpen();
+        if (typed) setCalendarEdit(null);
+        showToast(`That event was already removed.${typed ? ' Tap Add to put it back.' : ''}`, 'error');
         return;
       }
       const lead = "That change didn't save.";
