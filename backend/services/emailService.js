@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 // See baseWebUrl below — this is the half that matters.
 const { upstreamSignal } = require('../utils/upstream');
 const suppression = require('./emailSuppression');
@@ -133,7 +134,6 @@ function resetClient() {
   clientKey = null;
 }
 
-// Returns { sent } | { sent:false, skipped } | { sent: false, error }.
 function safeHeaders(headers) {
   if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return null;
   const out = {};
@@ -355,6 +355,8 @@ function resetEmailHealth() {
 // Every caller has a throttle of its own. This bounds a loop that spans two of them, or a caller
 // added later with none.
 const PER_RECIPIENT_DAILY_CAP = 300;
+// The provider's limit is per second, so one second is enough for a "too many at once".
+const EMERGENCY_RETRY_WAIT_MS = 1000;
 const RECIPIENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const recipientCounts = new Map(); // `${category}\n${address}` -> { count, resetAt }
 
@@ -421,6 +423,8 @@ function deriveTextFromHtml(html) {
   return safeTextBody(s);
 }
 
+// Returns { sent } | { sent: false, skipped } | { sent: false, error }, with `refused` when the
+// email is known not to have gone.
 async function sendEmail({ to, subject, html, text, replyTo, from = 'Flock <social@flockcorp.com>', headers, category = 'transactional', purpose }) {
   if (!isMailableAddress(to)) {
     console.error('[email] refusing a recipient that is not one deliverable address:', maskAddress(to));
@@ -500,37 +504,54 @@ async function sendEmail({ to, subject, html, text, replyTo, from = 'Flock <soci
     }
     return { sent: false, skipped: true };
   }
-  try {
-    const { data, error } = await resend.emails.send(
-      {
-        from: safeFrom,
-        to: recipient,
-        subject: safeSubject,
-        html,
-        ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
-        ...(safeText ? { text: safeText } : {}),
-        ...(extraHeaders ? { headers: extraHeaders } : {}),
-      },
-      { signal: upstreamSignal('email') }
-    );
-    // The SDK does not throw for either one, so `error` alone cannot say which.
-    if (error) {
+  const message = {
+    from: safeFrom,
+    to: recipient,
+    subject: safeSubject,
+    html,
+    ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
+    ...(safeText ? { text: safeText } : {}),
+    ...(extraHeaders ? { headers: extraHeaders } : {}),
+  };
+  // An SOS and its all-clear get a second try. Both carry one key, so the provider sends one email
+  // even when the first try was accepted and only its answer was lost.
+  const tries = category === EMERGENCY_CATEGORY ? ['email', 'emailRetry'] : ['email'];
+  const idempotencyKey = tries.length > 1 ? randomUUID() : null;
+  let unanswered = false;
+  let failure = 'send failed';
+  for (const [i, deadline] of tries.entries()) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, EMERGENCY_RETRY_WAIT_MS));
+    let status = null;
+    try {
+      const { data, error } = await resend.emails.send(
+        message,
+        { signal: upstreamSignal(deadline), ...(idempotencyKey ? { idempotencyKey } : {}) }
+      );
+      if (!error) {
+        console.log('[email] sent to', shown, 'id:', data?.id);
+        health.sent += 1;
+        health.consecutiveFailures = 0;
+        health.lastSentAt = Date.now();
+        return { sent: true, id: data?.id };
+      }
       console.error('[email] Resend error for', shown, JSON.stringify(error));
-      noteSendFailure(error.message || 'send failed');
-      const status = error.statusCode;
-      const answeredNo = Number.isInteger(status) && status >= 400 && status < 500;
-      return { sent: false, error: error.message || 'send failed', ...(answeredNo ? { refused: true } : {}) };
+      failure = error.message || 'send failed';
+      status = error.statusCode;
+    } catch (err) {
+      console.error('[email] send failed for', shown, err.message);
+      failure = err.message;
     }
-    console.log('[email] sent to', shown, 'id:', data?.id);
-    health.sent += 1;
-    health.consecutiveFailures = 0;
-    health.lastSentAt = Date.now();
-    return { sent: true, id: data?.id };
-  } catch (err) {
-    console.error('[email] send failed for', shown, err.message);
-    noteSendFailure(err.message);
-    return { sent: false, error: err.message };
+    // Only a 4xx is an answer, and "too many at once" (429) or "still working on it" (409) says
+    // nothing about the try before it.
+    const answeredNo = Number.isInteger(status) && status >= 400 && status < 500;
+    if (!answeredNo) unanswered = true;
+    if (answeredNo && status !== 429 && status !== 409) {
+      unanswered = false;
+      break;
+    }
   }
+  noteSendFailure(failure);
+  return { sent: false, error: failure, ...(unanswered ? {} : { refused: true }) };
 }
 
 // A single failed send is weather: one mailbox refused it, one request timed out.
