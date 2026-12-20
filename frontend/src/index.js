@@ -20,8 +20,12 @@ import { detectNativeShell } from './lib/nativeShell';
 // that leaves the device.
 import { scrubUrlTokens } from './lib/scrubUrlTokens';
 import { installPress } from './lib/press';
+import { realAddressFor } from './lib/spareAddress';
 
 export { scrubUrlTokens };
+
+const realAddress = realAddressFor(typeof window !== 'undefined' ? window.location : null);
+if (realAddress) window.location.replace(realAddress);
 
 // Every control's press: :active on iOS at all, and which kind of press a
 // button gets (lib/press.js, index.css PRESS). Before the first render, on the
