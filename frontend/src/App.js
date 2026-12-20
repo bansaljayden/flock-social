@@ -101,6 +101,7 @@ import { owedOn } from './lib/billShares';
 import { mergeBudgetUpdate } from './lib/budgetStatus';
 import { nestAsksHowItWas } from './lib/planNight';
 import { askedMemberIds, withMoreAsked } from './lib/planAsked';
+import { readUntilQuiet } from './lib/readUntilQuiet';
 import { tablePartyForFlockId } from './lib/tableSummaries';
 import { nestAsks, nestRows, owesOnBill } from './lib/nestAsks';
 // The Nest's own pieces (components/nest/). Module components fed by props,
@@ -8899,11 +8900,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   }, []);
   const sharingLocationRef = useRef(sharingLocationForFlock);
   sharingLocationRef.current = sharingLocationForFlock;
+  // How much has been heard live about each plan's people.
+  const rosterNewsRef = useRef({});
+  useEffect(() => {
+    const heard = (data) => {
+      if (data && data.flockId) rosterNewsRef.current[data.flockId] = (rosterNewsRef.current[data.flockId] || 0) + 1;
+    };
+    const offs = [onFlockInviteResponded, onFlockMembersInvited, onFlockMemberLeft, onGuestRsvp, onFlockReconfirmed].map((on) => on(heard));
+    return () => offs.forEach((off) => off());
+  }, []);
+  const readRoster = useCallback((flockId) => readUntilQuiet(() => getFlock(flockId), () => rosterNewsRef.current[flockId]), []);
   // One flock's roster, guests and momentum, refetched.
   const refreshFlockRoster = useCallback(async (flockId) => {
     if (!flockId) return;
     try {
-      const data = await getFlock(flockId);
+      const data = await readRoster(flockId);
       const accepted = (data.members || []).filter(m => m.status === 'accepted');
       const members = accepted
         .filter(m => !blockedIdsRef.current.has(String(m.id)))
@@ -8945,7 +8956,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           }
         : f));
     } catch { /* keep the roster already on screen */ }
-  }, []);
+  }, [readRoster]);
 
   // Stamped at the START of a fetch, so the reconnect catch-up below cannot fire a second
   // read on top of one that is still in flight.
@@ -9482,7 +9493,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   useEffect(() => {
     if (currentScreen === 'detail' && selectedFlockId) {
       setRosterError(false);
-      getFlock(selectedFlockId)
+      readRoster(selectedFlockId)
         .then((data) => {
           // Same block filter as refreshFlockRoster, and for the same reason: the server
           // still lists a blocked member here.
@@ -9502,7 +9513,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         .catch(() => setRosterError(true));
       loadFlockVotes(selectedFlockId).then(() => noteRowlessRead(selectedFlockId, 'votes'));
     }
-  }, [currentScreen, selectedFlockId, loadFlockVotes, rosterAttempt, noteRowlessRead]);
+  }, [currentScreen, selectedFlockId, loadFlockVotes, readRoster, rosterAttempt, noteRowlessRead]);
 
   // Listen for real-time messages via WebSocket
   useEffect(() => {
