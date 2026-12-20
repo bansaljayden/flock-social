@@ -428,9 +428,9 @@ test('a venue with no zone keeps the old weather match through the same night', 
   assert.deepEqual(seen, ['12 AM=live', '1 AM=live', '2 AM=2026-11-01T06:00:00Z', '3 AM=2026-11-01T07:00:00Z']);
 });
 
-// The Ticketmaster windows the strip asks for. `rangeOk` false has the range
-// prefetch rejected as a bad question, so every slot asks for its own hour and
-// its window can be read; true lets the prefetch answer for the whole strip.
+// The Ticketmaster windows the strip asks for. `rangeOk` false makes every
+// range prefetch fail, so every slot asks for its own hour and its window can
+// be read; true lets the prefetch answer for the whole strip.
 async function eventWindows(venue, nowIso, startHour, count, baseWall, rangeOk) {
   const calls = [];
   const realFetch = global.fetch;
@@ -444,7 +444,7 @@ async function eventWindows(venue, nowIso, startHour, count, baseWall, rangeOk) 
     // prefetch is the one call that is wider.
     const range = Date.parse(end) - Date.parse(start) > 4 * 60 * 60 * 1000;
     calls.push({ range, start, end });
-    if (range && !rangeOk) return { ok: false, status: 400, json: async () => ({}) };
+    if (range && !rangeOk) return { ok: false, status: 503, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => ({ _embedded: { events: [] } }) };
   };
   try {

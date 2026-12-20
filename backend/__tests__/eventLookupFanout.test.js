@@ -111,39 +111,55 @@ test('the same 24 hours, asked again after an hour, are bought again and not kep
   assert.strictEqual(calls, 1, 'and the hour reads what that call brought');
 });
 
-test('a strip asks for its weather, its events and its curve at the same time', async () => {
-  // Each one is held until all three are out. Asked for one after another, the
-  // first would wait for ever, so a timer ends the test instead.
+// The three reads a strip makes before its first hour, each held until it is let
+// go. `scoring` counts the queries of the hours themselves.
+function holdReads() {
   const weatherService = require('../services/weatherService');
   const realHourly = weatherService.getHourlyForecast;
   const realQuery = pool.query;
-  const out = new Set();
-  let open;
-  const all = new Promise((resolve) => { open = resolve; });
-  const hold = async (name, answer) => {
-    out.add(name);
-    if (out.size === 3) open();
-    await all;
-    return answer;
-  };
+  const open = {};
+  const gates = {};
+  for (const name of ['weather', 'events', 'curve']) gates[name] = new Promise((resolve) => { open[name] = resolve; });
+  const held = { out: new Set(), scoring: 0 };
+  const hold = async (name, answer) => { held.out.add(name); await gates[name]; return answer; };
   weatherService.getHourlyForecast = () => hold('weather', null);
   provider = () => hold('events', { ok: true, status: 200, json: async () => ({}) });
-  pool.query = (sql) => (/ml_venue_baselines/.test(String(sql && sql.text ? sql.text : sql))
-    ? hold('curve', { rows: [], rowCount: 0 })
-    : Promise.resolve({ rows: [], rowCount: 0 }));
-  let timer;
-  const late = new Promise((resolve) => { timer = setTimeout(() => resolve('queued'), 5000); });
-  try {
-    const venue = { ...VENUE, place_id: 'ChIJeventFanoutTogether001' };
-    const result = await Promise.race([
-      mlPredictor.predictHourlyForecast(venue, WEATHER, new Date(now).getHours(), 24, new Date(now)), late]);
-    assert.notStrictEqual(result, 'queued', `only ${[...out].join(', ')} had been asked for`);
-    assert.strictEqual(result.length, 24);
-  } finally {
-    clearTimeout(timer);
-    open();
+  pool.query = async (sql) => {
+    const text = String(sql && sql.text ? sql.text : sql);
+    if (/^\s*SELECT day_of_week[^$]*WHERE google_place_id = \$1\s*$/.test(text)) return hold('curve', { rows: [], rowCount: 0 });
+    held.scoring += 1;
+    return { rows: [], rowCount: 0 };
+  };
+  held.allOut = async () => {
+    for (let i = 0; i < 200 && held.out.size < 3; i += 1) await new Promise((r) => { setTimeout(r, 5); });
+    return [...held.out].sort();
+  };
+  held.letGo = (...names) => names.forEach((n) => open[n]());
+  held.restore = () => {
+    held.letGo('weather', 'events', 'curve');
     weatherService.getHourlyForecast = realHourly;
     pool.query = realQuery;
+  };
+  return held;
+}
+
+test('a strip asks for its weather, its events and its curve together, and scores when all three are in', async () => {
+  for (const last of ['weather', 'events', 'curve']) {
+    __resetEventBudget();
+    const held = holdReads();
+    try {
+      const venue = { ...VENUE, place_id: `ChIJeventFanoutTogether_${last}` };
+      const done = mlPredictor.predictHourlyForecast(venue, WEATHER, new Date(now).getHours(), 24, new Date(now));
+      assert.deepStrictEqual(await held.allOut(), ['curve', 'events', 'weather'], 'none waits for another');
+      held.letGo(...['weather', 'events', 'curve'].filter((n) => n !== last));
+      await new Promise((r) => { setTimeout(r, 30); });
+      assert.strictEqual(held.scoring, 0, `an hour was scored before the ${last} was in`);
+      held.letGo(last);
+      assert.strictEqual((await done).length, 24);
+      assert.ok(held.scoring > 0, 'and scoring is what is counted');
+    } finally {
+      held.restore();
+    }
   }
 });
 
@@ -203,7 +219,7 @@ test('side by side while Ticketmaster is down, they share that too', async () =>
   provider = timeout;
   await Promise.all([1, 2, 3, 4, 5].map((i) => mlPredictor.predictHourlyForecast(
     { ...VENUE, place_id: `event-fanout-down-${i}` }, WEATHER, new Date(now).getHours(), 24, new Date(now))));
-  assert.strictEqual(calls, 2, 'the wide call and its one repeat, for all five');
+  assert.strictEqual(calls, 2, 'the wide call and one hour, for all five');
   now += MINUTE;
   provider = listing([]);
   await strip();
@@ -226,7 +242,7 @@ test('while Ticketmaster is not answering, one strip asks twice and not 25 times
     __resetEventBudget();
     provider = down;
     const out = await strip();
-    assert.strictEqual(calls, 2, `${name}: the wide call and its one repeat, ${calls} calls`);
+    assert.strictEqual(calls, 2, `${name}: the wide call and one hour, ${calls} calls`);
     for (const h of out) {
       assert.strictEqual(h.eventsObserved, false, `${name}: an unchecked street is never called empty`);
       assert.strictEqual(h.eventsUnavailableReason, reason);
@@ -263,17 +279,94 @@ test('one dropped call does not cost the strip its events', async () => {
     return { ok: true, status: 200, json: async () => ({}) };
   };
   const spent = charged();
+  asked = [];
   const out = await strip();
   assert.ok(out.every((h) => h.eventsObserved === true));
-  assert.strictEqual(calls, 2, `the wide call again, not 24 hours: ${calls} calls`);
-  assert.strictEqual(charged(), spent + 2, 'and both were charged');
+  // All 24 hours, then the first, then the 23 after it, each with the three
+  // hours a show from before can run.
+  const iso = (h) => new Date(Math.floor(START / HOUR) * HOUR + h * HOUR).toISOString().replace('.000Z', 'Z');
+  const ends = (h) => new Date(Math.floor(START / HOUR) * HOUR + h * HOUR - 1000).toISOString().replace('.000Z', 'Z');
+  assert.deepStrictEqual(asked.map((q) => [q.get('startDateTime'), q.get('endDateTime')]), [
+    [iso(-3), ends(24)], [iso(-3), ends(1)], [iso(-2), ends(24)],
+  ]);
+  assert.strictEqual(calls, 3, `one hour, then the wide call again, not 24 hours: ${calls} calls`);
+  assert.strictEqual(charged(), spent + 3, 'and each was charged');
 
-  // Two strips side by side share the repeat as well.
+  // Two strips side by side share those as well.
   __resetEventBudget();
   calls = 0;
   const both = await Promise.all([1, 2].map((i) => mlPredictor.predictHourlyForecast(
     { ...VENUE, place_id: `event-fanout-dropped-${i}` }, WEATHER, new Date(now).getHours(), 24, new Date(now))));
   assert.ok(both.flat().every((h) => h.eventsObserved === true));
+  assert.strictEqual(calls, 3);
+});
+
+test('a Ticketmaster that only fails the wide question still answers every hour', async () => {
+  asked = [];
+  const wide = (q) => Date.parse(q.get('endDateTime')) - Date.parse(q.get('startDateTime')) > 4 * HOUR;
+  provider = async () => (wide(asked[asked.length - 1]) ? status(503)() : { ok: true, status: 200, json: async () => ({}) });
+  const out = await strip();
+  assert.ok(out.every((h) => h.eventsObserved === true));
+  assert.strictEqual(calls, 26, 'the wide call twice, then each hour once');
+  // Nor is it called down: the next street is asked too.
+  assert.strictEqual((await getNearbyEvents(31, -80, new Date(now))).observed, true);
+});
+
+test('an hour the dial has just brought is not what the failed strip finds out with', async () => {
+  // The card asks for its current hour beside its strip. That answer lands
+  // first, then the wide call fails, and goes on failing.
+  const { prefetchEventRange } = mlPredictor._internals;
+  let fail;
+  const held = new Promise((resolve) => { fail = resolve; });
+  const wide = (q) => Date.parse(q.get('endDateTime')) - Date.parse(q.get('startDateTime')) > 4 * HOUR;
+  asked = [];
+  provider = async () => {
+    if (!wide(asked[asked.length - 1])) return { ok: true, status: 200, json: async () => ({}) };
+    await held;
+    return status(503)();
+  };
+  const seeding = prefetchEventRange(40.62, -75.37, START, 24);
+  await eventAt(START);
+  fail();
+  await seeding;
+  for (let h = 0; h < 24; h += 1) {
+    assert.strictEqual((await eventAt(START + h * HOUR)).observed, true, `hour ${h}`);
+  }
+});
+
+test('the second wide call is shared like the first', async () => {
+  const { prefetchEventRange } = mlPredictor._internals;
+  let answer;
+  const held = new Promise((resolve) => { answer = resolve; });
+  let third;
+  const isOut = new Promise((resolve) => { third = resolve; });
+  provider = async (n) => {
+    if (n === 1) return timeout();
+    if (n >= 3) { third(); await held; }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const first = prefetchEventRange(40.62, -75.37, START, 24);
+  await isOut;
+  // The first hour is in hand now, so a strip opened here is missing the same
+  // 23 the call that is out will bring.
+  const second = prefetchEventRange(40.62, -75.37, START, 24);
+  answer();
+  await Promise.all([first, second]);
+  assert.strictEqual(calls, 3);
+});
+
+test('hours another strip brought meanwhile are not bought again after a failure', async () => {
+  const { prefetchEventRange } = mlPredictor._internals;
+  let fail;
+  const out = new Promise((resolve) => { fail = resolve; });
+  provider = async (n) => {
+    if (n === 1) { await out; return timeout(); }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const short = prefetchEventRange(40.62, -75.37, START, 12);
+  await prefetchEventRange(40.62, -75.37, START, 24);
+  fail();
+  await short;
   assert.strictEqual(calls, 2);
 });
 
@@ -326,8 +419,8 @@ test('a body that breaks part way seeds none of its hours', async () => {
   broken._embedded.venues[0].name = { not: 'a name' };
   provider = listing([broken]);
   await mlPredictor._internals.prefetchEventRange(40.62, -75.37, START, 24);
-  assert.strictEqual(calls, 2, 'asked once more, like any failed call');
-  assert.strictEqual(mlPredictor.eventBudgetStatus().cacheEntries, 0);
+  assert.strictEqual(calls, 3, 'the wide call, one hour, and the wide call once more');
+  assert.strictEqual(mlPredictor.eventBudgetStatus().cacheEntries, 1, 'the one hour is all there is');
 });
 
 test('a time nobody can read is not held against Ticketmaster or charged', async () => {

@@ -886,7 +886,7 @@ const INVENTORY = [
     denominator: 'upstream calls; 1500/day global, 200/hr + 400/day per account',
     bound: 'boundedSet at EVENT_CACHE_MAX = 500, delete-then-set, oldest-first',
     verdict: 'SAFE',
-    why: 'Bounded, and a miss costs one call against the budgets above. The PINNED inequality EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500) stops one account flushing it with single-hour lookups only: a strip\'s wide call writes an entry per hour, so 21 strips in 21 areas fill it. What that costs everybody else is buying their areas again, inside the same daily budget. It depends on crowd.js keeping its 2dp bucketing, which a test pins.',
+    why: 'Bounded, and a miss is bought again against the budgets above. The PINNED inequality EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500) keeps one account\'s day of single-hour lookups below what it holds: a strip\'s wide call writes an entry per hour, so 21 strips in 21 areas fill it. What that costs everybody else is buying their areas again, inside the same daily budget. It depends on crowd.js keeping its 2dp bucketing, which a test pins.',
   },
   {
     file: 'services/mlPredictor.js', name: 'eventInflight', kind: 'inflight',
@@ -902,11 +902,11 @@ const INVENTORY = [
     file: 'services/mlPredictor.js', name: 'eventRangeInflight', kind: 'inflight',
     key: 'the eventCache key of the first hour wanted, and the offset of every other hour wanted',
     callerControls: 'same as eventCache. The route sets how many hours; GET /api/crowd/:placeId starts them at the caller\'s localHour when Google gave the venue no clock',
-    protects: 'strips built at the same moment, in one eventCache area and missing the same hours, make 1 paid call and 1 charge between them (the owner dashboard\'s competitors)',
+    protects: 'strips built at the same moment, in one eventCache area and missing the same hours, are bought once between them, each call charged once (the owner dashboard\'s competitors)',
     denominator: 'in-flight promises',
     bound: 'none, deleted in a finally',
     verdict: 'SAFE',
-    why: 'Bounded by concurrency. An entry lasts as long as the strip that made it is asking: the wide call, one repeat if it failed, and a further call for each page that filled up. Each of those starts at a later hour than the last, so the chain ends and never waits on its own key.',
+    why: 'Bounded by concurrency. An entry lasts as long as the strip that made it is asking: the wide call, and after it either one hour and one more wide call (it failed) or another wide call for the hours a full page did not reach. Each starts at a later hour than the last, so the chain ends and never waits on its own key.',
   },
   {
     file: 'services/mlPredictor.js', name: 'baselineCache', kind: 'cache',

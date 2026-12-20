@@ -123,12 +123,12 @@ let eventUnauthDayCount = 0;
 //
 //   EVENT_USER_DAILY (400) < EVENT_CACHE_MAX (500)
 //       This is the answer to the cache-FLUSH variant of the same attack, for
-//       single-hour lookups: one call writes one entry, so an account that
-//       spends its entire day on them cannot evict everything other users have
-//       cached. It does not hold for a strip's wide call, which writes an entry
-//       for each of its hours: 21 strips in 21 areas fill the cache. What an
-//       evicted area costs is one call the next time somebody opens it, inside
-//       the budgets above. Keep this inequality if either constant is changed.
+//       single-hour lookups: one call writes one entry, so an account's whole
+//       day of them is 400 entries, fewer than the cache holds. It does not
+//       hold for a strip's wide call, which writes an entry for each of its
+//       hours: 21 strips in 21 areas fill the cache. What an evicted area costs
+//       is buying it again the next time somebody opens it, inside the budgets
+//       above. Keep this inequality if either constant is changed.
 //
 // WHY 200/HOUR AND 400/DAY and not something tighter. A cold area costs a real
 // session about twenty calls for a vote list, plus up to twenty-five for the
@@ -2776,7 +2776,8 @@ function eventAnswerInHand(cacheKey) {
 // but a card's own single-hour lookup would take it, and its strip would then
 // skip the wide call and buy its hours one by one.
 //
-// Two, not one, so a single dropped call is worth one more.
+// Two, not one, so a single dropped call still leaves the strip its one hour to
+// find out with (buyEventRange).
 const EVENT_DOWN_AFTER = 2;
 let eventFailures = 0;
 let eventFailedAt = 0;
@@ -2900,13 +2901,18 @@ function rangeCoveredUntil(events) {
 // Discovery's default 20; it allows up to 200 on one page. When even that page
 // fills up, a second call starts where it ended.
 //
-// A FAILED CALL IS MADE ONCE MORE, as the same wide call. The hours used to ask
-// for themselves instead, so one dropped request cost a strip 24 more. A second
-// failure is the provider being down, and then nobody asks (eventProviderDown).
+// AFTER A FAILED CALL, ONE HOUR IS ASKED. Every hour used to ask for itself, so
+// one dropped request cost a strip 24 more. The first hour nobody has an answer
+// for yet says which it was. If it fails too, the provider counts as down and
+// nothing more is asked (eventProviderDown). Otherwise the wide call is made
+// once more for the rest, and only if that fails as well does each hour ask for
+// itself: a provider that cannot answer the wide question may still answer
+// small ones.
 //
-// FAILURE SEEDS NOTHING ON PURPOSE. Nothing is cached and nothing is thrown. A
-// call refused as a bad question is not repeated: the hours ask for themselves.
-async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
+// A FAILED WIDE CALL SEEDS NOTHING ON PURPOSE. It caches nothing and throws
+// nothing. One refused as a bad question is not repeated: the hours ask for
+// themselves. `retry` false is that second wide call, which gets no third.
+async function prefetchEventRange(lat, lng, startMs, hours, userId, opts, retry = true) {
   const apiKey = process.env.TICKETMASTER_API_KEY;
   if (!apiKey || !hasCoordinates(lat, lng)) return;
   const from = new Date(startMs);
@@ -2937,7 +2943,7 @@ async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
   // call for the others to wait on.
   if (eventProviderDown()) return;
   if (!allowEventFetch(userId, opts)) return;
-  const pending = buyEventRange(lat, lng, wanted, userId, opts);
+  const pending = buyEventRange(lat, lng, wanted, userId, opts, retry);
   eventRangeInflight.set(key, pending);
   try {
     await pending;
@@ -2949,14 +2955,23 @@ async function prefetchEventRange(lat, lng, startMs, hours, userId, opts) {
 // The half of prefetchEventRange that asks. Never call this directly: it does
 // not look at what is already held or being bought, and its first call is one
 // the caller has already been charged for.
-async function buyEventRange(lat, lng, wanted, userId, opts) {
-  let resumeAt = await askEventRange(lat, lng, wanted);
-  if (resumeAt === EVENT_RANGE_FAILED && !eventProviderDown() && allowEventFetch(userId, opts)) {
-    resumeAt = await askEventRange(lat, lng, wanted);
-  }
+//
+// Whatever is left to ask goes back through prefetchEventRange, for the same
+// look at what is in hand, the same sharing and the same budget. It always
+// starts at a later hour, so it never waits on the call it came from.
+async function buyEventRange(lat, lng, wanted, userId, opts, retry) {
+  const lastHour = wanted[wanted.length - 1];
+  const rest = (h, again) => prefetchEventRange(lat, lng, h * HOUR_MS, lastHour - h + 1, userId, opts, again);
+  const resumeAt = await askEventRange(lat, lng, wanted);
   if (typeof resumeAt === 'number') {
-    const lastHour = wanted[wanted.length - 1];
-    await prefetchEventRange(lat, lng, resumeAt * HOUR_MS, lastHour - resumeAt + 1, userId, opts);
+    await rest(resumeAt, retry);
+  } else if (resumeAt === EVENT_RANGE_FAILED && retry) {
+    // One still missing: an hour another request has just brought would be read
+    // from the cache and say nothing about Ticketmaster.
+    const hour = wanted.find((h) => !eventAnswerInHand(eventCacheKeyFor(lat, lng, h * HOUR_MS)));
+    if (hour === undefined) return;
+    await getNearbyEvents(lat, lng, new Date(hour * HOUR_MS), userId, opts);
+    await rest(hour + 1, false); // asks nothing while the provider counts as down
   }
 }
 
@@ -6580,8 +6595,8 @@ async function predictHourlyForecast(venue, weather, startHour, count, baseTimes
   // weather, so the seeded slots are the slots the loop will ask for. The range
   // runs from the first slot to the last rather than for `hours` hours: across
   // an autumn clock change the slots span one real hour more than there are
-  // slots, and a range of `hours` would have left the last one unseeded. A
-  // failure seeds nothing and the loop behaves exactly as it does today.
+  // slots, and a range of `hours` would have left the last one unseeded. An
+  // hour this leaves without an answer asks for itself in the loop.
   //
   // WRAPPED, because this is an optimisation and an optimisation may never be
   // the reason a strip fails. __tests__/eventUnknownVsZero.js proves the point

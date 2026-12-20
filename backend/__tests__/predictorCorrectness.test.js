@@ -972,7 +972,7 @@ test('a 24 hour strip buys its events once, not once per hour', async () => {
   const path2 = require('path');
   const predictor = fs2.readFileSync(path2.join(__dirname, '..', 'services', 'mlPredictor.js'), 'utf8');
 
-  assert.match(predictor, /async function prefetchEventRange\(lat, lng, startMs, hours, userId, opts\) \{/);
+  assert.match(predictor, /async function prefetchEventRange\(lat, lng, startMs, hours, userId, opts, retry = true\) \{/);
   // It seeds every wanted slot from ONE fetched list, through the same pure
   // filter the per-hour path uses, so a seeded answer equals a fetched one.
   assert.match(predictor, /buildEventResult\(events, lat, lng, h\)\)/);
