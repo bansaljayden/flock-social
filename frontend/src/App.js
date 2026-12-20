@@ -6067,11 +6067,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Named so the retry on the Nest and Messages error cards runs the same read
   // the screen ran, rather than a second, slightly different one.
   const inviteVerifyAskedRef = useRef(false);
+  // The list reads in the order they went out: one that lands after a newer one draws nothing.
+  const flocksReadRef = useRef({ sent: 0, landed: 0 });
   const loadFlocks = useCallback(() => {
+    let turn = 0;
     setFlocksLoading(true);
     setFlocksError('');
     return redeemPendingInvite()
       .then((invite) => {
+        flocksReadRef.current.sent += 1;
+        turn = flocksReadRef.current.sent;
         const primed = takeBootRead('flocks');
         // A refused redeem changed nothing, so the primed list still holds.
         return (((!invite || invite.refused) && primed) || getFlocks()).then((data) => ({ data, invite }));
@@ -6129,7 +6134,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
           messages: [],
         }));
         const fresh = mapped.filter(f => f.memberStatus === 'accepted');
-        setFlocks(prev => fresh.map((f) => {
+        const late = turn < flocksReadRef.current.landed;
+        if (!late) {
+          flocksReadRef.current.landed = turn;
+          setFlocksError('');
+        }
+        if (!late) setFlocks(prev => fresh.map((f) => {
           const old = Array.isArray(prev) ? prev.find(p => p.id === f.id) : null;
           if (!old) return f;
           // The list row is a subset, so `...f` is a subtraction.
@@ -6152,9 +6162,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // An invite to a night that already happened is not an invitation, and accepting
         // one dropped the person into a finished plan.
         const refused = (f) => refusedInvitesRef.current.has(`${meRef.current?.id}:${f.id}`);
-        setPendingFlockInvites(mapped.filter(f => f.memberStatus === 'invited' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
+        if (!late) setPendingFlockInvites(mapped.filter(f => f.memberStatus === 'invited' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
         // A declined membership row still comes down on every load.
-        setDeclinedFlockInvites(mapped.filter(f => f.memberStatus === 'declined' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
+        if (!late) setDeclinedFlockInvites(mapped.filter(f => f.memberStatus === 'declined' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
         // The join needs a confirmed email, so say that and offer the resend. The stash is kept,
         // and the join finishes by itself once they confirm. Once per launch: the list is read
         // again on every return to the app, and the sheet would come back each time.
@@ -6180,6 +6190,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // plans the user can already see; the error card says the read missed
         // and offers the retry, which is the same rule Past flocks and the
         // venue dashboard lists follow.
+        if (turn < flocksReadRef.current.landed) return;
         setFlocksError(userMessage(err, 'Your flocks are not loading right now.'));
       })
       .finally(() => setFlocksLoading(false));
@@ -8302,6 +8313,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .then((data) => {
         votesLoadedRef.current.add(flockId);
         setVotesError('');
+        // A vote on its way out owns the tiles, and its answer brings the whole tally.
+        const line = voteWritesRef.current.get(flockId);
+        if (line && line.open > 0) {
+          line.base = normalizeVotes(data?.votes, meRef.current, line.base || []);
+          return;
+        }
         setFlocks(prev => prev.map(f => (
           f.id === flockId ? { ...f, votes: normalizeVotes(data?.votes, meRef.current, f.votes) } : f
         )));
@@ -8540,6 +8557,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (typeof flockId !== 'number') return Promise.resolve(true);
     return setFlockStatus(flockId, 'confirmed')
       .then(() => {
+        // Again, for a list read that landed during the wait with the plan as it was.
+        setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: 'confirmed' } : f));
         // The server pushes "It's happening!" to every other accepted member
         // after it answers, so this only has to speak to the person who tapped.
         showToast('Locked in. Everyone in the flock has been told.');
@@ -8580,6 +8599,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (typeof flockId !== 'number') return Promise.resolve();
     return setFlockStatus(flockId, 'completed')
       .then(async () => {
+        // Again, as in confirmFlockPlan.
+        setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: 'completed' } : f));
         if (openAttendanceSheet(flockId)) return;
         // No roster in memory (the read failed, or the screen never loaded one): fetch it
         // and try once more, so the night's attendance is not silently skipped.

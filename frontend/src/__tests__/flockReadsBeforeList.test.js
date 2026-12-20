@@ -148,6 +148,7 @@ function app({ flocks = [], screen = 'chatDetail' } = {}) {
     setFlocks,
     normalizeVotes: H.normalizeVotes,
     meRef,
+    voteWritesRef: { current: new Map() },
   });
   const noteRowlessRead = run(`${callback('noteRowlessRead')}\nreturn noteRowlessRead;`, {
     useCallback: (fn) => fn,

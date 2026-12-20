@@ -7,11 +7,6 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8');
 const profile = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ProfileSettings.js'), 'utf8');
 const chatList = fs.readFileSync(path.join(__dirname, '..', 'screens', 'ChatListScreen.js'), 'utf8');
 
-test('a reload keeps the members, votes and messages this session already read', () => {
-  expect(app).toMatch(/const fresh = mapped\.filter\(f => f\.memberStatus === 'accepted'\);\s*setFlocks\(prev => fresh\.map\(\(f\) => \{/);
-  expect(app).toMatch(/votes: old\.votes && old\.votes\.length \? old\.votes : f\.votes,/);
-});
-
 test('card times are dated past this week, on load and on update', () => {
   expect(app).toMatch(/time: formatEventTime\(f\.event_time\),/);
   expect(app).toMatch(/time: data\.event_time \? formatEventTime\(data\.event_time\) : f\.time,/);

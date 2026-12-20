@@ -22,6 +22,7 @@ import { isNativeShell } from '../lib/nativeShell';
 import { clearFlockDrafts } from '../lib/flockDrafts';
 // A Google photo link in a reply is read as no avatar (lib/avatarImage.js). See parseBody.
 import { withoutGooglePhotoLinks } from '../lib/avatarImage';
+import { changesTo, noteChange, readUntilQuiet } from '../lib/readUntilQuiet';
 
 // api.flockcorp.com, because school and work filters block *.railway.app. The old domain still
 // answers, for older builds. The Apple sign-in redirectURI keeps it too: that exact URI is
@@ -982,14 +983,21 @@ export function userMessage(err, fallback) {
 // An error marked `notSent` is one whose request the server cannot have acted on: it never left
 // this device, or was turned away unread (lib/sosFailure.js rests on it).
 async function request(endpoint, options = {}) {
+  const { changes = [], ...sent } = options;
   const trip = { out: false };
   try {
-    return await makeRequest(endpoint, options, trip);
+    return await makeRequest(endpoint, sent, trip);
   } catch (err) {
     if (!trip.out && err && typeof err === 'object') err.notSent = true;
     throw err;
+  } finally {
+    changes.forEach(noteChange);
   }
 }
+
+// A list that changed while its answer was on the way is read again: the answer can be from
+// before, and drawing it undid what the person had just done.
+const readList = (list, endpoint) => readUntilQuiet(() => request(endpoint), () => changesTo(list));
 
 async function makeRequest(endpoint, options, trip) {
   const { timeout, retry, account, ...fetchOptions } = options;
@@ -1156,15 +1164,15 @@ export async function reportContent({ contentType, contentId, reportedUserId, re
 }
 
 export async function blockUser(userId) {
-  return request(`/api/blocks/${userId}`, { method: 'POST' });
+  return request(`/api/blocks/${userId}`, { method: 'POST', changes: ['blocks', 'dms'] });
 }
 
 export async function unblockUser(userId) {
-  return request(`/api/blocks/${userId}`, { method: 'DELETE' });
+  return request(`/api/blocks/${userId}`, { method: 'DELETE', changes: ['blocks', 'dms'] });
 }
 
 export async function getBlockedUsers() {
-  return request('/api/blocks');
+  return readList('blocks', '/api/blocks');
 }
 
 // Permanently delete the signed-in user's account (Apple Guideline 5.1.1(v)).
@@ -1421,6 +1429,7 @@ export async function joinFlockByInviteToken(token, guestToken) {
   // ignores anything else.
   const data = await request(`/api/guest/${encodeURIComponent(token)}/join`, {
     method: 'POST',
+    changes: ['plans'],
     ...(guestToken ? { body: JSON.stringify({ guestToken }) } : {}),
   });
   track('invite_link_joined', { already_member: data?.joined === false });
@@ -1633,29 +1642,29 @@ export async function requestVenueVerification() {
 
 // Venue dashboard CRUD
 export async function getVenuePromotions() {
-  return request('/api/venue-dashboard/promotions');
+  return readList('promotions', '/api/venue-dashboard/promotions');
 }
 export async function createVenuePromotion(data) {
-  return request('/api/venue-dashboard/promotions', { method: 'POST', body: JSON.stringify(data) });
+  return request('/api/venue-dashboard/promotions', { method: 'POST', changes: ['promotions'], body: JSON.stringify(data) });
 }
 export async function updateVenuePromotion(id, data) {
-  return request(`/api/venue-dashboard/promotions/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  return request(`/api/venue-dashboard/promotions/${id}`, { method: 'PUT', changes: ['promotions'], body: JSON.stringify(data) });
 }
 export async function deleteVenuePromotion(id) {
-  return request(`/api/venue-dashboard/promotions/${id}`, { method: 'DELETE' });
+  return request(`/api/venue-dashboard/promotions/${id}`, { method: 'DELETE', changes: ['promotions'] });
 }
 
 export async function getVenueEvents() {
-  return request('/api/venue-dashboard/events');
+  return readList('venueEvents', '/api/venue-dashboard/events');
 }
 export async function createVenueEvent(data) {
-  return request('/api/venue-dashboard/events', { method: 'POST', body: JSON.stringify(data) });
+  return request('/api/venue-dashboard/events', { method: 'POST', changes: ['venueEvents'], body: JSON.stringify(data) });
 }
 export async function updateVenueEvent(id, data) {
-  return request(`/api/venue-dashboard/events/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  return request(`/api/venue-dashboard/events/${id}`, { method: 'PUT', changes: ['venueEvents'], body: JSON.stringify(data) });
 }
 export async function deleteVenueEvent(id) {
-  return request(`/api/venue-dashboard/events/${id}`, { method: 'DELETE' });
+  return request(`/api/venue-dashboard/events/${id}`, { method: 'DELETE', changes: ['venueEvents'] });
 }
 
 export async function getIncomingFlocks() {
@@ -1664,10 +1673,10 @@ export async function getIncomingFlocks() {
 
 // `before` is the previous page's nextBefore, for the page below it.
 export async function getVenueReviews(before) {
-  return request(`/api/venue-dashboard/reviews${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+  return readList('venueReviews', `/api/venue-dashboard/reviews${before ? `?before=${encodeURIComponent(before)}` : ''}`);
 }
 export async function replyToReview(id, reply) {
-  return request(`/api/venue-dashboard/reviews/${id}/reply`, { method: 'POST', body: JSON.stringify({ reply }) });
+  return request(`/api/venue-dashboard/reviews/${id}/reply`, { method: 'POST', changes: ['venueReviews'], body: JSON.stringify({ reply }) });
 }
 export async function submitVenueReview(googlePlaceId, rating, text) {
   return request('/api/venue-dashboard/submit-review', { method: 'POST', body: JSON.stringify({ googlePlaceId, rating, text }) });
@@ -1725,7 +1734,7 @@ export async function getUserCard(id) {
 
 // Flocks
 export async function getFlocks() {
-  return request('/api/flocks');
+  return readList('plans', '/api/flocks');
 }
 
 export async function getFlock(id) {
@@ -1735,6 +1744,7 @@ export async function getFlock(id) {
 export async function createFlock({ name, venue_name, venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url, event_time, invited_user_ids, budget_enabled, budget_context, ghost_mode_enabled }) {
   const data = await request('/api/flocks', {
     method: 'POST',
+    changes: ['plans'],
     body: JSON.stringify({ name, venue_name, venue_address, venue_id, venue_latitude, venue_longitude, venue_rating, venue_photo_url, event_time, invited_user_ids, budget_enabled, budget_context, ghost_mode_enabled }),
   });
   track('flock_created', { has_venue: !!venue_name, invited_count: invited_user_ids?.length || 0 });
@@ -1750,6 +1760,7 @@ export async function getFlockHistory() {
 export async function rerunFlock(id, { event_time } = {}) {
   const data = await request(`/api/flocks/${id}/rerun`, {
     method: 'POST',
+    changes: ['plans'],
     body: JSON.stringify({ event_time }),
   });
   track('flock_rerun', {});
@@ -1774,6 +1785,7 @@ function withoutNullish(obj) {
 export async function saveFlockVenue(flockId, venue = {}) {
   return request(`/api/flocks/${flockId}`, {
     method: 'PUT',
+    changes: ['plans'],
     body: JSON.stringify(withoutNullish({
       venue_name: venue.name,
       venue_address: venue.addr,
@@ -1792,6 +1804,7 @@ export async function saveFlockVenue(flockId, venue = {}) {
 export async function setFlockEventTime(flockId, eventTime) {
   return request(`/api/flocks/${flockId}`, {
     method: 'PUT',
+    changes: ['plans'],
     body: JSON.stringify({ event_time: eventTime }),
   });
 }
@@ -1822,6 +1835,7 @@ export async function setFlockStatus(flockId, status) {
   }
   const data = await request(`/api/flocks/${flockId}`, {
     method: 'PUT',
+    changes: ['plans'],
     body: JSON.stringify({ status }),
   });
   track('flock_status_set', { status });
@@ -1829,7 +1843,7 @@ export async function setFlockStatus(flockId, status) {
 }
 
 export async function leaveFlock(id) {
-  return request(`/api/flocks/${id}/leave`, { method: 'POST' });
+  return request(`/api/flocks/${id}/leave`, { method: 'POST', changes: ['plans'] });
 }
 
 // A count and nothing else.
@@ -1847,6 +1861,7 @@ export async function acceptFlockInvite(flockId, guestTokens) {
   const carried = Array.isArray(guestTokens) ? guestTokens.filter((t) => typeof t === 'string' && t) : [];
   const data = await request(`/api/flocks/${flockId}/join`, {
     method: 'POST',
+    changes: ['plans'],
     ...(carried.length > 0 ? { body: JSON.stringify({ guestTokens: carried }) } : {}),
   });
   track('flock_rsvp', { response: 'yes', surface: 'member' });
@@ -1854,7 +1869,7 @@ export async function acceptFlockInvite(flockId, guestTokens) {
 }
 
 export async function declineFlockInvite(flockId) {
-  const data = await request(`/api/flocks/${flockId}/decline`, { method: 'POST' });
+  const data = await request(`/api/flocks/${flockId}/decline`, { method: 'POST', changes: ['plans'] });
   track('flock_rsvp', { response: 'no', surface: 'member' });
   return data;
 }
@@ -1957,13 +1972,14 @@ export async function revokeAdminKey(id) {
 // Venue votes — member votes carry voter identities, guest-link votes are
 // folded in as guest_count only.
 export async function getFlockVotes(flockId) {
-  return request(`/api/flocks/${flockId}/votes`);
+  return readList(`votes:${flockId}`, `/api/flocks/${flockId}/votes`);
 }
 
 // Does the mechanic the product is named for get used?
 export async function voteForVenue(flockId, venueName, venueId) {
   const data = await request(`/api/flocks/${flockId}/vote`, {
     method: 'POST',
+    changes: ['plans', `votes:${flockId}`],
     body: JSON.stringify({ venue_name: venueName, venue_id: venueId || undefined }),
   });
   track('venue_vote_cast', { surface: 'member' });
@@ -1971,7 +1987,7 @@ export async function voteForVenue(flockId, venueName, venueId) {
 }
 
 export async function clearVenueVote(flockId) {
-  return request(`/api/flocks/${flockId}/vote`, { method: 'DELETE' });
+  return request(`/api/flocks/${flockId}/vote`, { method: 'DELETE', changes: ['plans', `votes:${flockId}`] });
 }
 
 // Messages. `before` is the same message-id cursor the DM read uses; see the
@@ -2008,7 +2024,7 @@ export async function unsendFlockMessage(flockId, messageId) {
 }
 
 export async function unsendDm(messageId) {
-  return request(`/api/dm/messages/${messageId}`, { method: 'DELETE' });
+  return request(`/api/dm/messages/${messageId}`, { method: 'DELETE', changes: ['dms'] });
 }
 
 // Advance this member's flock read cursor (migration 056). Monotonic on the
@@ -2016,6 +2032,7 @@ export async function unsendDm(messageId) {
 export async function markFlockRead(flockId, lastMessageId) {
   return request(`/api/flocks/${flockId}/read`, {
     method: 'PUT',
+    changes: ['plans'],
     body: JSON.stringify({ lastMessageId }),
   });
 }
@@ -2087,7 +2104,7 @@ export async function removeReaction(messageId, emoji) {
 
 // DMs
 export async function getDMConversations() {
-  return request('/api/dm');
+  return readList('dms', '/api/dm');
 }
 
 /**
@@ -2146,7 +2163,8 @@ export function dropBootReads() {
 // conversation. Same cursor on the flock-message twin below.
 export async function getDMs(userId, { before } = {}) {
   const q = before ? `?before=${encodeURIComponent(before)}` : '';
-  return request(`/api/dm/${userId}${q}`);
+  // Reading a thread marks it read on the server, so the list changes with it.
+  return request(`/api/dm/${userId}${q}`, { changes: ['dms'] });
 }
 
 // The DM twin already forwarded `image_url`; the rest of the body is normalised to match
@@ -2154,6 +2172,7 @@ export async function getDMs(userId, { before } = {}) {
 export async function sendDM(userId, text, opts = {}) {
   const sent = await request(`/api/dm/${userId}`, {
     method: 'POST',
+    changes: ['dms'],
     timeout: opts.image_url ? UPLOAD_TIMEOUT_MS : undefined,
     body: JSON.stringify({
       message_text: text || '',
@@ -2177,7 +2196,7 @@ export async function sendDM(userId, text, opts = {}) {
 // when the screen opened. The badge came back on the next reload for a message
 // the user had watched land. App.js calls this per arriving message now.
 export async function markDmRead(messageId) {
-  return request(`/api/dm/${messageId}/read`, { method: 'PUT' });
+  return request(`/api/dm/${messageId}/read`, { method: 'PUT', changes: ['dms'] });
 }
 
 // The DM half of the opened receipt.
@@ -2200,6 +2219,7 @@ export async function removeDmReaction(dmId, emoji) {
 export async function pinDmVenue(userId, v) {
   return request(`/api/dm/${userId}/pinned-venue`, {
     method: 'PUT',
+    changes: [`dm:${userId}`],
     body: JSON.stringify({
       venue_name: v.name,
       venue_address: v.addr || undefined,
@@ -2213,18 +2233,18 @@ export async function pinDmVenue(userId, v) {
 /* dm_pinned_venues upserts on the pair, so a pin could be replaced forever and never
    cleared. */
 export async function unpinDmVenue(userId) {
-  return request(`/api/dm/${userId}/pinned-venue`, { method: 'DELETE' });
+  return request(`/api/dm/${userId}/pinned-venue`, { method: 'DELETE', changes: [`dm:${userId}`] });
 }
 
 export async function getDmVenueVotes(userId) {
-  return request(`/api/dm/${userId}/venue-votes`);
+  return readList(`dm:${userId}`, `/api/dm/${userId}/venue-votes`);
 }
 
 // The REST fallback for a DM venue vote; App.js casts over the socket (socket.js dmVoteVenue). Both
 // report venue_vote_cast with surface 'dm', and never the venue's name or place id: an event
 // carrying those would say where a person is going tonight.
 export async function voteDmVenue(userId, venueName, venueId) {
-  const data = await request(`/api/dm/${userId}/venue-votes`, { method: 'POST', body: JSON.stringify({ venue_name: venueName, venue_id: venueId }) });
+  const data = await request(`/api/dm/${userId}/venue-votes`, { method: 'POST', changes: [`dm:${userId}`], body: JSON.stringify({ venue_name: venueName, venue_id: venueId }) });
   track('venue_vote_cast', { surface: 'dm' });
   return data;
 }
@@ -2239,7 +2259,7 @@ export function trackDmVenueVote() {
 }
 
 export async function getDmPinnedVenue(userId) {
-  return request(`/api/dm/${userId}/pinned-venue`);
+  return readList(`dm:${userId}`, `/api/dm/${userId}/pinned-venue`);
 }
 
 // Resolve relative photo URLs to full backend URLs
@@ -2504,12 +2524,13 @@ export async function getStories() {
 
 // Safety
 export async function getTrustedContacts() {
-  return request('/api/safety/contacts');
+  return readList('contacts', '/api/safety/contacts');
 }
 
 export async function addTrustedContact({ name, phone, email, relationship }) {
   return request('/api/safety/contacts', {
     method: 'POST',
+    changes: ['contacts'],
     body: JSON.stringify({ name, phone, email, relationship }),
   });
 }
@@ -2517,12 +2538,13 @@ export async function addTrustedContact({ name, phone, email, relationship }) {
 export async function updateTrustedContact(id, { name, phone, email, relationship }) {
   return request(`/api/safety/contacts/${id}`, {
     method: 'PUT',
+    changes: ['contacts'],
     body: JSON.stringify({ name, phone, email, relationship }),
   });
 }
 
 export async function deleteTrustedContact(id) {
-  return request(`/api/safety/contacts/${id}`, { method: 'DELETE' });
+  return request(`/api/safety/contacts/${id}`, { method: 'DELETE', changes: ['contacts'] });
 }
 
 // Safety endpoints get double the default leash.
@@ -2623,6 +2645,7 @@ export async function getWeather(lat, lon) {
 export async function submitBudget(flockId, { amount, skipped }) {
   const data = await request(`/api/budget/${flockId}/submit`, {
     method: 'POST',
+    changes: ['plans', `money:${flockId}`],
     body: JSON.stringify({ amount, skipped }),
   });
   track('budget_submitted', { skipped: !!skipped });
@@ -2630,7 +2653,7 @@ export async function submitBudget(flockId, { amount, skipped }) {
 }
 
 export async function getBudgetStatus(flockId) {
-  return request(`/api/budget/${flockId}`);
+  return readList(`money:${flockId}`, `/api/budget/${flockId}`);
 }
 
 // Answers { reconfirmed, count, total, deadline }.
@@ -2642,11 +2665,11 @@ export async function reconfirmFlock(flockId) {
 // answer is deleted and the lock comes off, so the next number the group sees
 // is a first publication. The only privacy-safe way off a settled number.
 export async function resetBudget(flockId) {
-  return request(`/api/budget/${flockId}/reset`, { method: 'POST' });
+  return request(`/api/budget/${flockId}/reset`, { method: 'POST', changes: ['plans', `money:${flockId}`] });
 }
 
 export async function lockBudget(flockId) {
-  return request(`/api/budget/${flockId}/lock`, { method: 'POST' });
+  return request(`/api/budget/${flockId}/lock`, { method: 'POST', changes: ['plans', `money:${flockId}`] });
 }
 
 export async function sendBudgetReminder(flockId) {
@@ -2657,20 +2680,21 @@ export async function sendBudgetReminder(flockId) {
 export async function createBillSplit(flockId, { totalAmount, tipPercent, splitType, paidBy, customShares }) {
   return request(`/api/billing/${flockId}/create`, {
     method: 'POST',
+    changes: ['plans', `money:${flockId}`],
     body: JSON.stringify({ totalAmount, tipPercent, splitType, paidBy, customShares }),
   });
 }
 
 export async function getBillSplit(flockId) {
-  return request(`/api/billing/${flockId}`);
+  return readList(`money:${flockId}`, `/api/billing/${flockId}`);
 }
 
 export async function settleShare(flockId) {
-  return request(`/api/billing/${flockId}/settle`, { method: 'POST' });
+  return request(`/api/billing/${flockId}/settle`, { method: 'POST', changes: ['plans', `money:${flockId}`] });
 }
 
 export async function unsettleShare(flockId) {
-  return request(`/api/billing/${flockId}/unsettle`, { method: 'POST' });
+  return request(`/api/billing/${flockId}/unsettle`, { method: 'POST', changes: ['plans', `money:${flockId}`] });
 }
 
 // The payer's one-tap nudge to everyone whose share is still unsettled. The
@@ -2681,7 +2705,7 @@ export async function sendBillReminder(flockId) {
 }
 
 export async function ghostCommit(flockId) {
-  return request(`/api/billing/${flockId}/ghost-commit`, { method: 'POST' });
+  return request(`/api/billing/${flockId}/ghost-commit`, { method: 'POST', changes: [`money:${flockId}`] });
 }
 
 // Payment Methods (multi-provider)

@@ -30,6 +30,16 @@ test('the pins and the receipt roster the history read put on a plan survive a l
   expect(out.readers).toBe(READERS);
 });
 
+test('a reload keeps the members, votes and messages this session already read', () => {
+  const held = [{ id: 1, name: 'Saturday', members: [{ id: 6 }], votes: [{ venue: 'Copper Finch' }], messages: [{ id: 41 }] }];
+  const [out, added] = loadFlocksMerge()(held, [
+    { id: 1, name: 'Sunday', members: [], votes: [], messages: [] },
+    { id: 2, name: 'Monday', members: [], votes: [], messages: [] },
+  ]);
+  expect(out).toMatchObject({ ...held[0], name: 'Sunday' });
+  expect(added).toEqual({ id: 2, name: 'Monday', members: [], votes: [], messages: [] });
+});
+
 test('a plan this session never read the history of comes through without either', () => {
   const merge = loadFlocksMerge();
   const held = [{ id: 1, name: 'Saturday', members: [], votes: [], messages: [] }];
