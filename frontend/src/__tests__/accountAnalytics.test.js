@@ -393,6 +393,27 @@ describe('an explicit yes from the website\'s bar', () => {
     expect(mockPosthog.init.mock.calls[0][1]).toBe(index.POSTHOG_PRIVACY_CONFIG);
     expect(mockPosthog.identify).toHaveBeenCalledWith('42');
   });
+
+  test('taken back in another tab, it leaves nothing on the device, and the account\'s own setting still decides', async () => {
+    localStorage.setItem('flock_analytics_consent', 'yes');
+    const { api, consent } = await boot();
+    await signIn(api, 42);
+    localStorage.setItem(`ph_${KEY}_posthog`, '{"distinct_id":"42"}');
+    clearSdk();
+
+    consent.setConsent('no');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'flock_analytics_consent' }));
+    await flushAll();
+
+    // Every page this file has booted hears it, so more than once; the choice itself is untouched.
+    expect(mockPosthog.set_config).toHaveBeenCalled();
+    mockPosthog.set_config.mock.calls.forEach((call) => expect(call).toEqual([{ persistence: 'memory' }]));
+    expect(mockPosthog.reset).not.toHaveBeenCalled();
+    expect(localStorage.getItem(`ph_${KEY}_posthog`)).toBeNull();
+    api.trackScreenView('home');
+    await flushAll();
+    expect(captured()).toContain('screen_viewed');
+  });
 });
 
 describe('the Settings switch', () => {

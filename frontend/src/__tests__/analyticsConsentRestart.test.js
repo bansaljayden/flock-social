@@ -167,6 +167,7 @@ describe('changing the answer on the website', () => {
     const starting = index.startAnalytics();
     consent.setConsent('no');
     await Promise.all([starting, index.onBarAnswer('no', 'yes')]);
+    expect(mockPosthog.init).not.toHaveBeenCalled();
     expect(mockPosthog.opt_in_capturing).not.toHaveBeenCalled();
     expect(mockPosthog.set_config.mock.calls).toEqual([[{ persistence: 'memory', opt_out_capturing_by_default: true }]]);
   });
@@ -177,6 +178,38 @@ describe('changing the answer on the website', () => {
     await flushAll();
     Object.values(mockPosthog).forEach((fn) => expect(fn).not.toHaveBeenCalled());
   });
+});
+
+test('an answer given in another tab holds in this one', async () => {
+  const KEPT = 'ph_phc_consent_restart_test_posthog';
+  const elsewhere = async (answer, key = 'flock_analytics_consent') => {
+    clearMocks();
+    if (answer) consent.setConsent(answer);
+    else localStorage.removeItem('flock_analytics_consent');
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+    await flushAll();
+  };
+
+  await elsewhere('yes');
+  expect(mockPosthog.init).toHaveBeenCalledTimes(1);
+  // As on a tap here: anonymous page views, for nobody by name.
+  expect(mockPosthog.identify).not.toHaveBeenCalled();
+
+  localStorage.setItem(KEPT, '{"distinct_id":"visitor-1"}');
+  await elsewhere('no');
+  expect(mockPosthog.reset).toHaveBeenCalledWith(true);
+  expect(mockPosthog.set_config).toHaveBeenCalledWith({ persistence: 'memory', opt_out_capturing_by_default: true });
+  expect(localStorage.getItem(KEPT)).toBeNull();
+
+  // Already off here, so there is nothing to load or undo.
+  await elsewhere('no');
+  await elsewhere('yes', 'flock-theme');
+  Object.values(mockPosthog).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+
+  // Site data cleared, or a sign-out there: unset is not a yes.
+  await elsewhere('yes');
+  await elsewhere(null, null);
+  expect(mockPosthog.reset).toHaveBeenCalledWith(true);
 });
 
 test('a start that finds capture already on leaves it alone', async () => {

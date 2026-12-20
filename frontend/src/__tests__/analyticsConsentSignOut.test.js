@@ -336,8 +336,8 @@ describe('a yes given after sign-in names the account', () => {
     expect(body).toContain('if (!hasAnalyticsConsent()) return;');
     expect(body).toMatch(/started\s*\n\s*\.then\(\(\) => import\('\.\/services\/api'\)\)\s*\n\s*\.then\(\(api\) => api\.identifySignedInUser\(\)\)/);
     // Registered for every route but the app's.
-    expect(INDEX).toMatch(/\} else \{\s*\n\s*onConsentChange\(startAnalyticsForReturningYes\);/);
+    expect(INDEX).toMatch(/\} else \{\s*\n\s*onConsentChange\(\(answer, elsewhere\) => \(elsewhere \? onAnswerElsewhere\(answer\) : startAnalyticsForReturningYes\(\)\)\);/);
     // And startAnalytics hands back the promise it waits on.
-    expect(INDEX).toMatch(/return initPostHog\(true\)\.then\(\(posthog\) => \{/);
+    expect(INDEX).toMatch(/return initPostHog\(true, hasAnalyticsConsent\)\.then\(\(posthog\) => \{/);
   });
 });

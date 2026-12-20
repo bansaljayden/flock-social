@@ -14,7 +14,7 @@ import { SessionBootSkeleton } from './components/ui/Skeleton';
 // signed-in account's own setting decides (followAccountForAnalytics below).
 import ConsentBanner from './components/ConsentBanner';
 import HashLanding from './website/hashLanding';
-import { hasAnalyticsConsent, onConsentChange, followAccountForAnalytics } from './services/analyticsConsent';
+import { hasAnalyticsConsent, onConsentChange, followOtherTabs, followAccountForAnalytics } from './services/analyticsConsent';
 import { detectNativeShell } from './lib/nativeShell';
 // Bearer tokens and live coordinates are scrubbed from every analytics and error payload
 // that leaves the device.
@@ -178,9 +178,10 @@ const analyticsEnabled = !!process.env.REACT_APP_POSTHOG_KEY && (
 );
 
 /* PostHog loads only when something below starts it, never on page load: a visitor to the website
-   sends nothing before a yes. */
-function initPostHog(deviceStorage) {
+   sends nothing before a yes, and a no that came while it was loading stands. */
+function initPostHog(deviceStorage, stillWanted = () => true) {
   return import('posthog-js').then(({ default: posthog }) => {
+    if (!stillWanted()) return null;
     posthog.init(process.env.REACT_APP_POSTHOG_KEY, deviceStorage ? POSTHOG_PRIVACY_CONFIG : POSTHOG_SIGNED_IN_CONFIG);
     return posthog;
   });
@@ -195,15 +196,16 @@ function switchOff(posthog) {
   });
 }
 
+let startedHere = false;
 let switchedOffHere = false;
 
 export function startAnalytics() {
   if (!analyticsEnabled || !hasAnalyticsConsent()) return;
   // Returned so a caller can wait for init before anything else reaches the
   // SDK. A call that lands before init is dropped (services/api.js).
-  return initPostHog(true).then((posthog) => {
-    // A no that came while the SDK was loading stands.
-    if (!hasAnalyticsConsent()) return;
+  return initPostHog(true, hasAnalyticsConsent).then((posthog) => {
+    if (!posthog) return;
+    startedHere = true;
     // init does nothing the second time, so a yes after a no on one page undoes switchOff here.
     if (switchedOffHere) {
       switchedOffHere = false;
@@ -220,11 +222,17 @@ export function startAnalytics() {
 export function onBarAnswer(answer, before) {
   if (answer === 'yes') return startAnalytics();
   if (!analyticsEnabled || before !== 'yes') return undefined;
+  startedHere = false;
   switchedOffHere = true;
   return import('posthog-js')
     .then(({ default: posthog }) => switchOff(posthog))
     .catch(() => { /* analytics is never load-bearing */ })
     .then(() => clearPostHogStorage());
+}
+
+/* The website's answer, given in another tab. */
+function onAnswerElsewhere(answer) {
+  if (answer === 'yes' || startedHere) onBarAnswer(answer, 'yes');
 }
 
 /* A yes that comes back with its own account, on the website's own pages. Ending a session takes
@@ -307,6 +315,19 @@ function stopAccountAnalytics() {
   accountPostHog = accountPostHog.then((posthog) => {
     try {
       if (posthog) switchOff(posthog);
+    } catch { /* analytics is never load-bearing */ }
+    clearPostHogStorage();
+    return posthog;
+  });
+}
+
+/* The website's yes, taken back in another tab: the account's own setting still decides whether
+   PostHog runs here, and it keeps nothing on the device from now on. */
+function keepNothingHere() {
+  if (!accountPostHog) return;
+  accountPostHog = accountPostHog.then((posthog) => {
+    try {
+      if (posthog) posthog.set_config({ persistence: POSTHOG_SIGNED_IN_CONFIG.persistence });
     } catch { /* analytics is never load-bearing */ }
     clearPostHogStorage();
     return posthog;
@@ -841,10 +862,12 @@ if (appMounted) {
     start: startAccountAnalytics,
     stop: stopAccountAnalytics,
   });
+  onConsentChange((answer, elsewhere) => { if (elsewhere && answer !== 'yes') keepNothingHere(); });
 } else {
-  onConsentChange(startAnalyticsForReturningYes);
+  onConsentChange((answer, elsewhere) => (elsewhere ? onAnswerElsewhere(answer) : startAnalyticsForReturningYes()));
   if (hasAnalyticsConsent()) afterLoad(startAnalytics);
 }
+followOtherTabs();
 
 const rootEl = document.getElementById('root');
 const root = ReactDOM.createRoot(rootEl);
