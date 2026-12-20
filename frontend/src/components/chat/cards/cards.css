@@ -136,8 +136,8 @@
   justify-content: center;
 }
 
-/* One line. The category takes what the rest leaves, shortened; with less than a word's room it
-   wraps out of sight whole. */
+/* One line. What does not fit wraps out of sight whole, last first; only the category is ever
+   shortened. */
 .chat-venue-facts {
   display: flex;
   flex-wrap: wrap;
@@ -155,6 +155,13 @@
   flex: 1 1 56px;
   min-width: 0;
   max-width: max-content;
+}
+
+/* A 320 wide phone has room for the votes or for the count of reviews, not both. */
+@media (max-width: 359px) {
+  .chat-venue-reviews {
+    display: none;
+  }
 }
 
 /* The crowd reading, as a ring that fills with the capacity in the middle. */

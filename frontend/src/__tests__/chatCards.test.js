@@ -1111,6 +1111,19 @@ describe('VenueCardRow', () => {
     expect(screen.getByText('Sushi restaurant')).toBeTruthy();
   });
 
+  test('the votes come straight after the rating, so a narrow card drops the price or the category first', () => {
+    const { container } = render(
+      <VenueCardRow
+        venue={{ ...venue, rating: 4.6, user_ratings_total: 12840, price_level: 4, category: 'bar' }}
+        count={12}
+        onAction={() => {}}
+      />
+    );
+    expect([...container.querySelectorAll('.chat-venue-fact')].map(textOf))
+      .toEqual(['4.6(12,840)', '·12 votes', '·$$$$', '·Bar']);
+    expect(readCard('cards.css')).toMatch(/@media \(max-width: 359px\) \{\s*\.chat-venue-reviews \{\s*display: none;/);
+  });
+
   test('a category that is a LIST becomes its first item, not a cut word', () => {
     /* Most venues reach this from categorizeVenue, which answers from a short closed set
        and always fitted. */

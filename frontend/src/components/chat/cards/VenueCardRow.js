@@ -115,8 +115,8 @@ export default function VenueCardRow({
      instead of leaving a separator with nothing on one side of it. */
   const meta = [];
   if (ratingValue !== null) meta.push('rating');
-  if (priceValue !== null) meta.push('price');
   if (tally !== null) meta.push('tally');
+  if (priceValue !== null) meta.push('price');
   if (category !== null) meta.push('category');
 
   const actionWord = isDm
@@ -190,7 +190,7 @@ export default function VenueCardRow({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                     {Icons.starFilled('var(--accent-amber-text)', 11)}
                     <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{ratingValue}</span>
-                    {reviews !== null && <span>({reviews.toLocaleString()})</span>}
+                    {reviews !== null && <span className="chat-venue-reviews">({reviews.toLocaleString()})</span>}
                   </span>
                 )}
                 {kind === 'price' && <span>{priceValue}</span>}
