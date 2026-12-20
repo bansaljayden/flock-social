@@ -44,7 +44,7 @@ test('prepare_features pins the exporter\'s exact 48-column contract', () => {
   assert.equal(exported.length, 48);
   assert.ok(exported.includes('venue_id') && exported.includes('label_provenance'),
     'venue_id drives baseline smoothing and label_provenance drives the vendor-forecast ' +
-    'sample weight — the 40-column pre-round-10 export lacked both');
+    'sample weight — the old 40-column export lacked both');
 });
 
 test('the contract is enforced on BOTH csvs before any feature is built', () => {

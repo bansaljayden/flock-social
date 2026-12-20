@@ -516,7 +516,7 @@ test('the socket handshake derives the client address the same way Express does'
   assert.match(fn[0], /hops\[hops\.length - 1\]/,
     'socketClientIp no longer takes the LAST forwarded hop. Taking the first is taking the one the '
     + 'client wrote; taking none is putting every user behind Railway\'s proxy into one 10-per-minute '
-    + 'bucket, which is the round-9 bug where one reconnect loop locked everybody out.');
+    + 'bucket, where one reconnect loop locks everybody out.');
 });
 
 // ── 7. Every row has to actually say something ──────────────────────────────

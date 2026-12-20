@@ -1192,14 +1192,13 @@ model no longer trains on rows it will never serve.
 ## How to run a retrain
 
 > **The runbook used to start at `prepare_features.py`.** That was the single
-> most expensive line in this document: the checked-in CSVs were a 40-column
-> pre-round-10 export, `prepare_features.py` degraded silently on them, and
+> most expensive line in this document: the checked-in CSVs were an old
+> 40-column export, `prepare_features.py` degraded silently on them, and
 > three shipped fixes (baseline smoothing, vendor-forecast weighting, the
 > leave-one-out baseline) never reached an artifact. **A retrain starts at the
 > export.** `prepare_features.py` now refuses a CSV that is not the current
-> 48-column shape (44 until an earlier change appended `events_observed`, 45 until
-> migration 094 appended the three live-answer columns), so this
-> cannot recur silently, but do not try.
+> 48-column shape (44 before `events_observed`, 45 before migration 094's
+> three live-answer columns), so this cannot recur silently, but do not try.
 
 For the October 2026 run use the command block in "The mid-October 2026
 retrain" above; it is this procedure with that run's settings filled in.
@@ -1266,7 +1265,7 @@ It fails loud instead of degrading. Each of these used to be a silent skip:
 
 | It stops when | Because |
 |---|---|
-| the CSV is not the 48-column export | `venue_id` drives baseline smoothing, `label_provenance` drives the vendor-forecast weight; without them both were skipped in silence. An earlier change appended `label_source` and `vendor_forecast_pct` as CARRIED columns (validated and pickled, never features) — a CSV without them would still train, which is why their absence has to be an error: it means the file predates the exporter |
+| the CSV is not the 48-column export | `venue_id` drives baseline smoothing, `label_provenance` drives the vendor-forecast weight; without them both were skipped in silence. `label_source` and `vendor_forecast_pct` are CARRIED columns (validated and pickled, never features) — a CSV without them would still train, which is why their absence has to be an error: it means the file predates the exporter |
 | `label_source` carries a value outside `{live, forecast}`, or `label_provenance` is not what `(is_realtime, label_source)` implies, or a `forecast` row disagrees with its own `vendor_forecast_pct` | the derived column is a pure function of the raw one, so the two check each other; a mismatch means a row rejoins the weight-1.0 pool as `unknown` with nothing said |
 | a weather description is not in `WEATHER_DESCRIPTION_CODES` | guessing a group is inventing data — add the OpenWeatherMap id |
 | no `weather_condition_code` survives recovery | all ten `weather_*` features would be constant again |
@@ -1409,7 +1408,7 @@ as `ship_gate.realtime_unfiltered_diagnostic`.
 > Do not hardcode any incumbent number in this document. Re-run the incumbent on
 > the same holdout every time and compare within that run.
 
-`quick_eval.py` is no longer advisory. It writes
+**`quick_eval.py` is not advisory.** It writes
 `ship_gate.overall_pass` from the realtime-only holdout slice, and
 `mlPredictor.init()` refuses to load an artifact whose gate fails — the backend
 serves the rule engine instead and logs why at startup. So:
@@ -1563,12 +1562,11 @@ Left open in that pass and **closed on 2026-08-16**: the `category_baseline` /
 fits both on the whole training frame and applies them to it, so a city
 `train_model.py` later holds out had already built the cells its own rows are
 scored against. It made `training_metrics` optimistic; it never touched the
-ship gate, whose holdout cities contribute to neither map. An earlier change attempted
-the fix, measured it, and rejected the cheap formulation (numbers under
-"Category baselines" below), and shipped the raw material instead: `features_train.pkl` carries
+ship gate, whose holdout cities contribute to neither map. The cheap fix was measured and rejected (numbers
+under "Category baselines" below), and the raw material shipped instead: `features_train.pkl` carries
 `category_cell_stats`, so the correct per-fold refit is a subtraction inside
-the fold loop rather than a second pass over the CSV. An earlier change consumed it, and
-found on the way that the statistics had to be fitted on the pre-filter frame
+the fold loop rather than a second pass over the CSV. That refit is in, and
+the statistics had to be fitted on the pre-filter frame
 or the correction would be swamped by a population confound fifty-four times
 its size. `known_residual_leak` stays as a key and now reads CLOSED FOR THE
 REPORTED METRICS, naming what remains by design; `corpus_contract

@@ -86,9 +86,7 @@ appId: com.flockcorp.flock
           file: dismiss-consent.yaml
       # Leaves a line in the debug log naming what the swipe revealed. The
       # button carries its label as an accessibility label and NOT as text
-      # (hierarchy at build 34: accessibilityText=Sign in, text=None), which is
-      # the same rule AUDIT-2026-09-01.md records for aria-labels; Maestro
-      # matches it either way.
+      # (accessibilityText=Sign in, text=None). Maestro matches it either way.
       - assertVisible:
           text: "Sign in"
           optional: true

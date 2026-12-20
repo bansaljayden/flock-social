@@ -395,7 +395,7 @@ test('a stored vendor forecast reaches the CSV, and a NULL one arrives empty', a
   assert.equal(forecast.vendor_forecast_pct, forecast.busyness_pct,
     "on a forecast row the two are one number by construction — this is the invariant " +
     "that makes a 'live' claim falsifiable, because a 'live' row that always agreed " +
-    'with its own counterfactual would expose a repeat of the round-19 bug at once');
+    'with its own counterfactual would expose a mislabelled forecast at once');
 
   const zero = byDate['2026-08-18'];
   assert.equal(zero.vendor_forecast_pct, '0',

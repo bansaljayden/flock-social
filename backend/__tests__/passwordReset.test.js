@@ -706,7 +706,7 @@ test('a completed reset does NOT mark the address verified', async () => {
   assert.strictEqual((await post('/api/auth/reset-password', {
     token: tokenFromLastMail(), password: 'BrandNew1',
   })).status, 200);
-  assert.strictEqual(users[0].email_verified, false, 'still unverified, still inside the round-16 gate');
+  assert.strictEqual(users[0].email_verified, false, 'still unverified, so the unverified limits still apply');
   assert.strictEqual(users[0].verified_email, null);
 });
 

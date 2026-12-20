@@ -92,7 +92,7 @@ test('the trainer proves the refit is the shipped map minus one city, before it 
     + 'pipeline functions, so it is checkable without a 900MB pickle');
   const suiteSrc = read(suite);
   assert.match(suiteSrc, /def test_negative_control_old_population\(\)/,
-    'including a negative control that rebuilds the statistics the pre-round-21 way '
+    'including a negative control that rebuilds the statistics the old way '
     + 'and requires the suite to catch it. Without it the suite could pass on the '
     + 'confounded pipeline.');
   assert.match(read(path.join(TRAIN_DIR, 'run_training.sh')),
@@ -118,8 +118,8 @@ test('the shipped statistics carry the cell keys, so the smoothing can be redone
 
 test('the holdout frame is scored with the TRAINING maps and never refits its own', () => {
   assert.match(PREPARE_CODE, /holdout_df, _ = add_baseline_features\(holdout_df, cat_maps=cat_baseline_maps\)/,
-    'the holdout must be handed the training maps. Refitting on the holdout is the '
-    + 'round-10 bug: held-out labels building held-out features, which inflates every '
+    'the holdout must be handed the training maps. Refitting on the holdout means '
+    + 'held-out labels build held-out features, which inflates every '
     + 'number the SHIP GATE is decided on.');
   const holdoutRefit = /add_baseline_features\(holdout_df\)(?!\s*,)/.test(PREPARE_CODE)
     || /build_category_baseline_maps\(holdout_df\)/.test(PREPARE_CODE);
