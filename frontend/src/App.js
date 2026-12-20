@@ -7080,6 +7080,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // The sheet a tapped notification asked a plan to open on (votes, or the
   // money), held for the open-thread clear further down.
   const pushSheetForRef = useRef(null);
+  // Closes whatever is open over the screens (set further down, where the closers are).
+  const clearTopRef = useRef(() => {});
+  // Counts those taps, so the chat already open shows its newest message and closes its own sheets.
+  const [tapSeq, setTapSeq] = useState(0);
 
   // A push-notification tap resolves (in services/pushNavigation) into a navigation
   // intent.
@@ -7089,6 +7093,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // another account, or one that names nobody, draws nothing.
     if (intent.screen === 'safety' && !safetyIntentIsFor(intent, authUser?.id)) return;
     if (intent.screen !== 'safety' && intent.screen !== 'admin' && intent.screen !== 'venueTables') launchChoseScreenRef.current = true;
+    if (intent.screen !== 'safety' && intent.screen !== 'admin') clearTopRef.current(intent.screen);
     if (intent.screen === 'flock' && intent.flockId) {
       setSelectedFlockId(intent.flockId);
       setCurrentTab('chat');
@@ -7119,6 +7124,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setCurrentScreen('dmDetail');
     } else if (intent.screen === 'friends') {
       setCurrentTab('profile');
+      setProfileScreen('main');
       setCurrentScreen('main');
       setPushNewFriendId(intent.friendId || null);
     } else if (intent.screen === 'addFriends') {
@@ -7137,7 +7143,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setCurrentTab('home');
       setCurrentScreen('main');
     } else if (intent.screen === 'invite' && intent.token) {
-      // /i/<token>, delivered by the universal link.
+      // /i/<token>, delivered by the universal link. Tapped again, it may ask for the confirmed
+      // email again.
+      inviteVerifyAskedRef.current = false;
       rememberInvite(intent.token, {
         guestToken: storedGuestTokens({ name: meRef.current?.name, linkToken: intent.token })[0] || null,
       });
@@ -13595,6 +13603,55 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setDmSharingLocation(null);
     }
   }, [setChatInput, dmSharingLocation, closeCameraViewfinder]);
+  // A tapped notification or link asks for a screen. Anything open over the app would still cover
+  // it, so it closes first. An SOS being armed or sent stays up, and so does what was typed.
+  clearTopRef.current = (asked) => {
+    setTapSeq((n) => n + 1);
+    closeVenueDetailSheet(null);
+    setShowSearchResults(false);
+    setEventDetail(null);
+    // One friend link can arrive twice a moment apart: openFriendLink keeps the sheet it has.
+    if (friendLinkSheetRef.current && asked !== 'addFriend') closeFriendLink();
+    setVerifyPrompt(null);
+    setQrScannerOpen(false);
+    closeCameraViewfinder();
+    closeMapsChooser();
+    setPaymentPickerOpen(false);
+    setPaymentFallback(null);
+    setShowAttendanceModal(false);
+    setShowPicModal(false);
+    setCropImageSrc(null);
+    setShowAdminPrompt(false);
+    setShowNewDmModal(false);
+    closeUserProfile();
+    setModerationTarget(null);
+    setPaywallTrigger(null);
+    setAiChatMode((mode) => (mode === 'inline' ? mode : 'bubble'));
+    if (!sosArmed && !sosAlertSending && !sosStandingDown) setShowSOS(false);
+    // These belong to one page and would be waiting open the next time it is.
+    setShowTimeEditor(false);
+    setUnblockTarget(null);
+    setShowExportData(false);
+    setShowDeleteAccount(false);
+    // The sheets of the conversation itself, for a tap about the one already open.
+    setShowChatSearch(false);
+    setChatSearch('');
+    setShowDmChatSearch(false);
+    setDmChatSearch('');
+    setShowVotePanel(false);
+    setShowChatPool(false);
+    setShowCreateBill(false);
+    setShowFlockInviteModal(false);
+    setShowVenueShareModal(false);
+    setShowFlockMenu(false);
+    setShowLeaveConfirm(false);
+    setShowReactionPicker(null);
+    setShowDmMenu(false);
+    setShowDeleteDmConfirm(false);
+    setShowDmVotePanel(false);
+    setShowDmVenueSearch(false);
+    setShowDmReactionPicker(null);
+  };
   // Which conversation is open, or null when no chat screen is up.
   const openThread = currentScreen === 'chatDetail' && selectedFlockId != null
     ? `flock:${selectedFlockId}`
@@ -15361,6 +15418,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       return;
     }
     pushTablesReachedRef.current = true;
+    // The dashboard's own sheets would cover the tables too.
+    setShowPromoModal(false);
+    setShowEventModal(false);
+    setShowHoursModal(false);
+    setShowUpgradeModal(false);
+    setVenueLogoPicker(null);
     if (ownerTablesSeen) {
       setVenueTab('tables');
     } else if (ownerTables === undefined) {
@@ -15885,6 +15948,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen === 'chatDetail') {
       // Every value the chat screen reads, named once and in one place.
       const chatDetailProps = {
+        tapSeq,
         flockReplyingTo,
         setFlockReplyingTo,
         pinMessage,
@@ -16050,6 +16114,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (currentScreen === 'dmDetail') {
       // Every value the DM screen reads, named once and in one place.
       const dmDetailProps = {
+        tapSeq,
         unpinDmVenueNow,
         handleUnsendDm,
         ChatSkeleton,

@@ -205,8 +205,8 @@ function MessageList({
       rows: list.length,
     };
     // beginSettle is a useCallback with no deps, so it is stable and this
-    // list still changes only when the rows or the ownership test do.
-  }, [list, messages, isMineRow, beginSettle]);
+    // list still changes only when the thread, the rows or the ownership test do.
+  }, [threadKey, list, messages, isMineRow, beginSettle]);
 
   const onScroll = (e) => {
     const c = e.currentTarget;

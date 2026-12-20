@@ -1270,6 +1270,17 @@ describe('MessageList: the scroller', () => {
     expect(screen.queryByText(/new message/)).toBeNull();
   });
 
+  it('goes to its newest message when the same thread is asked for again, with no new row', () => {
+    const rows = [row({ id: 'a' }), row({ id: 'b' })];
+    const { container, rerender } = render(<MessageList {...listProps} threadKey="7:0" rows={rows} />);
+    const scroller = container.querySelector('.chat-scroller');
+    const readTop = makeScrollable(scroller, { scrollTop: 40 });
+    rerender(<MessageList {...listProps} threadKey="7:0" rows={rows} />);
+    expect(readTop()).toBe(40);
+    rerender(<MessageList {...listProps} threadKey="7:1" rows={rows} />);
+    expect(readTop()).toBe(1000);
+  });
+
   it('passes the long press and the swipe straight through to the parent', () => {
     const onLongPress = jest.fn();
     render(
