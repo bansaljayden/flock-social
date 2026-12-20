@@ -9775,6 +9775,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // --- Live location sharing ---
 
+  // The last tap on Share is the one that counts: a position still on its way for an
+  // earlier tap starts nothing.
+  const shareAskRef = useRef(0);
   // `travel` is optional: { intent, mode, seats }.
   const startSharingLocation = useCallback((flockId, travel = null) => {
     // Not into a plan that is over.
@@ -9790,6 +9793,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     // room the share had held open stayed joined for the rest of the session.
     const running = sharingLocationRef.current;
     if (running && running !== flockId) stopLocationSharingRef.current();
+    shareAskRef.current += 1;
+    const mine = shareAskRef.current;
     setMyTravel(travel);
     myTravelRef.current = travel;
     // A device fix from the last minute is where the person is. Anything
@@ -9812,7 +9817,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const ask = locationAskRef.current;
     getCurrentPosition(
       (pos) => {
-        if (ask !== locationAskRef.current) return;
+        if (ask !== locationAskRef.current || mine !== shareAskRef.current) return;
+        // Left, or over, since the tap.
+        const now = flocksRef.current.find(f => f.id === flockId);
+        if (plan && (!now || now.status === 'completed' || now.status === 'cancelled')) return;
         const { latitude, longitude } = pos.coords;
         deviceFixRef.current = stampFix(latitude, longitude);
         setUserLocation({ lat: latitude, lng: longitude });
@@ -9820,7 +9828,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setSharingLocationForFlock(flockId);
       },
       (err) => {
-        if (ask !== locationAskRef.current) return;
+        if (ask !== locationAskRef.current || mine !== shareAskRef.current) return;
         trackLocationError(err, 'flock_share');
         showToast(err?.code === 1
           ? 'Flock needs location access to share where you are. Turn it on in Settings.'
@@ -13432,18 +13440,21 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       showToast("This device can't share a location", 'error');
       return;
     }
-    // Stamped like the flock share above: a fix that lands after a sign-out,
-    // or after Location was switched off, arms nothing.
+    // Stamped like the flock share above: a fix that lands after a sign-out, or
+    // after Location was switched off, arms nothing. Nor does one that lands after
+    // this thread was left, because leaving is what ends a DM share.
     const ask = locationAskRef.current;
+    const epoch = threadEpochRef.current;
+    const late = () => ask !== locationAskRef.current || epoch !== threadEpochRef.current;
     getCurrentPosition(
       (pos) => {
-        if (ask !== locationAskRef.current) return;
+        if (late()) return;
         deviceFixRef.current = stampFix(pos.coords.latitude, pos.coords.longitude);
         setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setDmSharingLocation(dmId);
       },
       (err) => {
-        if (ask !== locationAskRef.current) return;
+        if (late()) return;
         trackLocationError(err, 'dm_share');
         showToast(err?.code === 1
           ? 'Flock needs location access to share where you are. Turn it on in Settings.'
