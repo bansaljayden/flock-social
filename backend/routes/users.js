@@ -1402,15 +1402,8 @@ router.get('/search',
 router.get('/suggested', async (req, res) => {
   try {
     const result = await pool.query(
-      // And the blob is no longer a grouping key. This was
-      // `GROUP BY u.id, u.name, u.profile_image_url`, which made Postgres hash
-      // or sort the whole 600 KB data URL as part of the group key for every
-      // candidate row -- work inside the database that trimming the response
-      // would not have removed. `users.id` is the primary key, so every other
-      // u column is functionally dependent on it and Postgres allows them in
-      // the select list and the ORDER BY when the group is the key alone. Same
-      // groups, same rows, same order; the image is carried along instead of
-      // being sorted on.
+      // Grouped by id alone, the primary key, so Postgres does not hash or sort the 600 KB
+      // image for every candidate.
       `SELECT u.id, u.name, CASE WHEN LENGTH(u.profile_image_url) > 12000 THEN NULL ELSE u.profile_image_url END AS profile_image_url, COUNT(fm2.flock_id) AS shared_flocks
        FROM flock_members fm1
        JOIN flock_members fm2 ON fm2.flock_id = fm1.flock_id AND fm2.user_id != fm1.user_id AND fm2.status = 'accepted'
@@ -2221,17 +2214,9 @@ const DEATTRIBUTE_REPORTS_SQL = `UPDATE content_reports
         reported_user_id = NULLIF(reported_user_id, $1)
   WHERE reporter_id = $1 OR reported_user_id = $1`;
 
-// A checkout and a deletion of the same account run one after the other.
-//
-// A checkout makes the account's Stripe customer the first time it is needed
-// and saves it on the account (proBilling.ensureCustomer, and the same for a
-// venue's Roost customer). The deletion read the customer, cancelled it, and
-// only then deleted the row. A checkout built between that read and the
-// DELETE saved a customer the deletion had already looked for and not found,
-// with a payable session on it, and the account went with nothing left
-// pointing at either: a subscription paid after that was billed to a card
-// every month for an account that no longer existed, and nobody in Flock
-// could cancel it.
+// A checkout and a deletion of the same account run one after the other. Otherwise a checkout
+// could save a new Stripe customer after the deletion had looked for one, and a card would be
+// billed every month for an account that no longer exists.
 async function holdAccountCheckouts(userId) {
   const releasePro = await holdCheckoutLock(userId);
   const releaseRoost = await holdCheckoutLock(venueCheckoutKey(userId));
@@ -2345,14 +2330,10 @@ async function deleteAccount(req, res) {
       appleNotRevoked = true;
     }
 
-    // A web subscription must not outlive the account. Flock Pro bought on
-    // flockcorp.com is billed by Stripe, and nothing at Stripe knows this row is
-    // going away, so without this the card is charged every month for an
-    // account that no longer exists. Deleting the Stripe customer cancels its
-    // subscriptions at once. Same rule as the Apple revocation above: if it
-    // cannot be done, refuse and let the person try again, rather than delete
-    // the only record of which customer to cancel. (An App Store subscription
-    // is the person's to stop in their Apple settings; we cannot cancel it.)
+    // A web subscription must not outlive the account. Deleting the Stripe customer cancels it
+    // at once. If that fails, refuse and let the person try again: the row is the only record
+    // of which customer to cancel. An App Store subscription is theirs to stop in their Apple
+    // settings.
     releaseCheckouts = await holdAccountCheckouts(req.user.id);
     const stripeCustomer = await stripeCustomerIdFor(req.user.id);
     let stripeClosed = false;
@@ -2401,15 +2382,8 @@ async function deleteAccount(req, res) {
     // Deleting an account deletes its messages, reported or not. Evidence behind a CyberTipline report
     // must be kept for a year (18 U.S.C. § 2258A(h)), so it is exported first: MODERATION-LEGAL.md, step 2.
 
-    // flocks.creator_id is ON DELETE CASCADE, so deleting this account deletes
-    // every flock it created and, with them, the chat, the RSVPs and the votes
-    // of everyone else who was going. DELETE /api/flocks/:id has emitted
-    // flock_deleted and pushed "Plan cancelled" since the day its own comment
-    // was written ("the people who were not in the app when it happened turned
-    // up at the bar"). This route cancelled the same plans and said nothing at
-    // all, so a member sitting in the flock chat kept a screen for a plan that
-    // no longer existed, and a member who was not in the app found out by
-    // arriving.
+    // Deleting this account deletes every plan it created (ON DELETE CASCADE), so the members
+    // are told, as DELETE /api/flocks/:id tells them.
     const deleterName = req.user.name;
     let cancelledFlocks = [];
     let invisibleToDeleter = new Set();

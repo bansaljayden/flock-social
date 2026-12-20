@@ -24,14 +24,8 @@ const OUTCOME = {
   ONLINE: 'online',
   DEBOUNCED: 'debounced',
   NOT_VISIBLE: 'not-visible',
-  // "The visibility check itself failed", as opposed to NOT_VISIBLE's "we
-  // checked and the answer was no". Both suppress the push - canNotify fails
-  // closed on purpose and that does not change - but only one of them is a
-  // permanent property of the recipient. The outbox sweep used to read them as
-  // the same thing and DELETE the row, so a Postgres blip during the 08:00
-  // release of a quiet-hours DM destroyed the notification outright: the retry
-  // rows, the TTLs and the FOR UPDATE SKIP LOCKED this whole file exists for
-  // never engaged, and the ledger recorded it as a legitimate suppression.
+  // The visibility check itself failed, where NOT_VISIBLE means it answered no. Both hold
+  // the push back, but only this one is worth a retry, so the outbox keeps the row.
   UNCHECKABLE: 'visibility-uncheckable',
   OPTED_OUT: 'opted-out',
   QUIET_HELD: 'quiet-held',

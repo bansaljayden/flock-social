@@ -314,28 +314,13 @@ const CONTENT_TEXT_SQL = {
   // moderator being able to READ the field, because it catches slurs and not
   // "text me at 555-0100".
   venue_promotion: (t) => `NULLIF(CONCAT_WS(chr(10), NULLIF(CONCAT_WS(': ', ${t}.title, ${t}.description), ''), NULLIF(CONCAT_WS(' · ', ${t}.time_slot, ${t}.days), '')), '')`,
-  // Same shape. routes/venueDashboard.js used to run rejectIfProfane on `title`
-  // ALONE, leaving event_date and event_time — 40 characters of owner-typed text
-  // apiece — through no screen at all; an earlier change fixed that, and both the POST and
-  // the PUT now screen all three strings on the STRIPPED value. The queue still
-  // reads all three, because a wordlist is not a substitute for a moderator being
-  // able to READ the field: it catches slurs and not "text me at 555-0100".
+  // All three are text the owner typed, so the queue shows all three: the wordlist
+  // catches slurs, not "text me at 555-0100".
   venue_event: (t) => `NULLIF(CONCAT_WS(chr(10), NULLIF(${t}.title, ''), NULLIF(CONCAT_WS(' · ', ${t}.event_date, ${t}.event_time), '')), '')`,
   // A guest has no account: the reported content IS the self-chosen name.
   guest_rsvp: (t) => `NULLIF(${t}.name, '')`,
-  // The profile IS the reported content, so every field a stranger can see has to
-  // reach the moderator. That is name, interests, the bio, and the avatar (served
-  // by /reports/:id/image).
-  //
-  // bio was missing here until 2026-08-18. This comment used to say "users has no
-  // bio column", which was true when it was written and stopped being true at
-  // migration 026 — the column shipped, GET /users/:id/card serves it to any
-  // stranger who taps the person card (routes/users.js), and 200 characters of
-  // free text is exactly the surface a harassing or contact-soliciting profile
-  // uses. A profile reported FOR its bio therefore arrived in the queue with the
-  // offending string not displayed, and the moderator was asked to judge content
-  // they could not read. Same shape as the avatar gap the paragraph above exists
-  // to close, one field over.
+  // Every field a stranger can see: name, interests, bio, and the avatar (served by
+  // /reports/:id/image).
   profile: (t) => `NULLIF(CONCAT_WS(' / ', ${t}.name, NULLIF(ARRAY_TO_STRING(${t}.interests, ', '), ''), NULLIF(${t}.bio, '')), '')`,
 };
 
@@ -1342,10 +1327,8 @@ router.put('/reports/:id', async (req, res) => {
       pool.query('SELECT name, email FROM users WHERE id = $1', [banTargetId])
         .then(async (r) => {
           const t = r.rows[0];
-          // An unmailable address used to be a silent return. An Apple Sign In
-          // account that hid its address holds one, which is common, so a ban
-          // could send nothing, record nothing, and the console still said the
-          // notice went. Say it in the log either way.
+          // An Apple account that hid its address has none to mail. Say in the log that the
+          // notice did not go.
           if (!t) return console.warn(`[MODERATION] ban notice for user ${banTargetId} not sent: the account is gone`);
           if (!emailService.isMailableAddress(t.email)) {
             return console.warn(`[MODERATION] ban notice for user ${banTargetId} not sent: no mailable address on the account`);
@@ -1557,16 +1540,8 @@ router.put('/venues/:profileId/verify', async (req, res) => {
       return res.status(400).json({ error: 'verified must be true or false' });
     }
     const verified = payload.verified !== false;
-    // A verify names the listing that was checked. The decision used to carry
-    // only the profile id, and an owner can re-point their claim at any
-    // unverified place id whenever they like (PUT /api/venue-profile resets
-    // verified and the pending request, and a fresh request is one press). So
-    // an owner who really runs place A could ask to be verified, switch the
-    // claim to a competitor's place B, ask again, and an admin who checked A
-    // (from a console loaded a minute earlier, or from the request email) made
-    // them the verified owner of B: the badge, B's public live number, replies
-    // under B's name and B's incoming-flocks feed, with B's real owner then
-    // refused as "already claimed".
+    // A verify names the listing that was checked, because an owner can point their claim at
+    // another place at any time. Without it, approving place A could verify them for place B.
     let reviewedPlaceId = null;
     if (verified) {
       if (!('googlePlaceId' in payload)) {

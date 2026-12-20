@@ -418,8 +418,7 @@ const MapLibreMapView = React.memo(({ venues, filterCategory, userLocation, acti
   const venuesRef = useRef([]);     // latest venues for non-React consumers (toggleMapType, etc.)
   const fittedKeyRef = useRef(null); // result set the viewport was last framed to
   const [mapReady, setMapReady] = useState(false);
-  // A rejected tile key or a style that never loads used to be an endless
-  // spinner.
+  // A rejected tile key or a style that never loads says so, not an endless spinner.
   const [mapFailed, setMapFailed] = useState(false);
   const [keyRefused, setKeyRefused] = useState(false);
   const keyRefusedRef = useRef(false);

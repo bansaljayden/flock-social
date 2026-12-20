@@ -1,19 +1,9 @@
 const { Pool } = require('pg');
 const { preparedName, retirePrepared } = require('../db/prepared');
 
-// When DATABASE_URL vanished from the Railway service, the pool fell back to
-// the PG* variables (pg reads them natively when connectionString is
-// undefined). Those point at Railway's INTERNAL Postgres host, and this config
-// force-enabled TLS whenever NODE_ENV was production — so every connection
-// died at the handshake before a single query, the migration runner reported
-// a generic fatal, and production crash-looped with nothing in the logs naming
-// the cause.
-//
-// The rule now: an explicit PGSSLMODE always wins, because whoever set it knew
-// the endpoint. Without one, DATABASE_URL deployments keep the old production
-// default (TLS, self-signed tolerated — Railway's public proxy). A PG*-only
-// deployment with no PGSSLMODE tries TLS but no longer insists a missing
-// handshake is fatal at config time; pg will surface the endpoint's truth.
+// An explicit PGSSLMODE always wins. Without one, production uses TLS and accepts a
+// self-signed certificate (Railway's public proxy). Railway's internal host has no TLS, so
+// running on the PG* variables alone needs PGSSLMODE=disable.
 const SSLMODE = String(process.env.PGSSLMODE || '').toLowerCase();
 const sslConfig = SSLMODE
   ? (SSLMODE === 'disable' ? false : { rejectUnauthorized: false })

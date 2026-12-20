@@ -55,16 +55,9 @@ function describePredictionSupport(predictionMethod, verifiedReports) {
     // Kept so that rollback degrades to honesty automatically.
     return { basis: 'model_unverified_axis', supported: false, confidenceMeans: 'input_completeness' };
   }
-  // NO_CURVE_FALLBACK_METHOD lands here too: what is typical for the venue's
-  // category at this hour, for a venue with no curve of its own. A category
-  // prior like the rule engine's, so it is hedged the same way ("Usually
-  // busy") and claims nothing about this building. Until 2026-11-27 the
-  // integer beside it was the table's own within-15; 2.8.0-starling's table
-  // was measured on readings the data provider generated from its own weekly
-  // forecast, so mlPredictor publishes the input-completeness ladder for it,
-  // and that is what it means. The table served since 3.0.0-starling was
-  // measured on real readings (mlPredictor NO_CURVE_FALLBACK_MEASURED), and
-  // the ladder is still what is published beside it.
+  // NO_CURVE_FALLBACK_METHOD lands here too: what is typical for the venue's category at this
+  // hour. It is hedged the same way ("Usually busy") and claims nothing about this building,
+  // and the number beside it says how complete the inputs were.
   return { basis: 'category_pattern', supported: false, confidenceMeans: 'input_completeness' };
 }
 

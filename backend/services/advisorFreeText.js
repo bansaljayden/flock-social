@@ -474,8 +474,7 @@ const OFFLINE_INTENT_CUES = [
   ['peak_hours', /\b(?:peaks?|busie(?:r|st)|busy\s+(?:times?|hours?|days?)|rush|slammed|lines?\s+out|out\s+the\s+door|queue)\b/i],
   ['week_recap', /\b(?:last\s+(?:7|seven)\s+days|past\s+week|last\s+week)\b/i],
   ['kitchen_vs_peak', /\bkitchen\b/i],
-  // "What does busy MEAN in people", not "bring in people from nearby events",
-  // which this used to read as a capacity question.
+  // "What does busy mean in people", not "bring in people from nearby events".
   ['capacity_math', /\b(?:capacity|(?:mean|means|is\s+that|that\s+is|busy)\s+in\s+people|how\s+many\s+people)\b/i],
   ['around_you', /\b(?:events?|weather|rain|concerts?|games?|nearby|around\s+(?:us|here)|happening)\b/i],
   ['readings_vs_estimates', /\b(?:readings?|slider)\b/i],

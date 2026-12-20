@@ -488,18 +488,10 @@ async function moderateImage(imageUrl, { userId } = {}) {
     // Recorded so the admin cost panel can tell a $0 that means "nobody uploaded" from a
     // $0 that means "nothing works".
     noteVisionOutcome(true);
-    // CHILD-SAFETY VISIBILITY. A hard adult flag (LIKELY / VERY_LIKELY) used to
-    // produce the same generic refusal as a quota error, so the one class of
-    // rejection a human should glance at drowned in fail-closed noise. It gets
-    // a distinct, greppable token instead. Stated plainly so nobody over-reads
-    // it: SafeSearch cannot judge age, so this is NOT knowledge of CSAM and
-    // does not trigger the § 2258A reporting duty by itself — and the image was
-    // refused BEFORE storage, so no copy exists and nothing attaches to it. It
-    // is a pattern signal (one account tripping it repeatedly is worth a look),
-    // and the operator's search string for it is documented in
-    // MODERATION-LEGAL.md. POSSIBLE is deliberately excluded: that band exists
-    // to eat ordinary night-out photos, and alerting on it would train the
-    // operator to ignore the token.
+    // A hard adult flag gets its own token in the log (see MODERATION-LEGAL.md), so one
+    // account tripping it again and again can be noticed. SafeSearch cannot judge age, so this
+    // is not knowledge of CSAM and does not by itself trigger the § 2258A duty, and the image
+    // was refused before storage. POSSIBLE is left out: it catches ordinary night-out photos.
     if (HARD_REJECT.has(safe.adult)) {
       console.error(
         `🛡️ [CHILD-SAFETY] SafeSearch scored an upload adult=${safe.adult} (racy=${safe.racy}). ` +

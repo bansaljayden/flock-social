@@ -122,21 +122,12 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
   const stepOpen = Boolean(appleStep || google.step);
   const leaveSteps = () => { apple.leave(); google.leave(); };
 
-  // No flock account yet. This screen's Apple and Google taps send intent
-  // 'signin' (services/api.js, opts.intent), and the server answers a
-  // credential with no account behind it 409 {noAccount, canCreate} instead
-  // of making one. It used to make one. Somebody whose account was made with
-  // Google tapped Continue with Apple with Hide My Email, got a second, empty
-  // account, and the app opened it as if it were theirs, with no word that it
-  // was new: no friends, no plans, and no way to tell why.
+  // No Flock account yet. Apple and Google taps here send intent 'signin' (services/api.js,
+  // opts.intent), and the server answers 409 {noAccount, canCreate} instead of making an
+  // account: Hide My Email would otherwise give somebody a second, empty one.
   //
-  // `createFor` is the provider whose button a Create account has just sent
-  // the person back to, to finish the account they asked for: the website's
-  // Google button after its hold ran out ("Tap Continue with Google to make
-  // your account."), a year step's button after a lost hold, and the server's
-  // warning about an unconfirmed account, which ends "tap Continue with Google
-  // again". The year ask sets it wherever it lands: on Create account, and on
-  // the button's own 'create', the tap the first line sends the person to.
+  // `createFor` is the provider whose button Create account has just sent the person back to,
+  // so that tap may create. The year ask sets it too.
   const [offer, setOffer] = useState(null);
   const offerRef = useRef(null);
   const offerVisit = useRef(0);
@@ -158,15 +149,8 @@ const LoginScreen = ({onLoginSuccess, onSwitchToSignup, onSwitchToVenueLogin }) 
     offerRef.current = resume;
     setOffer(provider);
   };
-  // And it closes the OTHER provider's year step, with the proof it holds,
-  // as it closes the panel. A year step is only ever a 'create' (a year ask
-  // answers nothing else), and what kept its button a 'create' is the
-  // createFor this tap has just spent. It used to stay open, so on the
-  // website Google's step outlived an Apple popup the person closed, its
-  // Continue met the unconfirmed-account warning ("tap Continue with Google
-  // again"), and that tap sent 'signin' and reopened the no-account panel; a
-  // lost hold sent the person to the same tap. The tapped provider's own step
-  // stays, because that tap is the one its line asks for.
+  // Also closes the other provider's year step, which is only ever a 'create', because this
+  // tap has just spent the createFor that made it one. The tapped provider's own step stays.
   const freshAttempt = (provider) => {
     setError('');
     closeOffer();

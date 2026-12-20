@@ -19,14 +19,8 @@ const TM_API_KEY = process.env.TICKETMASTER_API_KEY;
 const eventCache = new Map();
 const CACHE_TTL = 60 * 60 * 1000;
 
-// A failure is not remembered as long as an answer (§O round: "connection
-// lost"). A Ticketmaster 429, or any non-ok response, is answered with an empty
-// list — deliberate graceful degradation — and that empty list used to be
-// cached under the same one-hour TTL as a real result. So one throttled second
-// blanked event search for a whole metro area for the next hour, long after the
-// upstream had recovered, and nothing in the response said so. A rate limit
-// lasts seconds; remembering it for an hour turns a blip into an outage we
-// inflicted on ourselves.
+// A failure is kept for 90 seconds, not the hour an answer gets: a rate limit lasts
+// seconds, and would otherwise blank event search for the whole area.
 const NEGATIVE_TTL = 90 * 1000;
 
 function ttlOf(entry) {

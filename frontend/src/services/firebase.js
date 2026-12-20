@@ -490,15 +490,9 @@ export function unregisterPushToken() {
   try { handOverPushTokenForSignOut(token); } catch (err) { /* a sign-out never fails on this */ }
   rememberPushToken(null);
 
-  // The account-wide path is for a device that had a token and lost track of
-  // it, not for one that never had one. The overwhelmingly common null case is
-  // a device that never registered at all: every browser, and every install
-  // where the person never granted permission. Signing out there used to call
-  // unregisterAllTokens, which dropped the token on their PHONE, silently, and
-  // the phone's own watcher does not repair it (its auth token is already
-  // settled and rearmIfUnresolved returns early while a token is held). So push
-  // stopped everywhere until a force quit. Permission is the tell: a device
-  // that was never granted cannot own a token.
+  // The account-wide path is for a device that lost track of a token it had. On one that was
+  // never granted permission it would drop the token on the person's phone instead, so the
+  // permission decides.
   const everRegistered = !!token || getNotificationStatus() === 'granted';
   const request = token
     ? unregisterDeviceToken(token).catch(() => {})

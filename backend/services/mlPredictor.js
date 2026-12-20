@@ -48,19 +48,9 @@ const EVENT_CACHE_MAX = 500;
 let eventDayKey = new Date().toISOString().slice(0, 10);
 let eventDayCount = 0;
 const EVENT_DAILY_BUDGET = 1500;
-// The block below used to end by saying the unauthenticated marketing demo
-// "keeps the old global-only behavior" because "the demo already has its own
-// per-IP gate". That does not hold: an IP gate
-// is per IP, and this budget is shared. Measured against the real module: one predictBusyness is 1
-// Ticketmaster call and one predictHourlyForecast(24) is 23 more, so ONE
-// public venue card (routes/publicCrowd.js buildCard) is 24 calls. Sixty-three
-// of them empties EVENT_DAILY_BUDGET, and routes/publicCrowd.js allowDemo will
-// serve 600 requests a day. So the demo could spend the whole product's event
-// allowance using a tenth of its own permitted traffic, from any number of
-// addresses, and after that allowEventFetch answers false for EVERY caller
-// until UTC midnight: the card, the vote list, the alternatives list, the
-// owner dashboard and the advisor all quietly lose their event enrichment. A
-// per-IP gate bounds one address; it does not reserve anything for anybody.
+// The demo's own per-address gate does not protect this shared budget: enough visitors could
+// empty it, and event data would disappear from every crowd read until UTC midnight. So
+// accounts keep the rest.
 const EVENT_UNAUTH_DAILY = 900;
 // The unauthenticated slice of eventDayCount, charged IN ADDITION to it.
 let eventUnauthDayCount = 0;
@@ -547,20 +537,9 @@ function verifyModelShape(session_, meta) {
   if (typeof outWidth === 'number' && outWidth !== 1) {
     problems.push(`the graph's first output is ${outWidth} wide, not a single value`);
   }
-  // This is no longer the number users see, and the distinction matters to
-  // anyone editing either check. predictBusyness used to publish this figure
-  // verbatim as the card's `confidence`; it is the BLENDED population, ~80% of
-  // which is weekly rows whose label equals the baseline by construction, and
-  // readServedAccuracy below explains why the served slice replaced it. What this
-  // check still is: an artifact-completeness check. An export that cannot state
-  // its own headline accuracy is an incomplete export, whatever population that
-  // headline covers, and export_model.py guarantees the key
-  // (__tests__/mlExportContracts.test.js pins that guarantee against this
-  // function, and __tests__/predictorCorrectness.test.js pins the rejection of
-  // every malformed shape). The honesty of what gets PUBLISHED is enforced
-  // separately, at load, by the readServedAccuracy gate in loadModel — deliberately
-  // not folded in here, because this function's contract is coherence between
-  // the .onnx and the .json, not what the payload may claim.
+  // Checks that the export is complete, not the number people see: that comes from
+  // readServedAccuracy, because this one is mostly weekly rows whose label equals the
+  // baseline.
   const within15 = meta.training_metrics && meta.training_metrics.within_15;
   if (!(typeof within15 === 'number' && Number.isFinite(within15) && within15 > 0 && within15 <= 100)) {
     problems.push('metadata.training_metrics.within_15 is missing or unusable — an export that cannot state its own headline accuracy is incomplete (the number published to users is training_metrics_by_population.realtime_served.within_15 when the artifact carries it; see readServedAccuracy)');
@@ -3267,16 +3246,8 @@ async function predictBusyness(venue, weather, timestamp, options = {}, slotInst
     eventsSeen = eventData.observed !== false;
     eventsReason = eventsSeen ? null : (eventData.unavailableReason || 'unknown');
 
-    // That second branch is unreachable from every request path today, and this
-    // comment used to describe it as if it were live. No route in this repo puts
-    // `popular_times` on a venue: routes/crowd.js says so at its batch whitelist,
-    // and the Places field masks in that file do not ask for it, because the
-    // Places API does not sell popular times. So the stored table is the only
-    // source of a baseline, and a venue with no row in it takes the no-baseline
-    // exit below every time, forever. The branch is kept because it is correct
-    // and because the day a popular-times source exists it is what uses it. The
-    // consequence for coverage, and the counter added to make it visible, are in
-    // the note above predictionCoverage.
+    // No route puts `popular_times` on a venue today, so the stored table is the only source
+    // of a baseline. The branch is kept for a future source.
     let baseline = storedBaseline;
     // How old the number under this score is.
     let baselineData = baselineProvenanceFor(placeId, ts.getDay(), ts.getHours());

@@ -395,14 +395,7 @@ async function discover() {
       for (const venue of venues) {
         if (!venue.venue_id || !venue.venue_name) continue;
 
-        // The insert used to read `venue.venue_lat || 0`, so a missing or
-        // unparseable coordinate stored the venue at 0,0 — a point in the Gulf
-        // of Guinea. latitude and longitude are NOT NULL on ml_venues, so there
-        // is no honest value to write instead, and the consequences are not
-        // cosmetic: enrichWithEvents measures event distance from it,
-        // collectRealtime's weather lookup fetches conditions for it, and
-        // mlPredictor's astronomy and special-night features are computed from
-        // it. A venue we cannot place is worth less than one we do not have.
+        // Never store 0,0: the venue would get the weather and events of a point in the ocean.
         const lat = Number(venue.venue_lat);
         const lon = Number(venue.venue_lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) {

@@ -715,8 +715,7 @@ router.get('/demo/venue/:placeId',
       // search above: the per-IP demo gate is not a spending control.
       if (!allowGlobalPlacesCall(1)) return res.status(429).json({ error: DEMO_BUSY_MSG });
 
-      // Same as the area search — an upstream failure used to read as
-      // "Venue not found". Only a real upstream 404 is a 404 now.
+      // Only a real 404 from Google means "Venue not found".
       let resp;
       try {
         resp = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {

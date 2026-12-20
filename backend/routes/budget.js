@@ -897,19 +897,8 @@ router.post('/:flockId/remind',
         }
       }
 
-      // ANSWER FIRST, THEN PUSH. This loop used to sit in front of the
-      // response and await one full Firebase delivery per outstanding member,
-      // one after another. Each pushAlways is roughly four database round trips
-      // (visibility, quiet-hours zone, unread badge, device tokens) plus an FCM
-      // call whose own deadline is eight seconds, so an organiser chasing four
-      // people held the button for half a second on a good day and could hold
-      // it for half a minute on a bad one.
-      //
-      // This is the shape routes/flocks.js pushInvitesToOffline already uses,
-      // and its comment makes the same argument for invites. allSettled, so one
-      // recipient's Firebase failure cannot abort the rest. Its own try/catch,
-      // because the response is already gone by the time any of this runs and a
-      // throw here must never try to answer twice.
+      // Answer first, then push: each push can wait up to eight seconds on Firebase. The
+      // response is gone by then, so this has its own try/catch and never answers again.
       res.json({ reminded: missingResult.rows.length });
 
       try {

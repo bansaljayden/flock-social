@@ -107,8 +107,7 @@ async function fetchJsonWithTimeout(url, options, ms, { withReason = false } = {
     }
     return { response, data: null, reason };
   } finally {
-    // Previously cleared only on the success path — a network error
-    // left a 30s timer pending, keeping the process alive after pool.end().
+    // On failure too, or the timer keeps the process alive after pool.end().
     clearTimeout(timer);
   }
 }

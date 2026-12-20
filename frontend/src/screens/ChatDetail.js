@@ -1263,12 +1263,9 @@ export default function ChatDetail({
       updateFlockVotes(selectedFlockId, newVotes);
     };
 
-    // Confirm takes the vote row, not a name. The lookup used to be by name
-    // in the nearby map pins, so a venue voted from a shared card or the
-    // popular list saved with no place id and the plan lost Details,
-    // Directions, Check In, the map and the feedback card. The row's own
-    // place id, then the chat's venue card, then the pins. One PUT
-    // carries the venue and the confirmation, so members get one push.
+    // Confirm takes the vote row, so the place id is kept: its own, then the chat's venue
+    // card, then the pins. One PUT carries the venue and the confirmation, so members get one
+    // push.
     const handleConfirmVenue = (row) => {
       const venueName = typeof row === 'string' ? row : row.venue;
       const rowPlaceId = typeof row === 'string' ? null : (row.place_id || null);

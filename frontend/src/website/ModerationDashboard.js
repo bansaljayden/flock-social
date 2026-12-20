@@ -1073,8 +1073,7 @@ const S = {
   link: { color: '#6cb8ff' },
   actions: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' },
   btn: { background: '#222228', color: '#e7e7ea', border: '1px solid #33333a', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontSize: 13 },
-  // Steel, not the violet it used to be. Purple is off-palette everywhere in
-  // Flock (house rules A1/H2) and this is still a Flock surface.
+  // Steel, because purple is not in Flock's palette.
   btnHide: { background: '#12283c', color: '#a8cbe8', border: '1px solid #2d5a87', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontSize: 13 },
   btnBan: { background: '#3a1416', color: '#ffb3b6', border: '1px solid #e5484d', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', fontSize: 13 },
   log: { display: 'flex', flexDirection: 'column', gap: 6 },

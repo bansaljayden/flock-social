@@ -531,23 +531,10 @@ async function collectWeekly() {
       let vanished = false;
       if (valueRows.length > 0) {
         try {
-          // THE CONFLICT TARGET IS REAL NOW. This clause used to be a bare
-          // `ON CONFLICT DO NOTHING` with no arbiter, and no unique index
-          // existed for it to hit — so every re-run stacked another full copy of
-          // the venue's week and the log line still said "168 rows inserted".
-          //
-          // Under the corpus write lock, with the venue re-resolved first. The
-          // venue list was read once at the top of this run and a run is
-          // minutes to hours. scripts/ml/repairBestTimeDiscoveredVenues.js may
-          // since have deleted this row (a `bt_` twin, whose ml_training_data
-          // rows cascade with it) or taken its mapping away (a real place
-          // sharing an id with another). An insert against a deleted row fails
-          // its foreign key after the credit is spent; one that lands just
-          // before the delete is cascaded away with it; one under an unmapped
-          // row files the keeper's forecast under a second name again. So the
-          // row's existence and its id are checked inside the same transaction
-          // as the write, under the lock the repair also takes per group, and
-          // the answer cannot change before COMMIT.
+          // The venue list was read when the run began, which can be hours ago, so the row and its
+          // BestTime id are checked again inside the write's transaction, under the lock
+          // repairBestTimeDiscoveredVenues.js also takes. Otherwise a deleted or remapped venue
+          // would lose the rows or file them under another name.
           const res = await withCorpusWriteLock(pool, async (client) => {
             const { rows: still } = await client.query(
               'SELECT 1 FROM ml_venues WHERE id = $1 AND besttime_venue_id IS NOT DISTINCT FROM $2',

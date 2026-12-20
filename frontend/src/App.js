@@ -3025,15 +3025,9 @@ const dropReplyById = (rows, contentId) => {
   return changed ? next : rows;
 };
 
-// A DOUBLE TAP ON CREATE USED TO POST THE DEAL TWICE. onSave
-// awaits the network and the parent closes the modal only once it resolves, so
-// for the whole round trip Create stayed enabled over the same form, and both
-// routes are a plain INSERT with nothing unique behind them: a second tap, or a
-// retap on a slow request, was a second public promotion. The Post Deal button
-// fixed this for itself by clearing its box; a form cannot clear itself, so
-// these hold the button while a save is in flight. The ref is the guard, read
-// synchronously on every tap; the state is only what greys the button out, and
-// it is released on a refusal so the owner can fix the text and try again.
+// Holds the button while a save is in flight, because a second tap would post the deal twice.
+// The ref is the guard, read on every tap. The state only greys the button out, and is
+// released on a refusal so the owner can fix the text.
 function useSaveInFlight(onSave) {
   const inFlight = React.useRef(false);
   const [saving, setSaving] = React.useState(false);
@@ -3998,20 +3992,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   crowdDataRef.current = crowdData;
   const [crowdLoading, setCrowdLoading] = useState(false);
   const [crowdAlternatives, setCrowdAlternatives] = useState([]);
-  // The venue sheet's own crowd read: { placeId, read, loading, failed }, the
-  // read openVenueDetail makes beside Place Details, which the sheet's
-  // forecast draws. It used to go into `crowdData` above, shared with the map
-  // card, and the two kept overwriting each other. A sheet opened with panMap
-  // pans the map, the card switches to the place, and the card's effect
-  // cleared the shared read and asked again: the sheet's forecast blanked to
-  // skeletons and counted up a second time, and when the pan settled on a
-  // different pin within 100 m (MapLibreMapView), the sheet ended on "No crowd
-  // read" for a venue whose read it had. The other way round, the sheet wrote
-  // its venue's read over the card's, and a card left open for another venue
-  // pulsed skeletons for ever. Now the sheet reads only this and writes only
-  // this, and the card reads only `crowdData`; the card borrows this read when
-  // it switches to the same place while the read is fresh, so nothing is
-  // asked for twice.
+  // The venue sheet's own crowd read: { placeId, read, loading, failed }, made beside Place
+  // Details by openVenueDetail. Kept apart from the map card's `crowdData`, or each would
+  // blank or replace the other's. The card borrows it when it switches to the same place.
   const [venueDetailCrowd, setVenueDetailCrowd] = useState(null);
   const venueDetailCrowdRef = useRef(venueDetailCrowd);
   venueDetailCrowdRef.current = venueDetailCrowd;
@@ -4077,8 +4060,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [locationLoading, setLocationLoading] = useState(false);
   // Why the map has no location, in words the user can act on.
   const [locationError, setLocationError] = useState('');
-  // Why the map has no venues. The server's own sentence, not ours: the venue
-  // search failing used to be answered with eight invented venues.
+  // Why the map has no venues, in the server's own words.
   const [venueLoadError, setVenueLoadError] = useState('');
   // The sentence the last failed typed search put in venueLoadError, so the
   // box being emptied can take down that sentence and no other.
@@ -4863,17 +4845,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [addFriendsResults, setAddFriendsResults] = useState([]);
   const [addFriendsSearching, setAddFriendsSearching] = useState(false);
   const [addFriendsError, setAddFriendsError] = useState('');
-  // The account's own code, kept on the device. A code never changes once the
-  // server has issued it, and it used to be blanked and asked for again on
-  // every visit and every unrelated Try again, so the QR was a grey square for
-  // a round trip each time and nothing at all offline, in exactly the
-  // basement where two people try to swap codes. It starts from the copy kept
-  // for THIS account (a flock* key, so a sign-out sweeps it) and the read
-  // refreshes it quietly. myFriendCodeUrl is the link to /add/<code> the share
-  // sheet sends, as the server built it. myFriendCodeQr is what the QR code
-  // carries, which the server decides (lib/friendCode.js friendQrText): the
-  // JSON every build's scanner reads, until the build that reads links is the
-  // one in the App Store.
+  // The account's own code, kept on the device so the QR shows offline and without a wait
+  // (a flock* key, so a sign-out sweeps it). myFriendCodeUrl is the link the share sheet
+  // sends. myFriendCodeQr is what the QR carries, which the server decides
+  // (lib/friendCode.js friendQrText).
   const cachedFriendCode = useMemo(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(FRIEND_CODE_CACHE_KEY) || 'null');
@@ -5164,16 +5139,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     });
   }, [settleFromServer]);
 
-  // Somebody who asked you reads accept, wherever they appear. The rows on
-  // Search, People you may know and Contacts read friendStatuses, and nothing
-  // used to put a received request there, so the person who had asked you was
-  // offered Add. Kept in step with the Requests list from here, whichever way
-  // the list changed: the boot read, a refresh, the socket, an answer. A
-  // request that has left the list (withdrawn, or declined) leaves 'none'
-  // behind, so a contacts match that said 'incoming' when the check ran stops
-  // offering Accept. One whose Accept is still out keeps its word until the
-  // answer writes where they land: an Add in the meantime would read as a tap
-  // that had failed.
+  // Somebody who asked you reads Accept wherever they appear, so friendStatuses follows the
+  // Requests list however it changes. A request that has left the list leaves 'none' behind.
+  // One whose Accept is still out keeps its word until the answer arrives.
   useEffect(() => {
     const answering = (id) => friendRequestBusyRef.current.has(id) || friendRequestBusyRef.current.has(Number(id));
     setFriendStatuses(prev => {
@@ -6262,9 +6230,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
 
   // Load persisted calendar events when Plans is opened (server is source of truth).
   const [calendarLoading, setCalendarLoading] = useState(true);
-  // A failed read used to be swallowed, and the screen then showed "Nothing
-  // on this day" with the birds: the person's plans looked deleted. Named so
-  // the retry runs the same read the screen ran.
+  // So a failed read does not show "Nothing on this day". Named so the retry runs the same
+  // read the screen ran.
   const [calendarError, setCalendarError] = useState('');
   // Counts every add and remove as it starts and as it lands.
   const calendarWritesRef = useRef(0);
@@ -6433,23 +6400,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         setPendingFlockInvites(mapped.filter(f => f.memberStatus === 'invited' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
         // A declined membership row still comes down on every load.
         setDeclinedFlockInvites(mapped.filter(f => f.memberStatus === 'declined' && !f.finished && f.status !== 'completed' && f.status !== 'cancelled' && !refused(f)));
-        // Three outcomes, and the middle one used to be silent. A stranger
-        // opens a texted invite, taps Join, signs up with an email and a
-        // password, and the account is created unverified. Joining sits behind
-        // requireVerified, so the join is refused, and they landed on an empty
-        // home screen with nothing said. redeemPendingInvite reports that
-        // refusal now; the object carries no flockId, so openJoinedFlock would
-        // navigate nowhere. Say what happened and offer the resend. The stash
-        // is deliberately KEPT for this one case, so the next boot after they
-        // click the link finishes the join by itself.
-        //
-        // ONCE PER LAUNCH. The kept stash is tried on every list read, and a
-        // list read follows every return to the app and every reconnect (on
-        // the web the socket drops whenever the tab is hidden). Each one is
-        // refused the same way, and the sheet came back up every time the
-        // person switched to Mail to find the link, after they had said Not
-        // now. The Nest's confirm line carries the reminder from there, and
-        // the join still finishes by itself once the address is confirmed.
+        // The join needs a confirmed email, so say that and offer the resend. The stash is kept,
+        // and the join finishes by itself once they confirm. Once per launch: the list is read
+        // again on every return to the app, and the sheet would come back each time.
         if (invite && invite.needsEmailVerification) {
           if (!inviteVerifyAskedRef.current) {
             inviteVerifyAskedRef.current = true;
@@ -6965,13 +6918,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!next) venueDetailSeqRef.current += 1;
     setVenueDetailModal(next || null);
   }, []);
-  // Null until a read lands, so "No reviews yet. Be the first!" is only ever
-  // said about a venue the server actually answered for. It used to be said
-  // about every venue opened on a bad connection, which is an invitation to
-  // write a review built on a fetch that failed.
+  // Null until a read lands, so "No reviews yet. Be the first!" is only said about a venue
+  // the server answered for.
   const [venueDetailReviews, setVenueDetailReviews] = useState(null);
-  // The server's total. The header used to print the page length, so a
-  // venue with three hundred reviews read "(50)".
+  // The server's total, not the length of the page we loaded.
   const [venueDetailReviewTotal, setVenueDetailReviewTotal] = useState(null);
   const [venueDetailReviewsError, setVenueDetailReviewsError] = useState('');
   const [showReviewForm, setShowReviewForm] = useState(false);
@@ -7552,14 +7502,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Conversations the server has refused to carry because the two accounts are not
   // connected, userId -> true.
   const [dmNotConnected, setDmNotConnected] = useState({});
-  // Conversations the server will not show at all because of a block in either
-  // direction, userId -> true. GET /api/dm/:userId answers a blocked pair with
-  // `{ messages: [], blocked: true }` and the client used to read only the
-  // empty array, so a thread with months of history in it turned into the
-  // brand-new-chat empty state, under the words "Say hi to start the
-  // conversation", with a live composer that could only ever be refused. The
-  // flag is honoured now, and the wording is the server's own so it never
-  // reveals which side did the blocking.
+  // Conversations the server will not show because of a block in either direction, userId ->
+  // true. Without it a blocked thread looks like a brand new chat. The wording is the
+  // server's own, so it never says who blocked whom.
   const [dmBlocked, setDmBlocked] = useState({});
   const [dmRequestSending, setDmRequestSending] = useState(false);
   const dmTypingTimeoutRef = useRef(null);
@@ -8015,17 +7960,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return wasDrag;
   }, []);
 
-  // Interests. The default is nothing, and that is the whole point of it.
-  //
-  // It used to be ['Live Music', 'Cocktails', 'Nightlife']. Because the effect
-  // below runs on mount, every brand new account silently wrote those three to
-  // localStorage AND synced them to the server, and nobody was ever asked:
-  // there is no interests question anywhere in signup or first run. So the
-  // settings row read "3 interests" to a user who had picked none, and
-  // getFeaturedEvents was handed them as the search terms behind that
-  // account's recommendations. The enforced age floor is 13, which means
-  // Cocktails was being recorded as a declared interest of children and used
-  // to pick what events they were shown.
+  // Interests. Empty until somebody picks some: a default would be saved as theirs and used
+  // to choose the events they are shown.
   const [userInterests, setUserInterests] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('flock_interests') || 'null');
@@ -8575,12 +8511,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, [colors.navy, showToast, deleteSavedCalendarEvent]);
 
-  // The remove button used to be an inline `setCalendarEvents(filter)` followed
-  // by `deleteCalendarEvent(id).catch(() => {})`. A refused DELETE took the row
-  // off the calendar anyway: the event looked deleted, the user stopped planning
-  // around it, and it was back on the calendar at the next launch. That is the
-  // add-path incident run backwards, and it shipped while the add path was being
-  // fixed, so the two paths now share one contract.
+  // deleteSavedCalendarEvent puts the row back and says so when the server refuses.
   const removeCalendarEvent = useCallback((event) => {
     if (!event) return;
     setCalendarEvents(prev => prev.filter(e => e.id !== event.id));
@@ -8720,12 +8651,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   }, [loadFlockVotes, showToast]);
 
-  // This used to end in `.catch(() => {})`. A vote tapped with no signal
-  // flipped the tile, never left the browser, was never put back and was
-  // silently gone on the next load, so the user believed they had voted and
-  // the group believed they had not. Same rollback shape as updateFlockVenue
-  // below, for the same reason: hold what was on screen, put it back when the
-  // write is refused, and say which action did not happen.
+  // Same rollback as updateFlockVenue below: hold what was on screen, put it back when the
+  // vote is refused, and say so.
   const updateFlockVotes = useCallback((flockId, newVotes) => {
     const optimistic = Array.isArray(newVotes) ? newVotes : [];
     // Captured before the optimistic write, so a refusal restores the tallies
@@ -8787,15 +8714,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       });
   }, [showToast, loadFlockVotes]);
 
-  // This used to be a bare fetch() that read the token out of localStorage and
-  // ended in `.catch(console.error)`, so every refusal — 403 (not the creator),
-  // 404 (deleted flock), 400 — rendered as success and then reverted on the
-  // next load with nothing said. Worse, it sent `venue_latitude: null` for any
-  // venue with no coordinates, and express-validator's `.optional()` skips
-  // `undefined` only: that 400'd the whole request, so confirming a venue with
-  // no lat/lng or no rating could never save at all. saveFlockVenue() in the
-  // api layer strips nullish keys instead of sending them, and routes the call
-  // through request(), which owns auth, session expiry and honest error copy.
+  // saveFlockVenue() leaves out null fields, because the server refuses `venue_latitude:
+  // null`, and handles sign-in, session expiry and the error text.
   const updateFlockVenue = useCallback((flockId, venue) => {
     const vName = venue.name;
     const vAddr = venue.addr || venue.formatted_address || '';
@@ -10901,22 +10821,13 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const unsub = onDmMessageUnsent((data) => {
       // Logged first, so a DM read already in flight cannot restore it.
       noteRetraction(retractionsRef, { kind: 'dm', messageId: data.messageId });
-      // The badge, the flock twin's rule (clearUnsentFlockMessage): the row's
-      // unread is a server count, and a message it counted that was removed
-      // here is one it no longer includes. Never your own, and never one
-      // already read: opening a thread reads everything in it, so the count is
-      // their newest `unread` messages, and unsending an older one of theirs
-      // leaves every one still waiting counted.
+      // The same rule as clearUnsentFlockMessage: an unsent message comes off the row's unread
+      // count, unless it was yours or already read. Their newest `unread` messages are the ones
+      // still counted.
       //
-      // "Their newest `unread` messages" is a fact about the server, and the
-      // thread here says it only when it ends at the server's newest row
-      // (historyIsCurrent) and holds at least `unread` of theirs. A thread
-      // read before a drop does not: read 30, the socket drops, 31 arrives
-      // unheard, and the list read on reconnect keeps the cached [30] beside
-      // the server's unread 1, which counts 31. Taking 30 off that count left
-      // 31 waiting with no badge. So when the thread cannot show which rows
-      // were counted, nothing is subtracted here and the count is read again
-      // from the server, which already leaves the unsent message out ('reread').
+      // The thread can only show which those are when it ends at the server's newest row
+      // (historyIsCurrent) and holds at least `unread` of theirs. Otherwise nothing is subtracted
+      // here, and the count is read again from the server ('reread').
       const badge = (d) => {
         const unread = d.unread || 0;
         if (unread <= 0) return null;
@@ -12593,8 +12504,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } catch (err) {
       const reauth = err?.data?.reauthRequired;
       if (err?.status === 429) {
-        // A lockout or the export meter. The server's sentence names which;
-        // this used to fall into the "password is not right" branch.
+        // A lockout or the export limit. The server's sentence names which.
         setExportError(userMessage(err, 'Too many tries. Wait a few minutes and try again.'));
       } else if (reauth === 'reauth') {
         // The sheet says what to do and offers the account's own sign-in in place
@@ -13227,11 +13137,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setDirectMessages(prev => prev.map(d => (d.userId === selectedDmId && d.unread ? { ...d, unread: 0 } : d)));
   }, [currentScreen, selectedDmId, selectedDm?.unread, selectedDm?.messages, dmBlocked, docVisible]);
 
-  // Socket-sent DMs waiting for their own echo back from the server, keyed by
-  // the optimistic bubble's temp id. Same job as pendingEchoRef in flock chat:
-  // a connected socket is not proof of persistence, and a DM the server refused
-  // (moderation, rate limit, a dropped connection mid-send) used to sit on
-  // screen looking sent until the next reload quietly removed it.
+  // Socket-sent DMs waiting for their own echo, keyed by the optimistic bubble's temp id, as
+  // pendingEchoRef does in flock chat: a connected socket does not prove a DM was saved.
   const dmEchoRef = useRef(new Map());
 
   // The server has just refused this send because the two are not connected, so the words
@@ -14613,20 +14520,10 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // Joining is real elsewhere (invite links, invite cards); restore this screen only WITH
   // a real join route.
 
-  // Explore screen
-  // the venue card a map pin opens lives in
-  // components/venue/ConsumerVenueCard.js as of 2026-09-13, and AnimatedDial,
-  // CrowdRealityCheck and getGroupAdmission went with it, because this card was
-  // the only reader of all three. Same move and the same reason as the form
-  // primitives in components/ui/FormBits.js, with more weight behind it: about
-  // 1,300 lines and 57 KB of comment-free source that no first paint can reach,
-  // because activeVenue is null at boot and nothing mounts this card until a pin
-  // tap, an openVenueDetail call or the window.__flockPanToVenue bridge. It is a
-  // fetched chunk now, warmed on idle in warmScreenChunks so the first tap does
-  // not pay for the round trip, and rebuilt in rearmLazyScreens because
-  // React.lazy remembers a rejected fetch for the life of the page. Everything
-  // the body read arrives as a prop under the name it already had, which is what
-  // keeps the moved code a verbatim copy of the lines that were here.
+  // Explore screen.
+  // The venue card a map pin opens (components/venue/ConsumerVenueCard.js), loaded on its own
+  // because no first paint can reach it. Warmed on idle in warmScreenChunks, and rebuilt in
+  // rearmLazyScreens because React.lazy remembers a failed fetch.
   const renderConsumerVenueCard = ({ venueOwnerView = false } = {}) => {
     // The NULL guard stays here, not only inside the module.
     if (!activeVenue) return null;
@@ -15088,19 +14985,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     }
   };
 
-  // The venue logo is one of the listing's own Google photos, picked from the
-  // set our photo proxy already serves for the venue's place id.
-  //
-  // It used to be a file upload through uploadProfileImage, and that was broken
-  // twice over. First, the handler destructured { url } from a call that
-  // returns { profile_image_url }, so the photoUrl it sent the server had been
-  // undefined since the day it was written. Second, even fixed, it could never
-  // work again: the avatar store returns a moderated data: URL, and
-  // PUT /api/venue-profile deliberately refuses the data: shape because it
-  // cannot tell our moderated data URL from a raw unscreened one. The server
-  // stores exactly one kind of photo_url, the /api/venues/photo?... proxy path
-  // this app mints, so the honest control is a picker over those photos, not
-  // an upload button that can only ever 400.
+  // The venue logo is picked from the listing's own Google photos. The server stores only the
+  // /api/venues/photo?... path as photo_url, so an uploaded file could never be saved here.
   const venueLogoPlaceId = venueProfile?.google_place_id || ownerVenuePlaceId || null;
 
   // The dashboard header's backdrop: one of the linked listing's own photos,
@@ -18334,12 +18220,8 @@ const FlockApp = () => {
     me
       .then((data) => {
         beginSession(data.user || data);
-        // This used to call requestNotificationPermission, which on a device
-        // that had never been asked drew the prompt seconds after signup over
-        // an empty home screen. iOS allows one prompt per install and a denial
-        // is permanent, so that spent the only ask the app will ever get at
-        // the moment it could explain itself least. The ask now lives where
-        // its reason is on screen; this line only carries the token.
+        // Only carries the token. iOS allows one permission prompt per install, so the question is
+        // asked where its reason is on screen.
         if (localStorage.getItem('flock_notif_denied') !== 'true') {
           syncPushRegistration().catch(() => {});
         }

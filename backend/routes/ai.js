@@ -2402,18 +2402,9 @@ router.post('/chat',
       let flockDraftAction = null;  // draft_flock card, at most one per turn
       let venueVoteAction = null;   // add_venue_to_vote card, at most one
       let turnAskedDate = null;     // a later day a crowd lookup asked about
-      // Each venue the model looks up is its own question. A venue this account
-      // already opened this month is free and stays open; a new one costs one
-      // of the free venues; once they are spent a new venue gets no crowd
-      // reading at all. That is GET /api/crowd/:placeId's rule on the same meter, so
-      // "thirty venues a month" is thirty however the user asks. Until
-      // 2026-09-24 this was charged once per TURN: one turn could then return
-      // full forecasts for thirty venues while the meter moved by one, and five
-      // turns racing at 29 of 30 all got through.
-      //
-      //     Charging on delivery also keeps the older rule that a lookup Google
-      //     answered "not found", or the Places budget refused, costs nothing:
-      //     the card gets that by returning 502 before it reaches its gate.
+      // Same rule and same meter as GET /api/crowd/:placeId: a venue already opened this month
+      // is free, a new one uses up one of the free venues, and after that a new venue gets no
+      // reading. Charged per venue on delivery, so a lookup that finds nothing costs nothing.
       function venueForecastAccess(placeId, count) {
         return forecastAccess(userId, { count, premium: !freeTier, placeId });
       }

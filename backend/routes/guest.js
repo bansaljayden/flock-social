@@ -1572,13 +1572,8 @@ router.post('/:token/join',
         }
         const host = await pool.query('SELECT creator_id, name FROM flocks WHERE id = $1', [link.flock_id]);
         if (host.rows.length && host.rows[0].creator_id !== req.user.id) {
-          // This used to push directly, one notification per joiner. A link is
-          // the path a whole group arrives on at once, which made it the most
-          // likely place to produce the burst routes/flocks.js built the RSVP
-          // digest to stop: every one of those pushes shares an
-          // apns-collapse-id, so eight of nine were destroyed on the lock
-          // screen by the ninth and the host was interrupted nine times to
-          // learn one thing.
+          // Through the RSVP digest: a whole group joins on one link at once, and these pushes
+          // replace each other on the lock screen.
           const { claimRsvpPush } = require('./flocks');
           const firstOfWindow = claimRsvpPush({
             io,

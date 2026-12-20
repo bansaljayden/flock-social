@@ -114,16 +114,9 @@ async function venueProfileFor(userId) {
   return rows[0] || null;
 }
 
-// One trial per venue (Terms 9.6: "14 days free, once per venue"). The trial
-// used to be decided by asking the CURRENT Stripe customer whether it had
-// ever held a subscription, which is a question about a customer, not a
-// venue: another account claiming the same venue, or this account on a new
-// customer, started a second 14 days. The record of every Roost subscription
-// the writer has seen (venue_stripe_subscriptions, migration 119) answers it
-// for the venue and for the account, and so does a grant row that has ever
-// named a subscription. Stripe's own answer for the customer is still asked
-// as well, for a subscription made a moment ago whose first event has not
-// arrived yet.
+// One trial per venue (Terms 9.6: "14 days free, once per venue"), so this asks about the
+// venue and the account, not only the Stripe customer. Stripe is asked as well, for a
+// subscription whose first event has not arrived yet.
 const TRIAL_USED_SQL = `SELECT (EXISTS (SELECT 1 FROM venue_stripe_subscriptions WHERE user_id = $1::int OR google_place_id = $2::varchar)
      OR EXISTS (SELECT 1 FROM venue_subscriptions WHERE user_id = $1::int AND stripe_subscription_id IS NOT NULL)
      OR EXISTS (SELECT 1 FROM roost_trial_listings WHERE google_place_id = $2::varchar)) AS used`;
@@ -1020,25 +1013,12 @@ async function revokeRefundedSubscription(obj) {
 
 const idOf = (ref) => (typeof ref === 'string' && ref ? ref : ref && typeof ref.id === 'string' ? ref.id : null);
 
-// When a claim is revoked, its billing stops. Un-verifying a claim (routes/admin.js,
-// PUT /api/admin/venues/:profileId/verify with verified: false) refuses Roost
-// on the dashboard from that moment, and nothing told Stripe: an open checkout
-// stayed payable, the subscription renewed, and the writer only logged the
-// unverified profile on each event while the card was charged. This expires
-// every open Roost checkout of the account's, on every customer it has on
-// record, and cancels every Roost subscription of the account's.
+// When a claim is revoked, its billing stops: every open Roost checkout of the account's
+// expires and every Roost subscription is cancelled, on every customer on record.
 //
-// Immediately, not at the period end. That is the fairer of the two for a
-// revoked claim: the venue is served nothing from the moment of revocation,
-// and a subscription left to its period end is still a standing authority to
-// charge it, by a renewal, by a trial converting, or by Stripe retrying a
-// failed invoice, which cancel_at_period_end does not stop and a cancellation
-// does (Stripe turns off collection on a cancelled subscription's open
-// invoices). No proration credit is made: a credit on a customer who can no
-// longer buy anything is not money back. What the venue already paid for the
-// current period is a refund for a person to decide, because a claim is
-// revoked when we could not confirm the account runs the venue, which can be
-// fraud, so the log names the subscription.
+// At once, not at the period end, because the venue is served nothing from that moment and
+// Stripe could still renew, convert a trial or retry an invoice. No credit is made. Whether to
+// refund the current period is for a person to decide, so the log names the subscription.
 async function stopRoostForRevokedClaim(userId, { customerIds = null } = {}) {
   return billing.withCheckoutLock(venueCheckoutKey(userId), async () => {
     const customers = Array.isArray(customerIds) ? [...new Set(customerIds.filter(Boolean))] : await venueCustomerIdsFor(userId);
@@ -1333,20 +1313,11 @@ async function finishRefusal(session, refusal) {
   return { ...result, tier: 'free', refused: why.code };
 }
 
-// A purchase for an account that is gone. The deletion ended every Roost plan
-// of the account's that Stripe listed, or was refused (closeVenueCustomer), so
-// a plan of its still billing now is one the deletion never saw: a checkout
-// that slipped past it on a customer it kept because another venue shares
-// it. Fulfillment used to write it from Stripe and stop, which records
-// nothing for an account that does not exist, so it renewed every period
-// with nothing in Flock pointing at it. An account that is gone
-// can never be served, so that plan is refused: the refusal is recorded first
-// (no account in it, migration 123), then the plan is cancelled now and what
-// it took refunded (finishRefusal). A plan the deletion already ended is left
-// as it is: whether it was ever served went with the account's records, and a
-// replay must not refund a plan used for months. Only a plan that still names
-// the account is touched; one an operator has since moved to another account
-// is theirs.
+// A purchase for an account that is gone: a checkout the deletion never saw
+// (closeVenueCustomer). That account can never be served, so the refusal is recorded first
+// (migration 123), then the plan is cancelled and refunded (finishRefusal). A plan the
+// deletion already ended is left alone, because a replay must not refund one used for months,
+// and so is one an operator moved to another account.
 async function fulfillForGoneAccount(session, subscriptionId, userId) {
   const sub = await stripe().subscriptions.retrieve(subscriptionId);
   const theirs = isVenueObject(sub) && venueUserIdFrom(sub.metadata) === userId;

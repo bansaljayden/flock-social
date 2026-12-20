@@ -212,22 +212,9 @@ function withBaselineAge(result) {
   return { ...result, baselineData: { ...d, ageMs: Math.max(0, Date.now() - d.asOf) } };
 }
 
-// venue_feedback.predicted_score used to be whatever the client claimed we
-// predicted — and it is the denominator of every calibration feature
-// (services/mlPredictor.js averages `mapped(crowd_level) - predicted_score`).
-// The number was in this process's hand every time a card was served, and
-// nothing wrote it down. This does. routes/feedback.js reads it back at submit
-// time — newest QUALIFYING serve for (user, venue) inside 12 hours — and
-// prefers it over the client's claim; the row's `predicted_score_source`
-// column says which one won, and `served_prediction_id` names the exact serve
-// it came from.
-//
-// 'batch'               POST /batch. The venues arrive in the request body —
-//                       rating, userRatingCount, location and utcOffsetMinutes
-//                       all client-assembled, deliberately (see that route's
-//                       header). The model scores what it is handed, so the
-//                       recorded number is the CALLER's arithmetic wearing the
-//                       server's name. Never trusted.
+// Every served score is stored, because routes/feedback.js compares a report with the
+// score this server served (within 12 hours), not the one the client claims. A 'batch'
+// score comes from the caller's own venue fields, so it is never trusted for that.
 const SERVE_SOURCES = new Set(['detail', 'detail_client_clock', 'batch']);
 
 // A clock field or nothing.
@@ -426,20 +413,9 @@ function priceLevelToNum(priceLevel) {
   return map[priceLevel] ?? null;
 }
 
-// It used to make its own paid Enterprise Place Details request, with a mask
-// that was a STRICT SUBSET of the one routes/venueSearch.js /details was asking
-// for — for the same place id, in the same tick, because App.js openVenueDetail
-// fires getVenueDetails and getCrowdPrediction together in one
-// Promise.allSettled. Two calls, one payload, two caches that could not see each
-// other, two charges on utils/placesBudget.js. The payload now has ONE owner,
-// services/placeDetailsCache.js, and this function shapes the crowd card's view
-// of it. The mask that reaches Google is a superset of the one this file used to
-// send, so every field read below is still fetched.
-//
-// `rating`, `user_ratings_total` and `price_level` below are the three trained
-// columns services/mlPredictor.js buildFeatureMap turns into `rating`,
-// `price_level`, `review_count` and `log_review_count`, and they are read off
-// the same Google fields, through the same priceLevelToNum, as before.
+// services/placeDetailsCache.js owns the paid Place Details call, shared with
+// routes/venueSearch.js, so opening a venue pays once. `rating`, `user_ratings_total` and
+// `price_level` are trained features (services/mlPredictor.js buildFeatureMap).
 async function fetchVenueFromGoogle(placeId, clientDay) {
   if (!API_KEY) return null;
 

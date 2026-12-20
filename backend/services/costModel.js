@@ -1631,15 +1631,11 @@ function buildVenueUnitEconomics(args = {}) {
   };
 }
 
-// Each was prose in the notes above, where nothing could count it. As data,
-// the money hub can say what licensing everything properly would add to the
-// monthly burn, and stop saying it the day the fix is recorded. Flock is a
-// commercial product (Flock Social LLC sells Flock Pro and Roost), so a
-// non-commercial plan is outside its terms whether or not anything is on sale
-// yet. `resolvedBy` names how the hub notices a fix: a code line whose figure
-// is above $0 or that an active bill above $0 stands in for, or an active
-// bill whose vendor matches. Exposures fixed in code leave this list with the
-// change that fixes them.
+// What licensing everything properly would add to the monthly cost, as data the money hub can
+// count. Flock is a commercial product, so a non-commercial plan is outside its terms.
+// `resolvedBy` is how the hub notices a fix: a code line above $0, an active bill that stands
+// in for it, or an active bill whose vendor matches. An exposure fixed in code leaves this
+// list with that change.
 //
 //   dicebear  2026-10-05, avatars drawn on our own server (WATCHLIST dicebear).
 //
