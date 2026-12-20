@@ -1412,6 +1412,8 @@ const shareCooldowns = new Map();
 const SHARE_COOLDOWN_MS = 10 * 60 * 1000;
 const SHARE_COOLDOWN_MAX = 5000;
 router.post('/share-location', authenticate, async (req, res) => {
+  // Puts the ten-minute wait back as it was. A share that sent nothing must not start one.
+  let giveBackWait = () => {};
   try {
     const { latitude, longitude, timezone } = req.body;
     // Unlike /alert, a location share with no usable location is pointless, so this is a 400. The
@@ -1427,6 +1429,7 @@ router.post('/share-location', authenticate, async (req, res) => {
       return res.status(429).json({ error: 'You shared your location a moment ago. Give it a few minutes.' });
     }
     shareCooldowns.set(req.user.id, now);
+    giveBackWait = () => shareCooldowns.set(req.user.id, last);
     // Expire what is actually stale instead, and only then evict oldest-first (matching
     // checkin.js's tapCache).
     if (shareCooldowns.size > SHARE_COOLDOWN_MAX) {
@@ -1443,12 +1446,11 @@ router.post('/share-location', authenticate, async (req, res) => {
       [req.user.id]
     );
     if (contacts.rows.length === 0) {
+      giveBackWait();
       return res.status(400).json({ error: 'No trusted contacts set up' });
     }
     if (!contacts.rows.some((c) => isMailableAddress(c.contact_email))) {
-      // Same honest refusal as /alert, and it must not burn the 10-minute
-      // window on a share that could never have been delivered.
-      shareCooldowns.set(req.user.id, last);
+      giveBackWait();
       return res.status(400).json({
         error: 'None of your trusted contacts have an email address that can receive mail, so there is nowhere to send this. Add an email to a contact under You, then SOS and safety.',
         unreachableContacts: true,
@@ -1512,10 +1514,8 @@ router.post('/share-location', authenticate, async (req, res) => {
       else if (outcome.status === 'rejected') console.error('[Safety] Share email threw:', outcome.reason?.message);
     }
 
-    // A failure is a failure, and it gives the ten-minute window back so the retry is
-    // possible.
     if (emailsSent === 0 && withEmail.length > 0 && emailsStopped === withEmail.length) {
-      shareCooldowns.set(req.user.id, last);
+      giveBackWait();
       return res.status(409).json({
         success: false,
         error: "None of your trusted contacts get location emails from Flock right now. Add another contact, or send them your location yourself.",
@@ -1523,7 +1523,7 @@ router.post('/share-location', authenticate, async (req, res) => {
       });
     }
     if (emailsSent === 0) {
-      shareCooldowns.set(req.user.id, last);
+      giveBackWait();
       return res.status(502).json({
         success: false,
         error: 'Your location could not be sent to any contact. Try again in a moment.',
@@ -1544,7 +1544,8 @@ router.post('/share-location', authenticate, async (req, res) => {
     });
   } catch (err) {
     console.error('[Safety] Share location error:', err);
-    res.status(500).json({ error: 'Failed to share location' });
+    giveBackWait();
+    res.status(500).json({ error: "Your location was not sent, because something went wrong on our end. Try again in a moment." });
   }
 });
 

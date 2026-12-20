@@ -415,7 +415,7 @@ const INVENTORY = [
     denominator: 'last-send timestamp, 10 min cooldown',
     bound: '5k keys, expire-then-hard-oldest-insertion-first',
     verdict: 'SAFE',
-    why: 'Account-keyed with a refund when no contact was mailable; the oldest-insertion order could evict a heavy sharer early under a 5k-account flood, worth at most one extra share for that user.',
+    why: 'Account-keyed with a refund when nothing was sent; the oldest-insertion order could evict a heavy sharer early under a 5k-account flood, worth at most one extra share for that user.',
   },
   {
     file: 'routes/safety.js', name: 'cancelWrites', kind: 'counter',

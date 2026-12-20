@@ -1153,6 +1153,10 @@ router.post('/:flockId/remind',
         return res.status(409).json({ error: 'Everyone has paid you back, so there is nobody to remind.', reason: 'settled' });
       }
 
+      // Read before the claim, so a failed read does not use up the hour.
+      const io = req.app.get('io');
+      const invisible = new Set(io ? await getInvisibleUserIds(userId) : []);
+
       const claim = await pool.query(BILL_REMINDER_CLAIM_SQL, [`bill_remind:${flockId}`, BILL_REMINDER_WINDOW_MINUTES]);
       if (claim.rowCount === 0) {
         return res.status(429).json({ error: 'You already sent a reminder in the last hour. Try again later.' });
@@ -1164,13 +1168,9 @@ router.post('/:flockId/remind',
 
       // The toast for anybody with the app open, to their personal room, and
       // not to a pair with a block between them (the toast names the payer).
-      const io = req.app.get('io');
-      if (io) {
-        const invisible = new Set(await getInvisibleUserIds(userId));
-        for (const id of ids) {
-          if (invisible.has(id)) continue;
-          io.to(`user:${id}`).emit('bill_reminder', { flockId, flockName, fromName: payerName });
-        }
+      for (const id of ids) {
+        if (!io || invisible.has(id)) continue;
+        io.to(`user:${id}`).emit('bill_reminder', { flockId, flockName, fromName: payerName });
       }
 
       res.json({ reminded: ids.length });
