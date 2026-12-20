@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './PrivacyPolicy.css';
 import SiteFooter from './SiteFooter';
+import { askAgain } from '../services/analyticsConsent';
+import { isNativeShell } from '../lib/nativeShell';
 
 const EFFECTIVE_DATE = 'December 8, 2026';
 const CONTACT_EMAIL = 'social@flockcorp.com';
@@ -687,9 +689,11 @@ export default function PrivacyPolicy() {
                 site's own pages such as opening an invite link, only if you say yes when we ask.
                 A visitor who is not signed in stays anonymous. Before you answer, and
                 after you decline, PostHog is never started on the website, nothing is written to
-                your device for it, and no event is sent. If you agreed and then change your
-                mind, declining also clears the identifier PostHog stored.
+                your device for it, and no event is sent. You can change your answer here at any
+                time, and a no after a yes also clears the identifier PostHog stored.
               </p>
+              {/* The iPhone app shows this page too, and has no bar to open. */}
+              {!isNativeShell() && <button type="button" className="pp-btn" onClick={askAgain}>Change your answer</button>}
               <p>
                 Only signed-in people get a profile in PostHog at all. Like any web request, the
                 one that carries an event also carries your IP address to PostHog's servers.
@@ -870,7 +874,7 @@ export default function PrivacyPolicy() {
                 <li><strong>Live location sharing:</strong> stop at any time from within the flock or the conversation you started it in.</li>
                 <li><strong>Push notifications:</strong> Flock asks before it sends any. To stop them, turn notifications off for Flock in your device settings. Signing out also deletes that device's push token from our servers.</li>
                 <li><strong>Photos and contacts:</strong> both are asked for at the moment you use them, and both can be withdrawn in your device settings. Phone numbers you matched were never stored. Turning off "Let friends find me by my phone number" erases the code we matched you against.</li>
-                <li><strong>Usage analytics:</strong> in the app, switch it off under You &rarr; Share usage analytics. The choice is saved to your account and applies on every device you sign in on. On our website, nothing is counted unless you say yes when asked.</li>
+                <li><strong>Usage analytics:</strong> in the app, switch it off under You &rarr; Share usage analytics. The choice is saved to your account and applies on every device you sign in on. On our website, nothing is counted unless you say yes when asked, and you can change your answer under <a href="#analytics">Analytics, error reports, and email</a>.</li>
                 <li><strong>Email:</strong> we don't send marketing email beyond the one launch email the waitlist was for. Optional email, which today means the waitlist emails, the Monday venue email and the friend request and plan invite emails, carries an unsubscribe link in every message and needs no sign-in. Transactional email cannot be turned off while your account is active.</li>
                 <li><strong>Blocking and reporting:</strong> you can block anyone and report any message, profile, review or guest from inside the app. Our <a href="/guidelines">Community Guidelines</a> say where every one of those controls is.</li>
                 <li><strong>Complaints:</strong> if you think we have handled your information badly, tell us first at {mail}. If you are in the EEA or the UK you can also complain to your national data protection authority.</li>

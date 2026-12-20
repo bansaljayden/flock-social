@@ -8,7 +8,9 @@ import { act, render } from '@testing-library/react';
 jest.mock('../services/analyticsConsent', () => ({
   consentUnanswered: () => true,
   setConsent: jest.fn(),
+  readConsent: () => null,
   onConsentChange: () => () => {},
+  onAskAgain: () => () => {},
 }));
 
 const ConsentBanner = require('../components/ConsentBanner').default;

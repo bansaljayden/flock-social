@@ -1,5 +1,5 @@
 import React from 'react';
-import { setConsent, consentUnanswered, onConsentChange } from '../services/analyticsConsent';
+import { readConsent, setConsent, consentUnanswered, onConsentChange, onAskAgain } from '../services/analyticsConsent';
 import { isNativeShell } from '../lib/nativeShell';
 
 /** Both answers are the same size, the same weight and the same distance from the thumb. */
@@ -23,7 +23,10 @@ function visibleNavHeight() {
 export default function ConsentBanner({ onAnswer }) {
   const [open, setOpen] = React.useState(() => consentUnanswered());
   const [clearance, setClearance] = React.useState(() => visibleNavHeight());
+  const [asked, setAsked] = React.useState(0);
   const wrapRef = React.useRef(null);
+  // The button that opened the bar again, which gets the focus back.
+  const openerRef = React.useRef(null);
   // Read once per mount: the shell is decided at boot and does not change.
   // Inside the native app the bar never renders. See the note above WEB_COPY.
   const [inApp] = React.useState(() => isNativeShell());
@@ -34,6 +37,18 @@ export default function ConsentBanner({ onAnswer }) {
     if (unanswered) setClearance(0);
     setOpen(unanswered);
   }), []);
+
+  React.useEffect(() => onAskAgain(() => {
+    openerRef.current = document.activeElement;
+    setClearance(0);
+    setOpen(true);
+    setAsked((n) => n + 1);
+  }), []);
+
+  // The bar is the last thing in the page, far from the button that asked for it.
+  React.useEffect(() => {
+    if (asked && wrapRef.current) wrapRef.current.querySelector('button').focus();
+  }, [asked]);
 
   React.useEffect(() => {
     if (!open || inApp) return undefined;
@@ -76,9 +91,12 @@ export default function ConsentBanner({ onAnswer }) {
 
   if (!open || inApp) return null;
   const answer = (value) => {
+    const before = readConsent();
     setConsent(value);
     setOpen(false);
-    if (onAnswer) onAnswer(value);
+    if (onAnswer) onAnswer(value, before);
+    if (openerRef.current) openerRef.current.focus();
+    openerRef.current = null;
   };
   return (
     <div

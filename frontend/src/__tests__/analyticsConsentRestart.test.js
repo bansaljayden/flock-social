@@ -18,6 +18,7 @@ const mockPosthog = {
   opt_out_capturing: jest.fn(),
   opt_in_capturing: jest.fn(),
   has_opted_out_capturing: jest.fn(() => false),
+  set_config: jest.fn(),
 };
 jest.mock('posthog-js', () => ({ __esModule: true, default: mockPosthog }));
 
@@ -127,6 +128,55 @@ test('the next account\'s own yes turns capture back on', async () => {
   await index.startAnalytics();
 
   expect(mockPosthog.opt_in_capturing).toHaveBeenCalledWith({ captureEventName: false });
+});
+
+describe('changing the answer on the website', () => {
+  const KEPT = 'ph_phc_consent_restart_test_posthog';
+
+  test('a no after a yes forgets the visitor, turns capture off and clears what was kept', async () => {
+    consent.setConsent('yes');
+    await index.onBarAnswer('yes', null);
+    localStorage.setItem(KEPT, '{"distinct_id":"visitor-1"}');
+    localStorage.setItem('flock_interests', '["music"]');
+    clearMocks();
+
+    consent.setConsent('no');
+    await index.onBarAnswer('no', 'yes');
+
+    expect(mockPosthog.reset).toHaveBeenCalledWith(true);
+    expect(mockPosthog.set_config).toHaveBeenCalledWith({ persistence: 'memory', opt_out_capturing_by_default: true });
+    expect(mockPosthog.reset.mock.invocationCallOrder[0]).toBeLessThan(mockPosthog.set_config.mock.invocationCallOrder[0]);
+    expect(localStorage.getItem(KEPT)).toBeNull();
+    expect(localStorage.getItem('flock_interests')).toBe('["music"]');
+
+    // And a yes again, on the page where init has already run.
+    clearMocks();
+    consent.setConsent('yes');
+    await index.onBarAnswer('yes', 'no');
+    expect(mockPosthog.set_config).toHaveBeenCalledTimes(1);
+    expect(mockPosthog.set_config).toHaveBeenCalledWith({ persistence: 'localStorage', opt_out_capturing_by_default: false });
+
+    // Once: the next start has nothing to undo.
+    clearMocks();
+    await index.startAnalytics();
+    expect(mockPosthog.set_config).not.toHaveBeenCalled();
+  });
+
+  test('a no tapped while the SDK is still loading is not undone by the start it interrupts', async () => {
+    consent.setConsent('yes');
+    const starting = index.startAnalytics();
+    consent.setConsent('no');
+    await Promise.all([starting, index.onBarAnswer('no', 'yes')]);
+    expect(mockPosthog.opt_in_capturing).not.toHaveBeenCalled();
+    expect(mockPosthog.set_config.mock.calls).toEqual([[{ persistence: 'memory', opt_out_capturing_by_default: true }]]);
+  });
+
+  test('a first no downloads nothing and touches nothing', async () => {
+    consent.setConsent('no');
+    expect(index.onBarAnswer('no', null)).toBeUndefined();
+    await flushAll();
+    Object.values(mockPosthog).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+  });
 });
 
 test('a start that finds capture already on leaves it alone', async () => {
