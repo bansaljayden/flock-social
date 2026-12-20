@@ -93,7 +93,7 @@ describe('the toast is a live region that outlives its message', () => {
   });
 
   it('an error toast still has a real exit', () => {
-    // Errors never auto-dismiss, so the Dismiss button is the only way out.
+    // Errors have no timer: Dismiss ends one, and so does the next tap.
     expect(app).toMatch(/aria-label="Dismiss"[\s\S]{0,200}?onClick=\{closeToast\}/);
   });
 });

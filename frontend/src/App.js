@@ -5,6 +5,7 @@ import { useTheme } from './context/ThemeContext';
 // the bundle.
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import useKeyboardInset from './hooks/useKeyboardInset';
+import useLeaveOnNextTap from './hooks/useLeaveOnNextTap';
 import useScrollBoxKeyboard from './hooks/useScrollBoxKeyboard';
 import useSheetDrag from './hooks/useSheetDrag';
 import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock as apiReconfirmFlock, createFlock as apiCreateFlock, getMessages, addReaction, removeReaction, sendMessage as apiSendMessage, searchVenues, searchUsers, getSuggestedUsers, sendFriendRequest, checkVenueClaim, getVenueDetails, getDMConversations, getDMs, sendDM as apiSendDM, getDmVenueVotes, getDmPinnedVenue, markDmRead, BASE_URL, inviteToFlock, acceptFlockInvite, declineFlockInvite, unsendFlockMessage, unsendDm, markFlockRead, markFlockOpened, markDmOpened, getFriends, acceptFriendRequest, declineFriendRequest, getPendingRequests, getOutgoingRequests, getFriendSuggestions, addFriendByCode, getMyFriendCode, findFriendsByPhone, getTrustedContacts, addTrustedContact, updateTrustedContact, deleteTrustedContact, sendEmergencyAlert, cancelEmergencyAlert, shareLocationWithContacts, getUserStats, getCrowdPrediction, getCrowdBatch, getCrowdAlternatives, getWeather, uploadProfileImage, saveProfileImageUrl, removeProfileImage, getBudgetStatus, getBillSplit, getFeaturedEvents, searchEvents, sendAiChat, getWeatherForecast, getAdminAnalytics, getAdminCosts, getVenueProfile, updateVenueProfile, getVenuePromotions, getVenueEvents, getIncomingFlocks, getVenueReviews, getPublicReviews, getPublicPromotions, getPublicEvents, exportMyData, getVenueBusyNow, updateVenueBusyNow, clearVenueBusyNow, getVenueThisWeek, requestVenueVerification, getUserProfile, setPhoneDiscovery, pinDmVenue, unpinDmVenue as apiUnpinDmVenue, pinFlockMessage as apiPinFlockMessage, unpinFlockMessage as apiUnpinFlockMessage, markReachable, isOffline as isDeviceOffline, grantBirdieConsent, withdrawBirdieConsent, userMessage } from './services/api';
@@ -3319,6 +3320,8 @@ const ToastRegion = React.memo(function ToastRegion({ colors, apiRef, earlyRef }
     if (type === 'error') { toastTimerRef.current = null; return; }
     toastTimerRef.current = setTimeout(() => setToast(null), type === 'warning' ? 7000 : 4000);
   }, []);
+  // An error has no timer, so without this it stood beside the second try that worked.
+  useLeaveOnNextTap(toast && toast.type === 'error' ? toast : null, closeToast);
   React.useLayoutEffect(() => {
     apiRef.current = showToast;
     const early = earlyRef.current;
