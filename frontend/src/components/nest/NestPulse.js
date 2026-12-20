@@ -42,7 +42,6 @@ const PLAN_PILL = {
   borderRadius: 'var(--r-pill)',
   padding: '0 9px 0 11px',
   minHeight: '32px',
-  margin: '0 -9px 0 -11px',
 };
 
 export default function NestPulse({ active, saving, onSet, friends, onPlanWith, onAddFriends }) {
@@ -102,7 +101,7 @@ export default function NestPulse({ active, saving, onSet, friends, onPlanWith, 
             <FaceRow people={friends.people.slice(0, 3).map((p) => ({ key: p.id, name: p.name, image: p.profile_image_url }))} total={Math.min(3, friends.people.length)} size={28} max={3} ring="var(--bg-primary)" />
           </span>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: '10px', minHeight: '36px' }}>
-            <span style={{ flex: '1 1 150px', minWidth: 0, fontSize: 'var(--t-label)', fontWeight: '500', lineHeight: 1.4, color: 'var(--text-secondary)' }}>{friends.text}</span>
+            <span style={{ flex: '1 1 130px', minWidth: 0, fontSize: 'var(--t-label)', fontWeight: '500', lineHeight: 1.4, color: 'var(--text-secondary)' }}>{friends.text}</span>
             <button type="button" className="hit44" onClick={onPlanWith} style={{ ...textLink, ...PLAN_PILL }}>
               {friends.planLabel} {Icons.chevronRight('var(--on-accent-blush)', 14)}
             </button>
