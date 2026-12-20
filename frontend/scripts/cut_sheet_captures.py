@@ -1,22 +1,12 @@
 """Cut the home page's budget and bill captures down to their sheets.
 
-Each 780 x 1688 capture is the app's blurred chat with a sheet over its lower
-part, so on the page it was a phone-sized dark block with the subject in its
-bottom half. The home page shows only the sheet (2026-11-06): the cut starts
-CROPS[name] percent of the way down, on the sheet's own top edge, its first
-whole row (rows 610 and 750 of the -v3 captures, the rig's sheetRow for each
-frame; its grabber and rounded corners are in the cut, and the page draws
-the corners), keeps the full width, and is written as <name>-sheet@2x.webp
-(780 wide) and <name>-sheet-480w.webp (480 wide). The script checks that the
-cut row is the sheet and the row above it is not, measured past the corner's
-curve.
+Each capture is a whole phone screen with a sheet over its lower part, and the page shows
+only the sheet. The cut starts CROPS[name] percent of the way down, on the sheet's top edge,
+and is written as <name>-sheet@2x.webp and <name>-sheet-480w.webp.
+src/website/landingAnnotations.js holds the same percentages, and annotatedShot.test.js
+checks the files against them.
 
-The percentages are the `crop` on each shot in src/website/landingAnnotations.js,
-which maps the measured note boxes into the cut, and annotatedShot.test.js
-checks the files against them. Run it again after the rig retakes either
-capture:
-
-    python frontend/scripts/cut_sheet_captures.py
+Run it after either capture is retaken:  python frontend/scripts/cut_sheet_captures.py
 """
 import os
 import sys

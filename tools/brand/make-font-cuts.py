@@ -1,32 +1,14 @@
 #!/usr/bin/env python
-"""
-make-font-cuts.py — flatten the brand's variable fonts into static files.
+"""Turn the brand's variable fonts into plain font files, one per setting we use.
 
-WHY THIS EXISTS. Flock's two typefaces are shipped to the browser as VARIABLE
-fonts (frontend/src/fonts/*-var.woff2), which is right for the web: one file
-carries every weight and the CSS asks for the one it wants. It is wrong for
-every tool that is not a browser. Canva, Keynote, Google Slides and Word all
-accept a variable font and then expose only its DEFAULT instance, with no way
-to reach the rest of the range.
+Canva, Keynote, Google Slides and Word only offer a variable font's default, and Fraunces'
+default is its heaviest cut for small text. Each file gets its own family name, so it shows
+up in the font menu.
 
-That default is actively misleading here. Fraunces defaults to weight 900 at
-optical size 9, i.e. the HEAVIEST weight drawn for SMALL text. Upload the raw
-file to Canva and every heading comes out in a fixed, chunky cut that is the
-opposite of the display setting the brand actually uses, and nothing in the UI
-explains why.
+Run:  python tools/brand/make-font-cuts.py [--out DIR]     (needs fonttools and brotli)
 
-So this script writes one file per setting we actually use, renames each so it
-appears as its own family in a font menu, and leaves the web build untouched.
-
-    python tools/brand/make-font-cuts.py [--out DIR]
-
-Output defaults to `brand-fonts/` at the repo root, which is gitignored: these
-are derived artefacts, and the variable sources are the thing under version
-control. Both faces are SIL Open Font License, so cutting instances and using
-them in a deck is squarely within the licence; the licence travels with them.
-
-Requires fontTools with brotli (`pip install fonttools brotli`), which is what
-lets it read the woff2 sources directly rather than needing a separate download.
+The files go to brand-fonts/, which git ignores. Both typefaces are under the SIL Open Font
+License.
 """
 
 import argparse
@@ -42,9 +24,8 @@ except ImportError:  # pragma: no cover - a dependency message, not logic
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(REPO, "frontend", "src", "fonts")
 
-# Each cut names the job it does, because the file name is what a font menu shows. The optical size
-# is the axis that matters: Fraunces at opsz 144 is drawn for display and loses its hairlines small;
-# at 24 it is drawn for text, which is what survives at wordmark and favicon sizes.
+# Named for the job, because that is what a font menu shows. Optical size 144 is drawn for large
+# text; at 24 the thin strokes survive small sizes.
 CUTS = [
     ("Fraunces-var.woff2", {"opsz": 144, "wght": 600},
      "Flock Fraunces Display", "SemiBold", "slide titles, section headings"),
@@ -62,12 +43,8 @@ CUTS = [
 
 
 def rename(font, family, style):
-    """Give the instance its own family name.
-
-    Without this every cut claims to be "Fraunces" and a font menu shows six
-    entries with one name, or silently keeps whichever it loaded first.
-    IDs 1/2 are the classic family/subfamily, 16/17 the typographic pair that
-    modern applications prefer; both are set so old and new tools agree.
+    """Give the file its own family name, or every cut shows up as "Fraunces". IDs 1/2 are for
+    older apps, 16/17 for newer ones.
     """
     name = font["name"]
     full = f"{family} {style}"
@@ -92,8 +69,7 @@ def main():
             sys.exit(f"missing source font: {path}")
         font = ttLib.TTFont(path)
         available = {a.axisTag for a in font["fvar"].axes}
-        # The web build subsets the axes it ships. Asking for one that was
-        # subsetted out raises, so pin only what this file actually carries.
+        # The web files carry only some axes, and asking for a missing one fails.
         pinned = {k: v for k, v in axes.items() if k in available}
         dropped = set(axes) - set(pinned)
         font = instancer.instantiateVariableFont(font, pinned, inplace=False,

@@ -1,22 +1,10 @@
-"""
-End-to-end test for pull-frames.py. Run it before trusting that tool.
+"""Test for pull-frames.py. It needs ffmpeg and opens a local port, so no suite runs it.
 
-    python tools/recording/test-pull-frames.py
+  python tools/recording/test-pull-frames.py
 
-Not in any suite: it needs ffmpeg and binds a local port, and the tool it
-covers is used rarely and at high stakes. A Codemagic run costs about
-$4.75 and the artifact URL expires, so the cost of this tool being wrong
-is paid at exactly the wrong moment. That is why the zip arithmetic is
-checked against a real zip instead of by reading it.
-
-Builds a real zip whose first entry is a real (tiny) mp4 made by ffmpeg,
-serves it over a Range-capable HTTP server, runs the tool against it, and
-checks the extracted mp4 is byte-identical to the original and that the
-contact sheet and a --at still were produced.
-
-Run twice: once with a normally-written zip, once with a STREAMED zip whose
-local header carries zeros, which is the case the central-directory fallback
-exists for and the one that cannot be checked by reading the code.
+Makes a small video, puts it in a zip, serves it, runs the tool and compares the video byte
+for byte. Done twice: with an ordinary zip, and with a streamed one whose header holds no
+sizes.
 """
 import functools
 import http.server
@@ -36,7 +24,7 @@ TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pull-frames.py'
 
 
 class RangeHandler(http.server.SimpleHTTPRequestHandler):
-    """SimpleHTTPRequestHandler ignores Range; the tool depends on it."""
+    """SimpleHTTPRequestHandler ignores Range, and the tool needs it."""
 
     def do_HEAD(self):
         path = self.translate_path(self.path)
@@ -88,11 +76,7 @@ def make_mp4(path):
 
 
 def build_zip(zip_path, mp4_path, streamed):
-    """
-    streamed=False: sizes in the local header (the ordinary case).
-    streamed=True:  general-purpose bit 3 set and the local header's sizes
-                    zeroed, which is what a streaming writer produces and what
-                    the central-directory fallback is for.
+    """streamed=True leaves the sizes in the entry's header at zero, as a streaming writer does.
     """
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_STORED) as z:
         z.write(mp4_path, 'flock-review.mp4')

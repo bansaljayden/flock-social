@@ -1,40 +1,13 @@
 #!/usr/bin/env python
-"""
-make-logo-set.py — regenerate every Flock mark that carries the wordmark.
+"""Redraw every Flock mark that carries the word.
 
-WHAT CHANGED AND WHY. The wordmark used to be set in a geometric sans. The
-brand's display face is Fraunces, and the deck, the site and the app were
-carrying two different voices for the same name, so the word FLOCK is now set
-in Fraunces to match `--font-display`. The three birds are untouched: they are
-lifted from the shipped artwork at full resolution, so this is a resetting of
-the lettering rather than a redraw of the mark.
+The word is set in Fraunces at optical size 24, the cut for small text: at 144 the thin
+strokes vanish in a small mark. Each file is drawn at its own size and never scaled down from
+a larger one. The three birds come from the original artwork. The app icon has no lettering,
+so it is not made here.
 
-THE ONE SETTING THAT MATTERS. Fraunces has an optical-size axis that changes
-the DRAWING, not the scale. At `opsz 144`, the display cut, the thick-to-thin
-contrast is dramatic: it looks expensive large and its hairlines fall under one
-pixel when rasterised small, so the letters go wispy and then fill in. This set
-uses `opsz 24`, the text cut, at `wght 900`. That was settled by rendering the
-mark at 300, 128, 64, 44 and 32 pixels rather than comparing candidates at one
-large size, where every option looks fine and no decision is possible. Weight
-alone does not fix it, because the heavy weight still thins those same strokes
-at display optical size.
-
-EACH FILE IS RENDERED AT ITS TARGET SIZE, never downscaled from a big one. A
-hairline that survives a resample can still vanish when the glyph is actually
-rasterised at 48 pixels, and the favicon is the size that decides whether the
-mark works at all.
-
-NOT TOUCHED: `appstore-icon-1024.png` and the iOS `AppIcon` beside it. Those
-are a full-bleed cream square carrying the birds ALONE, with no lettering, so
-there is nothing in them for a type change to affect. Leave them be; an app
-icon is also the asset Apple caches hardest.
-
-    python tools/brand/make-logo-set.py            # writes in place
-    python tools/brand/make-logo-set.py --dry-run  # report only
-    python tools/brand/make-logo-set.py --out DIR  # write elsewhere
-
-Requires Pillow and fontTools. The face is read from the repo's own variable
-woff2, so this needs no download and cannot drift from what the site serves.
+Run:  python tools/brand/make-logo-set.py [--dry-run] [--out DIR]     (needs Pillow and
+fontTools)
 """
 
 import argparse
@@ -48,30 +21,24 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 PUBLIC = os.path.join(REPO, "frontend", "public")
 FONT_SRC = os.path.join(REPO, "frontend", "src", "fonts", "Fraunces-var.woff2")
 
-# Sampled from the shipped artwork rather than typed from a palette doc, so a
-# regenerated file sits on exactly the same colours as the ones beside it.
+# The colours of the original artwork.
 CREAM = (243, 236, 220)
 NAVY = (0, 40, 72)
 
-# The geometry of the original 512px master, which everything else is a
-# proportion of: the birds occupy this box, the wordmark sits below it.
+# Where the birds and the word sit in the 512px original; everything else is scaled from it.
 BIRDS_BOX = (106, 88, 382, 281)     # left, top, right, bottom
 WORDMARK_TOP = 296                  # top of the cap height
 
-# At logo size 74% of the disc with generous tracking keeps a high-contrast serif open. Under 128px
-# the word is set wider and tighter, so each stroke gets more than one pixel.
-# The 64px mark stays at 76%: the site's header clips it to a circle, and at 88% that cut the F and
-# the K. Favicons keep 88%, because a tab does not clip them.
+# Small marks set the word wider and tighter, so each stroke is more than a pixel wide. The 64px
+# one stays narrower because the site clips it to a circle, which would cut the F and the K.
 LETTERING = {
     "large": {"min_dia": 128, "width": 0.74, "tracking": 26},
     "mid":   {"min_dia": 56,  "width": 0.76, "tracking": 8},
     "small": {"min_dia": 0,   "width": 0.88, "tracking": 6},
 }
 
-# Every mark that carries the word. All of them are an opaque WHITE square with
-# a cream disc inscribed edge to edge, which is the convention already in use:
-# consumers clip to a circle when they want one, and the plate keeps the file
-# safe on any background when they do not.
+# A white square with a cream disc that touches its edges. Whoever shows it can clip it to a
+# circle.
 TARGETS = [
     ("flock-logo.png", 512),
     ("logo512.png", 512),
@@ -83,7 +50,7 @@ FAVICON = ("favicon.ico", [48, 32, 16])
 
 
 def load_font(size):
-    """Fraunces, pinned to the cut that survives small sizes."""
+    """Fraunces, in the cut for small sizes."""
     from fontTools import ttLib
     from fontTools.varLib import instancer
     font = ttLib.TTFont(FONT_SRC)
@@ -110,7 +77,7 @@ def draw_tracked(draw, xy, text, font, fill, tracking):
 
 
 def build(dia, source_birds):
-    """One mark, rendered at its final size."""
+    """One mark, drawn at its final size."""
     k = dia / 512.0
     img = Image.new("RGBA", (dia, dia), (255, 255, 255, 255))
     ImageDraw.Draw(img).ellipse((0, 0, dia - 1, dia - 1), fill=CREAM + (255,))
@@ -118,8 +85,7 @@ def build(dia, source_birds):
     bl, bt, br, bb = BIRDS_BOX
     birds = source_birds.resize((max(1, int((br - bl) * k)), max(1, int((bb - bt) * k))),
                                 Image.LANCZOS)
-    # The crop carries the master's opaque cream plate; key it out so the disc
-    # shows through rather than a slightly different cream sitting on top.
+    # The birds come with a cream background; remove it so the disc shows through.
     px = birds.load()
     for y in range(birds.height):
         for x in range(birds.width):
@@ -133,8 +99,8 @@ def build(dia, source_birds):
                 if dia >= r["min_dia"])
     tracking = max(1, int(rule["tracking"] * k))
     target = dia * rule["width"]
-    # Tracking is fixed first and the SIZE solved to hit the target width, so
-    # opening the letters up can never push the word past the edge of the disc.
+    # Set the spacing first, then find the size that fits the width, so the word never runs past
+    # the disc.
     size = max(6, int(120 * k))
     for _ in range(24):
         font = load_font(size)
@@ -170,8 +136,7 @@ def main():
     path = os.path.join(args.out, name)
     print(f"{name:34} {', '.join(str(s) for s in sizes)}" + ("  (dry run)" if args.dry_run else ""))
     if not args.dry_run:
-        # Each size drawn at its own scale, then packed into one ICO, so the
-        # 16px entry is a 16px rendering rather than a shrunk 48.
+        # Each icon size is drawn on its own, then all go into one file.
         frames = [build(s, source_birds) for s in sizes]
         frames[0].save(path, format="ICO",
                        sizes=[(s, s) for s in sizes],
