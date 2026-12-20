@@ -14,6 +14,7 @@ import { formatDistance, haversineKm, nearestFirst } from '../lib/distance';
 import { CategoryGlyph, glyphCategoryFor } from '../lib/categoryGlyph';
 // The pins get the same answers through MapLibreMapView.
 import { useTableSummaries } from '../lib/tableSummaries';
+import { searchRetryHelps } from '../lib/searchRetry';
 import TableAvailability from '../components/venue/TableAvailability';
 import { SkeletonRow, SkeletonStatus, EventCardSkeleton } from '../components/ui/Skeleton';
 import { getEventDetails, userMessage } from '../services/api';
@@ -163,6 +164,8 @@ export default function ExploreScreen({
   const boxWords = venueQuery.trim();
   const boxAheadOfPins = boxWords.length >= 2 && boxWords !== pinsFor;
   const boxAnswerInHand = boxAheadOfPins && venueResultsFor === boxWords && !venueSearching && !venueLoadError;
+  // A failed search for the words still in the box is asked again as that search, not as "near me".
+  const boxSearchFailed = !!venueLoadError && boxWords.length >= 2 && venueResultsFor === boxWords && venueResults.length === 0 && !venueSearching;
   const chipCount = (() => {
     // What the pins show. The category filter lived only inside the map, so
     // with "Sports" on the chip still counted every venue.
@@ -260,11 +263,11 @@ export default function ExploreScreen({
         </div>
       )}
 
-      {!locationLoading && locationEnabled && (locationError || venueLoadError) && !REVIEW_HIDE_LOCATION_BANNER && (
+      {!locationLoading && locationEnabled && (locationError || venueLoadError) && !(boxSearchFailed && searchListOpen && !locationError) && !REVIEW_HIDE_LOCATION_BANNER && (
         <div style={{ position: 'relative', zIndex: 25, backgroundColor: 'var(--bg-card-solid)', borderBottom: '1px solid var(--border-default)', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <BirdieStill size={48} style={{ flexShrink: 0 }} />
           <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, flex: 1, minWidth: 0, lineHeight: 1.5 }}>{locationError || venueLoadError}</p>
-          {!/again in \d+/i.test(venueLoadError || '') && !(!locationError && /turned off right now/i.test(venueLoadError || '')) && <button className="hit44" onClick={() => { setLocationError(''); setVenueLoadError(''); setMapVenuesLoaded(false); requestUserLocation(true); }} style={{ flexShrink: 0, padding: '7px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>}
+          {!/again in \d+/i.test(venueLoadError || '') && !(!locationError && /turned off right now/i.test(venueLoadError || '')) && <button className="hit44" onClick={() => { if (boxSearchFailed && !locationError) { commitVenueSearch(); return; } setLocationError(''); setVenueLoadError(''); setMapVenuesLoaded(false); requestUserLocation(true); }} style={{ flexShrink: 0, padding: '7px 12px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>}
         </div>
       )}
 
@@ -359,7 +362,9 @@ export default function ExploreScreen({
           {/* A failed search and an empty search are different things and now say
               different words. */}
           {!venueSearching && venueQuery.trim().length >= 2 && venueResults.length === 0 && venueLoadError && (
-            <BirdNote layout="row" size={48} role="alert" body={venueLoadError} style={{ padding: '12px 16px' }} />
+            <BirdNote layout="row" size={48} role="alert" body={venueLoadError} style={{ padding: '12px 16px' }} action={searchRetryHelps(venueLoadError) ? (
+              <button className="hit44" onClick={commitVenueSearch} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+            ) : null} />
           )}
           {!venueSearching && venueQuery.trim().length >= 2 && venueResults.length === 0 && !venueLoadError && (
             <BirdNote layout="row" bird={WARM_BIRD} size={48} body="No venues found. Try a different search." style={{ padding: '12px 16px' }} />

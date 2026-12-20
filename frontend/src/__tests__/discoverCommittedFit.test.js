@@ -105,7 +105,7 @@ describe('the wiring', () => {
     const pins = APP_SRC.slice(APP_SRC.indexOf('const commitSearchPins = useCallback('), APP_SRC.indexOf('const doVenueSearch = useCallback('));
     expect(pins).toMatch(/setAllVenues\(venues\.length > 0 \? venuesToMapPins\(venues\) : \[\]\);\s*setActiveVenue\(null\);\s*requestMapFit\(focus\);/);
     const commit = APP_SRC.slice(APP_SRC.indexOf('const commitVenueSearch = useCallback('), APP_SRC.indexOf('const commitVenueResults = useCallback('));
-    expect(commit).toMatch(/pendingPinsCommitRef\.current = q;\s*runVenueSearchNow\(\);/);
+    expect(commit).toMatch(/pendingPinsCommitRef\.current = q;\s*setVenueLoadError\(''\);\s*runVenueSearchNow\(\);/);
     expect(APP_SRC).not.toMatch(/mapFitRequestReady|waitFor: waitFor/);
   });
 

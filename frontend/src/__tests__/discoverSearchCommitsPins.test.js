@@ -340,13 +340,13 @@ describe('Return commits', () => {
   });
 
   const COMMIT_SCOPE = ['venueQueryRef', 'venueResultsFor', 'venueResults', 'pendingPinsCommitRef', 'commitSearchPins',
-    'cancelPendingVenueSearch', 'runVenueSearchNow', 'venueLoadError'];
+    'cancelPendingVenueSearch', 'runVenueSearchNow', 'venueLoadError', 'setVenueLoadError'];
   const commitHarness = (over) => {
     const calls = [];
     const deps = {
       venueQueryRef: { current: 'torre ' }, venueResultsFor: '', venueResults: [], pendingPinsCommitRef: { current: null },
       commitSearchPins: (v, focus, forQuery) => calls.push(['commit', v, forQuery]), cancelPendingVenueSearch: () => calls.push(['cancel']),
-      runVenueSearchNow: () => calls.push(['search']), venueLoadError: '', ...over,
+      runVenueSearchNow: () => calls.push(['search']), venueLoadError: '', setVenueLoadError: (v) => calls.push(['error', v]), ...over,
     };
     const fn = compile(/const commitVenueSearch = useCallback\((\(\) => \{[\s\S]*?\n {2}\}), \[[^\]]*\]\);/, COMMIT_SCOPE, deps);
     return { deps, calls, fn };
@@ -362,7 +362,7 @@ describe('Return commits', () => {
   test('a search for these words that failed is sent again: Return is the retry', () => {
     const h = commitHarness({ venueResultsFor: 'torre', venueResults: [], venueLoadError: 'Search is not responding. Try again in a moment.' });
     h.fn();
-    expect(h.calls).toEqual([['search']]);
+    expect(h.calls).toEqual([['error', ''], ['search']]);
     expect(h.deps.pendingPinsCommitRef.current).toBe('torre');
   });
 
@@ -384,7 +384,7 @@ describe('Return commits', () => {
   test('otherwise the box\'s search goes now and its answer is awaited', () => {
     const h = commitHarness({ venueResultsFor: 'tor', venueResults: [CHIMNEY] });
     h.fn();
-    expect(h.calls).toEqual([['search']]);
+    expect(h.calls).toEqual([['error', ''], ['search']]);
     expect(h.deps.pendingPinsCommitRef.current).toBe('torre');
   });
 

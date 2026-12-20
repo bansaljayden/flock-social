@@ -4509,6 +4509,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       return;
     }
     pendingPinsCommitRef.current = q;
+    setVenueLoadError('');
     runVenueSearchNow();
   }, [venueResultsFor, venueResults, venueLoadError, commitSearchPins, cancelPendingVenueSearch, runVenueSearchNow]);
 
@@ -16832,6 +16833,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     budgetFilteredVenues,
     category,
     colors,
+    commitVenueSearch,
     crowdPredictions,
     handleVenueQueryChange,
     openVenueDetail,

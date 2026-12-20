@@ -16,7 +16,7 @@ describe('the recording-only build flags', () => {
     const reads = APP.match(/process\.env\.REACT_APP_REVIEW_HIDE_LOCATION_BANNER/g) || [];
     expect(reads).toHaveLength(1);
     expect(APP).toContain("const REVIEW_HIDE_LOCATION_BANNER = process.env.REACT_APP_REVIEW_HIDE_LOCATION_BANNER === 'true';");
-    expect(EXPLORE).toContain('(locationError || venueLoadError) && !REVIEW_HIDE_LOCATION_BANNER && (');
+    expect(EXPLORE).toMatch(/\(locationError \|\| venueLoadError\) &&[^\n]* !REVIEW_HIDE_LOCATION_BANNER && \(\r?\n/);
   });
 
   test('the light flag short-circuits the clock in both places the clock lives', () => {
