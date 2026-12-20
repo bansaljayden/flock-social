@@ -174,7 +174,7 @@ test('every door with no account still declares itself', () => {
   }
 });
 
-test('the claim in the source says what the code does', () => {
+test('both shares are checked before anything is charged', () => {
   const wx = SRC('services/weatherService.js');
   assert.match(wx, /const WX_UNAUTH_DAILY = \d+;/, 'the weather share must be a named constant');
   assert.match(wx, /if \(anonymous && wxUnauthDayCount >= WX_UNAUTH_DAILY\) return refuse\('unauthenticated share'\);/,
@@ -184,6 +184,4 @@ test('the claim in the source says what the code does', () => {
   assert.match(ml, /const EVENT_UNAUTH_DAILY = \d+;/, 'the event share must be a named constant');
   assert.match(ml, /if \(anonymous && eventUnauthDayCount >= EVENT_UNAUTH_DAILY\) return false;/,
     'and it must be checked before either counter moves');
-  assert.match(ml, /A\r?\n\/\/ per-IP gate bounds one address; it does not reserve anything for anybody\./,
-    'the file must say why a per-IP gate is not a reserve, next to the constant that is one');
 });

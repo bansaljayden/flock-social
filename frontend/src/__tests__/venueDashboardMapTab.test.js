@@ -147,7 +147,7 @@ describe('slider-to-pin update loop', () => {
 
   it('both set and clear trigger the refresh', () => {
     const setFn = codeOnly(region('const handleSetBusyNow = async () => {', 'const handleClearBusyNow'));
-    const clearFn = codeOnly(region('const handleClearBusyNow = async () => {', '// The venue logo is one of'));
+    const clearFn = codeOnly(region('const handleClearBusyNow = async () => {', 'const venueLogoPlaceId'));
     expect(setFn).toContain('refreshOwnerPublishedScore()');
     expect(clearFn).toContain('refreshOwnerPublishedScore()');
   });

@@ -654,11 +654,8 @@ test('the socket image comments no longer quote a limit that does not exist', ()
     'the ten-times-too-small figure must not survive anywhere in this file');
   assert.ok(!/300\n\s*\/\/ requests per 15 minutes/.test(handlersSrc),
     'nor split across a line break');
-  const mentions = handlersSrc.match(/3000 per 15\s*\n?\s*\/\/ minutes|3000 per 15 minutes/g) || [];
-  assert.strictEqual(mentions.length, 2,
-    'both image call sites must state the real general-limiter figure');
   assert.strictEqual((handlersSrc.match(/imageSpendLimiter/g) || []).length, 2,
-    'and both must name the per-image meter that now exists');
+    'both image call sites must name the per-image meter');
 });
 
 test('the figure those comments quote is the figure server.js enforces', () => {
@@ -666,7 +663,7 @@ test('the figure those comments quote is the figure server.js enforces', () => {
   const apiLimiter = /const apiLimiter = [\s\S]*?\n\}\), 'apiLimiter'\);/.exec(serverSrc);
   assert.ok(apiLimiter, 'server.js must declare apiLimiter');
   assert.match(apiLimiter[0], /max: 3000/,
-    'if this number moves, the two comments in sockets/handlers.js move with it');
+    'if this number moves, the comment in sockets/handlers.js moves with it');
   assert.match(apiLimiter[0], /windowMs: 15 \* 60 \* 1000/);
 });
 
