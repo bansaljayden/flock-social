@@ -36,9 +36,14 @@ const ADVISORIES = [
     affected: [['8.0.0', '8.4.3'], ['8.5.0', '8.5.1']],
   },
   {
-    id: 'GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr',
+    id: 'GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr and GHSA-hrxw-jjj6-2g2j',
     name: 'dompurify',
-    affected: [['0.0.0', '3.4.17']],
+    affected: [['0.0.0', '3.5.0']],
+  },
+  {
+    id: 'GHSA-jrc7-96c5-q579',
+    name: 'maplibre-gl',
+    affected: [['0.0.0', '5.24.1']],
   },
 ];
 
