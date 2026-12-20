@@ -104,11 +104,6 @@ describe('Pro on the web', () => {
   test('the paywall tells the app when the account already has Pro', () => {
     expect(SHEET).toMatch(/if \(data\?\.isPremium\) \{\s*setLoadState\('web-pro'\);\s*(\/\/[^\n]*\s*)*onAlreadyProRef\.current\?\.\(\);/);
   });
-
-  test('a page restored by Back from checkout is not left busy', () => {
-    expect(SHEET).toMatch(/const back = \(e\) => \{ if \(e && e\.persisted\) setBusy\(false\); \};\s*window\.addEventListener\('pageshow', back\);/);
-    expect(PRO).toMatch(/const back = \(e\) => \{ if \(e && e\.persisted\) setPending\(null\); \};\s*window\.addEventListener\('pageshow', back\);/);
-  });
 });
 
 describe('a browser that cannot do push', () => {

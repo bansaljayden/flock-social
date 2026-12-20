@@ -14,6 +14,7 @@ import VenueTablesTab from '../components/venue/tables/VenueTablesTab';
 // Roost is sold on the website only (lib/nativeShell.js).
 import { isNativeShell } from '../lib/nativeShell';
 import useScrollBoxKeyboard from '../hooks/useScrollBoxKeyboard';
+import useRestoredPage from '../hooks/useRestoredPage';
 import { sensorUnitOf, sinceWords } from '../lib/sensorUnit';
 import { DRINK_DEAL_LINE_PROMO } from '../lib/drinkDeals';
 import { PROMO_CUSTOM, PROMO_CUSTOM_MAX, joinPromoChoice } from '../lib/promoChoice';
@@ -213,6 +214,10 @@ export const quickDealTimeSlot = (chip, customTime) => joinPromoChoice(chip, cus
 export function BusyButton({ onPress, ask, busyLabel, children, disabled, style, ...rest }) {
   const [busy, setBusy] = React.useState(false);
   const pressing = React.useRef(false);
+  const release = () => {
+    pressing.current = false;
+    setBusy(false);
+  };
   const press = async (e) => {
     if (pressing.current) return;
     if (ask && !ask()) return;
@@ -222,12 +227,10 @@ export function BusyButton({ onPress, ask, busyLabel, children, disabled, style,
     try {
       leaving = (await onPress(e)) === true;
     } finally {
-      if (!leaving) {
-        pressing.current = false;
-        setBusy(false);
-      }
+      if (!leaving) release();
     }
   };
+  useRestoredPage(release);
   return (
     <button
       {...rest}

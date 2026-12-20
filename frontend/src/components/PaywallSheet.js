@@ -6,6 +6,7 @@ import { yearlySavingsPercent, planSavingsPercent, perMonthLabel, storePerMonthL
 import { birdieBackText, forecastBackText } from '../lib/meterResets';
 import { isNativeShell } from '../lib/nativeShell';
 import useSheetDrag from '../hooks/useSheetDrag';
+import useRestoredPage from '../hooks/useRestoredPage';
 import { SkeletonBar } from './ui/Skeleton';
 import Icons from './ui/Icons';
 
@@ -215,13 +216,8 @@ const PaywallSheet = ({ open, onClose, showToast, onUpgraded, onAlreadyPro, acco
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Back from the checkout page can restore this page as it was left, with
-  // busy still on, and busy locks Close, Escape and the backdrop.
-  useEffect(() => {
-    const back = (e) => { if (e && e.persisted) setBusy(false); };
-    window.addEventListener('pageshow', back);
-    return () => window.removeEventListener('pageshow', back);
-  }, []);
+  // busy locks Close, Escape and the backdrop.
+  useRestoredPage(() => setBusy(false));
 
   // Nothing happens on any other change of accountIsPro.
   useEffect(() => {

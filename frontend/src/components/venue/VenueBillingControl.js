@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getVenueBillingStatus, startVenueCheckout, openVenuePortal } from '../../services/api';
 import { isNativeShell } from '../../lib/nativeShell';
+import useRestoredPage from '../../hooks/useRestoredPage';
 
 // Manage billing shows while the venue's Stripe subscription is still running (canManage: active,
 // trialing, past due or unpaid).
@@ -21,6 +22,7 @@ export function useVenueBillingStatus() {
   const native = isNativeShell();
   const [status, setStatus] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [visit, setVisit] = useState(0);
   useEffect(() => {
     if (native) return undefined;
     let live = true;
@@ -32,8 +34,10 @@ export function useVenueBillingStatus() {
       })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [native]);
-  return { native, status, failed };
+  }, [native, visit]);
+  useRestoredPage(() => setVisit((n) => n + 1));
+  // A later read that fails leaves the answer already held.
+  return { native, status, failed: failed && !status };
 }
 
 // The same status for a line of dashboard copy, as a render prop, so the
@@ -102,6 +106,7 @@ export default function VenueBillingControl({ current = false, fallback = null }
   const { native, status, failed } = useVenueBillingStatus();
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  useRestoredPage(() => setBusy(null));
 
   if (native) return current ? null : fallback;
   if (failed) return current ? null : fallback;
