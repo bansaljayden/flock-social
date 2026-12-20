@@ -24,10 +24,11 @@ export const clockOf = (event) => {
   return `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
 };
 
-/** The day a date field names. A year typed one digit at a time passes through 0202. */
+/** The day a date field names, from the year the calendar route takes. A year typed one digit
+ *  at a time passes through 0202. */
 export const typedDay = (text) => {
   const day = parseEventDay(text);
-  return day && day.getFullYear() >= 2000 ? day : null;
+  return day && day.getFullYear() >= 1000 ? day : null;
 };
 
 /** Clock order, then whatever has no time, each keeping the order it came in. */

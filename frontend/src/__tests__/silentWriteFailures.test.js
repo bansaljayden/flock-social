@@ -218,27 +218,6 @@ describe('a calendar event that did not delete', () => {
 });
 
 
-describe('a calendar event whose change did not save', () => {
-  const save = () => region(APP, 'const saveCalendarEvent = useCallback', 'const addMessageToFlock');
-  const failed = () => { const fn = save(); return fn.slice(fn.indexOf('}).catch((err) => {')); };
-
-  test('the user is told, and the form stays open with what they typed', () => {
-    expect(failed()).toMatch(/That change didn't save\./);
-    expect(failed()).toMatch(/showToast\(.*'error'\)/);
-    expect(failed()).toMatch(/err\?\.sessionExpired/);
-    expect(failed().match(/close\(\);/g)).toHaveLength(1);
-  });
-
-  test('an event already gone leaves the list and closes its form', () => {
-    expect(failed()).toMatch(/if \(err\?\.status === 404\) \{\s+setCalendarEvents\(prev => prev\.filter\(e => e\.id !== event\.id\)\);\s+close\(\);/);
-  });
-
-  test('the form that closes is the one that was saved, not one opened since', () => {
-    expect(save()).toMatch(/if \(calendarEditRef\.current\?\.id === event\.id\) closeEventForm\(\);/);
-  });
-});
-
-
 describe('the friend request that goes with a first message', () => {
   // It went on the tap that opened the chat until 2026-12-16, and its refusal
   // was dropped. Now it carries the message (sendWithRequest.test.js runs it).

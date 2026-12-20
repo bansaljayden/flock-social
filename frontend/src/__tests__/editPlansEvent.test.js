@@ -118,6 +118,69 @@ test('Save sends the whole event once, and waits for the answer', async () => {
   expect(button('Save').disabled).toBe(false);
 });
 
+test('the form holds still while its change is being saved, and a refusal gives it back as it was', async () => {
+  const saves = open([DINNER, { ...DINNER, id: 8, title: 'Drinks', date: '2026-12-18' }]);
+  type('Event title', 'Late dinner');
+  fireEvent.click(button('Save'));
+  for (const label of ['Event title', 'Venue (optional)', 'Day', 'Time']) expect(screen.getByLabelText(label).readOnly).toBe(true);
+  expect(button('Dining').disabled).toBe(true);
+  // The day tapped is shown, and the event stays where it was sent.
+  fireEvent.click(button(/^18, has plans/));
+  expect(screen.getByLabelText('Day').value).toBe('2026-12-16');
+  // Only that form: another event's is free.
+  fireEvent.click(button('Cancel'));
+  fireEvent.click(button(/^18, has plans/));
+  fireEvent.click(button('Edit Drinks'));
+  expect(screen.getByLabelText('Event title').readOnly).toBe(false);
+  type('Event title', 'Cocktails');
+  fireEvent.click(button('Save'));
+  await act(async () => { saves[0].done(); });
+  expect(screen.getByLabelText('Event title').readOnly).toBe(true);
+  await act(async () => { saves[1].done(); });
+  expect(screen.getByLabelText('Event title').readOnly).toBe(false);
+  expect(screen.getByLabelText('Event title').value).toBe('Cocktails');
+});
+
+// App.js's own save, with the list and the form as plain values.
+const save = async ({ answer, editing = DINNER }) => {
+  const at = APP.indexOf('const saveCalendarEvent = useCallback(');
+  const body = APP.slice(APP.indexOf('(event, fields) =>', at), APP.indexOf('}, [showToast, closeEventForm]);', at) + 1);
+  const seen = { events: [DINNER], edit: editing, closed: 0, said: [] };
+  const deps = {
+    calendarEditRef: { current: editing },
+    calendarWritesRef: { current: 0 },
+    closeEventForm: () => { seen.closed += 1; },
+    setCalendarEdit: (next) => { seen.edit = next; },
+    setCalendarEvents: (change) => { seen.events = change(seen.events); },
+    updateCalendarEvent: () => answer,
+    showToast: (text) => seen.said.push(text),
+    userMessage: (err, fallback) => fallback,
+  };
+  // eslint-disable-next-line no-new-func
+  await new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))(DINNER, {});
+  return seen;
+};
+
+test('a saved change closes its own form, not one opened since', async () => {
+  const answer = Promise.resolve({ ...DINNER, title: 'Late dinner' });
+  expect(await save({ answer })).toEqual({ events: [{ ...DINNER, title: 'Late dinner' }], edit: DINNER, closed: 1, said: [] });
+  expect((await save({ answer, editing: { ...DINNER, id: 8 } })).closed).toBe(0);
+});
+
+test('a refused change leaves the form open and says so, and a dead session has said it already', async () => {
+  expect(await save({ answer: Promise.reject(new Error('no')) }))
+    .toEqual({ events: [DINNER], edit: DINNER, closed: 0, said: ["That change didn't save. Try again."] });
+  expect((await save({ answer: Promise.reject(Object.assign(new Error('no'), { sessionExpired: true })) })).said).toEqual([]);
+});
+
+test('an event removed on another device leaves the list, and what was typed becomes a new one', async () => {
+  const gone = () => Promise.reject(Object.assign(new Error('gone'), { status: 404 }));
+  expect(await save({ answer: gone() }))
+    .toEqual({ events: [], edit: null, closed: 0, said: ['That event was already removed. Tap Add to put it back.'] });
+  expect(await save({ answer: gone(), editing: null }))
+    .toEqual({ events: [], edit: null, closed: 0, said: ['That event was already removed.'] });
+});
+
 test('a time nobody touched keeps its own words', () => {
   const saves = open([{ ...DINNER, time: 'after the game' }]);
   expect(screen.getByLabelText('Time').value).toBe('');
@@ -166,6 +229,7 @@ test('the clock and the day a field can hold', () => {
   expect(clockOf({ time: '12:00 AM' })).toBe('00:00');
   expect(clockOf({ time: 'TBD' })).toBe('');
   expect(keyOf(typedDay('2026-12-16'))).toBe('2026-12-16');
+  expect(keyOf(typedDay('1999-12-31'))).toBe('1999-12-31');
   for (const bad of ['', '2026-02-30', '0202-12-16', undefined]) expect(typedDay(bad)).toBeNull();
 });
 
