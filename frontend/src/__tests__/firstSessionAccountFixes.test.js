@@ -332,5 +332,5 @@ describe('the Terms are on screen before a sign-in screen creates an account', (
 
 test('ProfileSettings no longer writes its own window over a 429', () => {
   expect(PROFILE_SRC).not.toMatch(/fifteen minutes/);
-  expect(PROFILE_SRC).toMatch(/if \(err\?\.status === 429\) \{[\s\S]{0,400}setDeleteError\(err\?\.message \|\| /);
+  expect(PROFILE_SRC).toMatch(/if \(err\?\.status === 429\) \{[\s\S]{0,400}setDeleteError\(userMessage\(err, /);
 });

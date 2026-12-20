@@ -16,7 +16,7 @@ import { CategoryGlyph, glyphCategoryFor } from '../lib/categoryGlyph';
 import { useTableSummaries } from '../lib/tableSummaries';
 import TableAvailability from '../components/venue/TableAvailability';
 import { SkeletonRow, SkeletonStatus, EventCardSkeleton } from '../components/ui/Skeleton';
-import { getEventDetails } from '../services/api';
+import { getEventDetails, userMessage } from '../services/api';
 
 // The count words, singular and plural: "1 result" / "All 12 results" on the chip on the
 // map, "See 1 result" / "See all 12" on the button in the list.
@@ -722,7 +722,7 @@ export default function ExploreScreen({
                           // read landing after the user closed the card built a new one
                           // out of nothing and put it back on screen.
                           .then(data => { if (current()) setEventDetail(prev => (prev ? { ...prev, ...(data?.event || {}), location: data?.event?.location ?? prev?.location ?? null } : null)); })
-                          .catch((err) => { if (current()) setEventDetailError(err?.message || 'The rest of this event did not load.'); })
+                          .catch((err) => { if (current()) setEventDetailError(userMessage(err, 'The rest of this event did not load.')); })
                           .finally(() => { if (current()) setEventDetailLoading(false); });
                       }} style={{ padding: '9px 14px', borderRadius: 'var(--r-sm)', border: `2px solid ${colors.navy}`, backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
                         {Icons.eye(colors.navy, 13)} Details

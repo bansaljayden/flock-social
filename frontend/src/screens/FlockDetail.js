@@ -1,7 +1,7 @@
 // A plan's page: roster, RSVPs, venue, votes, time, check-in and the recap.
 import React from 'react';
 import { FLOCK_DAY_CHOICES, FLOCK_HOUR_CHOICES } from '../components/ui/FormBits';
-import { submitVenueFeedback } from '../services/api';
+import { submitVenueFeedback, userMessage } from '../services/api';
 import { lsGet } from '../lib/storage';
 import { isNightOver, reportWindowWords } from '../lib/planNight';
 import { askedCount } from '../lib/planAsked';
@@ -579,7 +579,7 @@ export default function FlockDetail({
                         return;
                       }
                       console.error('[Feedback] Submit error:', err);
-                      showToast(err?.message || "That didn't send. Try again.", 'error');
+                      showToast(userMessage(err, "That didn't send. Try again."), 'error');
                     } finally {
                       setFeedbackSubmitting(false);
                     }
@@ -827,7 +827,7 @@ export default function FlockDetail({
                     setShowTimeEditor(false);
                     showToast('Time updated');
                   } catch (err) {
-                    showToast(err.message || 'Could not save the time', 'error');
+                    showToast(userMessage(err, "That time didn't save. Try again."), 'error');
                   } finally {
                     setSavingEventTime(false);
                   }

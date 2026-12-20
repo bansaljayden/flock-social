@@ -124,6 +124,6 @@ describe('a review that posted', () => {
   });
 
   test('a refused save still says why and keeps the form', () => {
-    expect(submit).toMatch(/showToast\(e\?\.message \|\| "That review didn't post\. Try again\.", 'error'\);/);
+    expect(submit).toMatch(/showToast\(userMessage\(e, "That review didn't post\. Try again\."\), 'error'\);/);
   });
 });

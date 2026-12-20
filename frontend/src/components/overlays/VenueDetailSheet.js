@@ -8,7 +8,7 @@ import { openMapsChooser } from '../ui/MapsChooser';
 import StaticVenueMap, { paletteIsDark } from '../map/StaticVenueMap';
 import { BirdNote, WARM_BIRD } from '../ui/BirdieBird';
 import { onVenuePhotoError } from '../../lib/venuePhoto';
-import { submitVenueReview } from '../../services/api';
+import { submitVenueReview, userMessage } from '../../services/api';
 import VenueEventsSection from './VenueEventsSection';
 import { GoogleMapsMark, PhotoCredit, creditAt, usableCredit } from '../ui/GoogleCredit';
 import { SkeletonBar, SkeletonCircle, SkeletonStatus } from '../ui/Skeleton';
@@ -524,7 +524,7 @@ const VenueDetailSheet = ({
                         setShowReviewForm(false);
                         loadVenueDetailReviews(placeId);
                       } catch (e) {
-                        showToast(e?.message || "That review didn't post. Try again.", 'error');
+                        showToast(userMessage(e, "That review didn't post. Try again."), 'error');
                       }
                       setReviewSubmitting(false);
                     }} style={{ flex: 1, padding: '8px', borderRadius: 'var(--r-sm)', border: 'none', backgroundColor: reviewRating ? colors.navy : colors.disabled, color: 'white', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: reviewRating ? 'pointer' : 'not-allowed' }}>

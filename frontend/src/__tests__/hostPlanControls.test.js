@@ -821,7 +821,7 @@ describe('cancelFlockPlan, lifted out of App.js and executed', () => {
   test("an error nobody wrote for people gets the handler's own words, not its text", async () => {
     const s = cancelScope({ setFlockStatus: jest.fn().mockRejectedValue(new TypeError("Cannot read properties of undefined (reading 'status')")) });
     await expect(runCancel(s, 7)).resolves.toBe(false);
-    expect(s.showToast).toHaveBeenCalledWith("Couldn't cancel this plan", 'error');
+    expect(s.showToast).toHaveBeenCalledWith("Couldn't cancel this plan. Try again.", 'error');
   });
 
   test('a dead session, which api.js has already announced, is not announced twice', async () => {

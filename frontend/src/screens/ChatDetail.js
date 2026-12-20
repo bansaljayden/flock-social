@@ -2947,7 +2947,7 @@ export default function ChatDetail({
                     try {
                       fresh = (await createFlockInviteLink(selectedFlockId))?.url || null;
                     } catch (err) {
-                      showToast(err?.message || "Couldn't make an invite link. Try again.", 'error');
+                      showToast(userMessage(err, "Couldn't make an invite link. Try again."), 'error');
                       return;
                     }
                     if (!fresh) {
@@ -3179,7 +3179,7 @@ export default function ChatDetail({
                     // Notify other members via socket.
                     leaveFlock(flockId);
                   } catch (err) {
-                    showToast(err.message || 'Failed to leave flock', 'error');
+                    showToast(userMessage(err, "Couldn't leave this flock. Try again."), 'error');
                     // A 409 is the server's settled answer (the plan finished,
                     // or a bill still binds it), so asking again cannot work.
                     if (err?.status === 409) setShowLeaveConfirm(false);

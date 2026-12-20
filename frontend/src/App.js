@@ -2421,7 +2421,7 @@ const NfcCheckinView = ({ placeId, sig, onViewVenue, onOpenApp }) => {
 
   const failureText = (() => {
     if (!failure) return 'Check-in failed.';
-    if (failure.offline) return "You're offline. Tap the tag again when you have signal.";
+    if (failure.offline) return failure.message || "Couldn't reach Flock. Tap the tag again when you have signal.";
     if (failure.status === 404) return 'This tag is not on Flock\u2019s map. Tell the venue.';
     if (failure.status === 429) return failure.message || 'Too many check-ins. Try again later.';
     return failure.message || 'Check-in failed. Try tapping the tag again.';
@@ -4342,7 +4342,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setVenueLoadError(userMessage(err, 'Search is not responding. Try again in a moment.'));
       venueSearchErrorRef.current = userMessage(err, 'Search is not responding. Try again in a moment.');
       if (err.message && (err.message.includes('429') || err.message.toLowerCase().includes('rate') || err.message.toLowerCase().includes('too many'))) {
-        showToast('Slow down! Try again in a few seconds', 'error');
+        showToast('Slow down! Try again in a few seconds.', 'error');
       }
     } finally {
       if (venueSearchAbortRef.current === controller) venueSearchAbortRef.current = null;
@@ -5252,7 +5252,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       if (err?.code === 'unavailable') { setContactsUnavailable(true); return; }
       // 429 never lands here: syncContacts treats a spent allowance as a
       // partial result and reports it through `throttled`.
-      if (!needsEmailVerification(err, 'add friends')) showToast(userMessage(err, 'Could not check your contacts'), 'error');
+      if (!needsEmailVerification(err, 'add friends')) showToast(userMessage(err, 'Could not check your contacts. Try again.'), 'error');
     } finally {
       contactsRunRef.current = false;
       setContactsLoading(false);
@@ -5548,7 +5548,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setFlockInviteSearch('');
     } catch (err) {
       if (needsEmailVerification(err, 'invite people')) return;
-      showToast(userMessage(err, 'Failed to send invites'), 'error');
+      showToast(userMessage(err, "Those invites didn't send. Try again."), 'error');
     } finally {
       setFlockInviteSending(false);
     }
@@ -5789,7 +5789,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setSensorData(prev => prev ? { ...prev, recent_checkins: (prev.recent_checkins || 0) + 1 } : prev);
       return res;
     } catch (err) {
-      showToast(userMessage(err, 'Check-in failed'), 'error');
+      showToast(userMessage(err, "That check-in didn't save. Try again."), 'error');
     } finally {
       setCheckinSaving(false);
     }
@@ -6226,7 +6226,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         showToast(userMessage(err, 'You cannot join this plan.'), 'error');
         return;
       }
-      showToast(userMessage(err, 'Failed to accept invite'), 'error');
+      showToast(userMessage(err, "Couldn't accept that invite. Try again."), 'error');
     } finally {
       acceptingInviteRef.current = null;
       setAcceptingInviteId(null);
@@ -6272,7 +6272,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         showToast(userMessage(err, 'You cannot join this plan.'), 'error');
         return;
       }
-      showToast(userMessage(err, 'Failed to join'), 'error');
+      showToast(userMessage(err, "Couldn't join that plan. Try again."), 'error');
     } finally {
       acceptingInviteRef.current = null;
       setAcceptingInviteId(null);
@@ -8488,7 +8488,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         // Only a lock-in that was on screen and has just been taken back.
         hapticRefused(err, lockingIn && !!previous);
         // A dead session already announced itself through api.js's own toast.
-        if (!err?.sessionExpired) showToast(userMessage(err, confirming ? "Couldn't lock this in" : "Couldn't save that venue"), 'error');
+        if (!err?.sessionExpired) showToast(userMessage(err, confirming ? "Couldn't lock this in. Try again." : "Couldn't save that venue. Try again."), 'error');
         return false;
       });
   }, [showToast]);
@@ -8513,7 +8513,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .catch((err) => {
         if (previousStatus) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: previousStatus } : f));
         hapticRefused(err, !!previousStatus);
-        if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't lock this in"), 'error');
+        if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't lock this in. Try again."), 'error');
         return false;
       });
   }, [showToast]);
@@ -8559,7 +8559,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       })
       .catch((err) => {
         if (previousStatus) setFlocks(prev => prev.map(f => f.id === flockId ? { ...f, status: previousStatus } : f));
-        if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't mark this done"), 'error');
+        if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't mark this done. Try again."), 'error');
       });
   }, [showToast, openAttendanceSheet]);
 
@@ -8572,7 +8572,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
         return true;
       })
       .catch((err) => {
-        if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't cancel this plan"), 'error');
+        if (!err?.sessionExpired) showToast(userMessage(err, "Couldn't cancel this plan. Try again."), 'error');
         return false;
       })
   ), [showToast]);
@@ -10874,7 +10874,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       // Put back only into the thread it came from: a notification tap can
       // open another conversation while the request is out.
       if (dmVenueSlotsForRef.current === String(userId)) setDmPinnedVenue(previous);
-      showToast(userMessage(err, "That didn't unpin."), 'error');
+      showToast(userMessage(err, "That didn't unpin. Try again."), 'error');
     }
   }, [dmPinnedVenue, showToast]);
 
@@ -11228,7 +11228,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try {
       await startCameraStream(next);
     } catch {
-      showToast('Could not switch cameras', 'error');
+      showToast('Could not switch cameras. Try again.', 'error');
       try { await startCameraStream(cameraFacing); } catch { closeCameraViewfinder(); }
       setCameraFacing(cameraFacing);
     }
@@ -11305,7 +11305,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try {
       await startCameraStream(cameraFacing);
     } catch {
-      showToast('Could not reopen the camera', 'error');
+      showToast('Could not reopen the camera. Try again.', 'error');
       closeCameraViewfinder();
     }
   }, [cameraFacing, startCameraStream, showToast, closeCameraViewfinder]);
@@ -12003,7 +12003,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setEditingContact(null);
       loadTrustedContacts();
     } catch (err) {
-      showToast(userMessage(err, 'Failed to save contact'), 'error');
+      showToast(userMessage(err, "That contact didn't save. Try again."), 'error');
     } finally {
       setSafetyLoading(false);
     }
@@ -12239,7 +12239,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       return;
     }
     if (!geolocationAvailable()) {
-      showToast('Location not supported', 'error');
+      showToast("This device can't share a location", 'error');
       return;
     }
     setSosAlertSending(true);

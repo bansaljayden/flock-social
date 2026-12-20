@@ -1,6 +1,6 @@
 /** App.js is 515,117 of the 605,663 raw bytes in that chunk; this sheet is 6,706 of them. */
 import React from 'react';
-import { submitAttendance, getUserStats } from '../../services/api';
+import { submitAttendance, getUserStats, userMessage } from '../../services/api';
 import Icons from '../ui/Icons';
 
 const AttendanceModal = ({
@@ -67,7 +67,7 @@ const AttendanceModal = ({
                   getUserStats().then(d => setReliabilityScore(readReliability(d.reliabilityScore))).catch(() => {});
                   // Only a saved list closes the sheet.
                   setShowAttendanceModal(false);
-                } catch (err) { showToast(err?.message || "That didn't save. Try again.", 'error'); }
+                } catch (err) { showToast(userMessage(err, "That didn't save. Try again."), 'error'); }
                 finally { setAttendanceSubmitting(false); }
               }} className="hit44 glass-btn glass-primary" style={{ flex: 1, padding: '13px', borderRadius: 'var(--r-md)', border: 'none', color: '#fff', fontSize: 'var(--t-body)', fontWeight: '600', cursor: 'pointer', opacity: attendanceSubmitting ? 0.6 : 1 }}>
                 {attendanceSubmitting ? 'Saving...' : 'Confirm'}

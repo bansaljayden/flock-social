@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { signup, resendVerificationEmail, trackAuthScreen, getCurrentUser } from '../../services/api';
+import { signup, resendVerificationEmail, trackAuthScreen, getCurrentUser, userMessage } from '../../services/api';
 import useGoogleAuth, { GOOGLE_BLOCKED_HINT, isGoogleSignInAvailable } from './useGoogleAuth';
 import AppleSignInButton, { isAppleSignInAvailable } from './AppleSignInButton';
 import AppleYearStep, { AppleStepContinue, useAppleYearStep } from './AppleYearStep';
@@ -83,7 +83,7 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
       }
       setResendNote('Not confirmed yet. Open the link in the email, then come back and tap this again.');
     } catch (err) {
-      setResendNote(err?.message || 'Could not check just now. Try again in a moment.');
+      setResendNote(userMessage(err, 'Could not check just now. Try again in a moment.'));
     } finally {
       setConfirmChecking(false);
     }
@@ -118,8 +118,8 @@ const SignupScreen = ({ onSignupSuccess, onSwitchToLogin }) => {
     } catch (err) {
       // Render it rather than a hardcoded guess; fall back to generic copy only when the
       // body carried no sentence.
-      if (err?.status === 429) setResendNote(err?.message || 'That is a lot of emails. Try again later.');
-      else setResendNote(err?.message || 'Could not send it just now. Try again shortly.');
+      if (err?.status === 429) setResendNote(userMessage(err, 'That is a lot of emails. Try again later.'));
+      else setResendNote(userMessage(err, 'Could not send it just now. Try again shortly.'));
     }
   };
 

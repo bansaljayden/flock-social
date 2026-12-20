@@ -2,7 +2,7 @@ import React from 'react';
 import Icons from './ui/Icons';
 import { SkeletonBar, SkeletonStatus } from './ui/Skeleton';
 import { eventDistanceKm, formatEventDistance, eventTimeZoneLabel } from '../lib/eventWhereWhen';
-import { getEventDetails } from '../services/api';
+import { getEventDetails, userMessage } from '../services/api';
 
 export default function EventDetailOverlay({
   // Module-level helpers, constants and components that live in App.js and are shared
@@ -131,7 +131,7 @@ export default function EventDetailOverlay({
             {eventDetailError && (
               <p role="alert" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5 }}>
                 {eventDetailError}{' '}
-                <button className="hit44" onClick={() => { if (!eventDetail?.id) return; setEventDetailLoading(true); setEventDetailError(''); getEventDetails(eventDetail.id).then(data => setEventDetail(prev => (prev ? { ...prev, ...(data?.event || {}), location: data?.event?.location ?? prev?.location ?? null } : null))).catch((err) => setEventDetailError(err?.message || 'The rest of this event did not load.')).finally(() => setEventDetailLoading(false)); }} style={{ background: 'none', border: 'none', padding: 0, color: colors.navy, fontWeight: '600', fontSize: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>Try again</button>
+                <button className="hit44" onClick={() => { if (!eventDetail?.id) return; setEventDetailLoading(true); setEventDetailError(''); getEventDetails(eventDetail.id).then(data => setEventDetail(prev => (prev ? { ...prev, ...(data?.event || {}), location: data?.event?.location ?? prev?.location ?? null } : null))).catch((err) => setEventDetailError(userMessage(err, 'The rest of this event did not load.'))).finally(() => setEventDetailLoading(false)); }} style={{ background: 'none', border: 'none', padding: 0, color: colors.navy, fontWeight: '600', fontSize: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}>Try again</button>
               </p>
             )}
             {/* Distance, from the viewer to the venue, the same number the card shows */}

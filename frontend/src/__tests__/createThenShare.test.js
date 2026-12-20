@@ -59,10 +59,10 @@ test('a mint that failed early is retried on the tap, and the retry\'s error is 
   expect(step).toContain('const early = held && held.flockId === flock.id ? await held.promise : null;');
   expect(step).toContain('if (early?.url) return early.url;');
   expect(step).toContain('const fresh = await createFlockInviteLink(flock.id);');
-  expect(step).toContain(`showToast(err?.message || "Couldn't make an invite link. Try again.", 'error');`);
+  expect(step).toContain(`showToast(userMessage(err, "Couldn't make an invite link. Try again."), 'error');`);
   // A failed mint keeps the step up with the button live, rather than
   // leaving `sending` stuck true.
-  expect(step).toMatch(/\} catch \(err\) \{[^}]*setSending\(false\);[^}]*showToast\(err\?\.message/);
+  expect(step).toMatch(/\} catch \(err\) \{[^}]*setSending\(false\);[^}]*showToast\(userMessage\(err, /);
 });
 
 test('the share ladder is the chat\'s: Web Share, a decline is an answer, the clipboard after that', () => {

@@ -10,6 +10,7 @@ jest.mock('../services/api', () => ({
   createVenueProfile: jest.fn(),
   getVenueDetails: jest.fn(),
   searchVenues: jest.fn(),
+  userMessage: jest.requireActual('../services/api').userMessage,
 }));
 jest.mock('../services/userSettings', () => ({ queueSync: jest.fn() }));
 jest.mock('../components/ui/BirdieBird', () => ({ BirdieStill: () => null, WARM_BIRD: {} }));
@@ -131,7 +132,7 @@ describe('Launch Dashboard sends one create', () => {
   it('a refusal gives the button back, with every answer kept, and the next tap sends again', async () => {
     // The screen logs the refusal it shows; that line is not this test's.
     const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
-    api.createVenueProfile.mockRejectedValueOnce(Object.assign(new Error('That business is already claimed by a verified owner.'), { status: 409 }));
+    api.createVenueProfile.mockRejectedValueOnce(Object.assign(new Error('That business is already claimed by a verified owner.'), { status: 409, userFacing: true }));
     const utils = open({ initialStep: LAST_STEP });
     fireEvent.click(utils.getByRole('button', { name: 'Launch Dashboard' }));
     await waitFor(() => expect(utils.getByRole('alert').textContent).toBe('That business is already claimed by a verified owner.'));

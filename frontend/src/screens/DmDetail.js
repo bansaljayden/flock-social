@@ -1080,7 +1080,7 @@ export default function DmDetail({
                 await sendFriendRequest(selectedDmId);
                 showToast(`Friend request sent to ${selectedDm.name}.`);
               } catch (err) {
-                showToast(err?.message || "That request didn't send. Try again.", 'error');
+                showToast(userMessage(err, "That request didn't send. Try again."), 'error');
               } finally {
                 setDmRequestSending(false);
               }

@@ -15,6 +15,7 @@ jest.mock('../services/api', () => ({
   login: jest.fn(),
   signup: jest.fn(),
   resendVerificationEmail: jest.fn(),
+  userMessage: jest.requireActual('../services/api').userMessage,
   googleLogin: jest.fn(),
   googleLoginWithToken: jest.fn(),
   appleLogin: jest.fn(),
@@ -37,7 +38,7 @@ const read = (...p) => fs.readFileSync(path.join(REPO, ...p), 'utf8');
 
 // The exact sentence the server sends, standing in for utils/retryAfter.js output.
 const SERVER_MSG = 'That is a lot of emails. Try again in about 24 hours.';
-const rateLimited = () => Object.assign(new Error(SERVER_MSG), { status: 429 });
+const rateLimited = () => Object.assign(new Error(SERVER_MSG), { status: 429, userFacing: true });
 
 const yearsAgo = (n) => {
   const d = new Date();
@@ -115,8 +116,8 @@ test('neither auth screen carries the hardcoded "few minutes" 429 copy any more'
   expect(hardcoded.test(signup)).toBe(false);
   expect(hardcoded.test(venue)).toBe(false);
   // And the honest branch renders the server message first.
-  expect(/status === 429\) setResendNote\(err\?\.message/.test(signup)).toBe(true);
-  expect(/status === 429\) setResendNote\(err\?\.message/.test(venue)).toBe(true);
+  expect(/status === 429\) setResendNote\(userMessage\(err, /.test(signup)).toBe(true);
+  expect(/status === 429\) setResendNote\(userMessage\(err, /.test(venue)).toBe(true);
 });
 
 /** A suppressed address, which is the other half of the same lie. */

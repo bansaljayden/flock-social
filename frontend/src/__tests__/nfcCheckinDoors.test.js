@@ -38,7 +38,7 @@ test('the screen names the venue and says what failed, with a retry where one ca
   const view = app.slice(app.indexOf('const NfcCheckinView = '), app.indexOf('const isFullBleedNow = () =>'));
   expect(view).toMatch(/You're checked in\{venueName \? ` at \$\{venueName\}` : ''\}/);
   expect(view).toMatch(/if \(failure\.status === 404\) return 'This tag is not on Flock\\u2019s map\. Tell the venue\.';/);
-  expect(view).toMatch(/if \(failure\.offline\) return "You're offline\. Tap the tag again when you have signal\.";/);
+  expect(view).toMatch(/if \(failure\.offline\) return failure\.message \|\| "Couldn't reach Flock\. Tap the tag again when you have signal\.";/);
   expect(view).toMatch(/const canRetry = !failure \|\| failure\.offline \|\| failure\.status === 0 \|\| failure\.status >= 500;/);
   expect(view).not.toMatch(/Continue to website/);
   expect(view).not.toMatch(/\{placeId\}<\/p>/);

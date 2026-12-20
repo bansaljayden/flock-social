@@ -9,7 +9,7 @@ const { render, fireEvent, waitFor } = require('@testing-library/react');
 
 // CRA's jest config resets mock implementations before every test, so each
 // test sets its own answer with mock*ValueOnce.
-jest.mock('../services/api', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../services/api', () => ({ __esModule: true, default: jest.fn(), userMessage: jest.requireActual('../services/api').userMessage }));
 
 const request = require('../services/api').default;
 const VerifyEmailPage = require('../components/auth/VerifyEmailPage').default;

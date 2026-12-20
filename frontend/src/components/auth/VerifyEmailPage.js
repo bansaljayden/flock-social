@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import request from '../../services/api';
+import request, { userMessage } from '../../services/api';
 import AuthShell, { AuthError } from './AuthShell';
 
 /* Confirm your email — where the link in the signup email lands. */
@@ -60,7 +60,7 @@ const VerifyEmailPage = () => {
       }
       // Anything else is the wire, not the link. Stay, so pressing the button
       // again is the whole fix.
-      setError((err && err.message) || 'Flock could not be reached. Try again in a moment.');
+      setError(userMessage(err, 'Flock could not be reached. Try again in a moment.'));
       setSending(false);
     }
   };

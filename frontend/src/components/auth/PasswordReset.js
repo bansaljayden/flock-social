@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import request, { clearLocalSession, RESET_DONE_KEY } from '../../services/api';
+import request, { clearLocalSession, RESET_DONE_KEY, userMessage } from '../../services/api';
 import AuthShell, { AUTH, AuthError, AuthNotice, PasswordEye } from './AuthShell';
 import Icons from '../ui/Icons';
 
@@ -60,7 +60,7 @@ export const ForgotPasswordScreen = ({ onBack, initialEmail = '' }) => {
       });
       setSent(true);
     } catch (err) {
-      setError(err.message || 'Could not start a reset. Try again in a moment.');
+      setError(userMessage(err, 'Could not start a reset. Try again in a moment.'));
     } finally {
       setLoading(false);
     }
@@ -225,7 +225,7 @@ export const ResetPasswordScreen = ({ onSignIn, onRequestNew }) => {
         setPhase(err.data.reason);
         return;
       }
-      setError(err.message || 'Could not set that password. Try again in a moment.');
+      setError(userMessage(err, 'Could not set that password. Try again in a moment.'));
       setPhase('ready');
     }
   };

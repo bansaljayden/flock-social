@@ -8,6 +8,7 @@ const { render, screen, cleanup } = require('@testing-library/react');
 jest.mock('../services/api', () => ({
   __esModule: true,
   submitVenueFeedback: jest.fn(),
+  userMessage: jest.requireActual('../services/api').userMessage,
 }));
 
 const FlockDetail = require('../screens/FlockDetail').default;
@@ -197,6 +198,7 @@ describe('a plan called off while its card is open', () => {
     const err = new Error(message);
     if (code) err.code = code;
     err.status = 409;
+    err.userFacing = true;
     return err;
   }
 
