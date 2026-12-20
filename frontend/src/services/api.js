@@ -286,28 +286,9 @@ function getToken() {
   return lsGet('flockToken');
 }
 
-// THE SECOND HALF OF A SESSION. The access token above lives a day; the
-// refresh credential kept here is what renews it (renewSession below, POST
-// /api/auth/refresh, backend/services/refreshTokens.js), so nobody is signed
-// out a day after signing in. It is stored the way the access token is, next
-// to it, under a flock* key, so every sign-out path that wipes one wipes the
-// other (clearLocalSession's sweep). It is only ever sent to /api/auth/refresh
-// and to /api/auth/logout, never on an ordinary request.
-//
-// AN ACCEPTED COST, WRITTEN DOWN SO NOBODY MISTAKES IT FOR AN OVERSIGHT. A
-// script that runs in this page and reads storage used to get an access token
-// good for a day at most. Next to it now is a credential that renews for up to
-// sixty days of idleness. The alternative, an httpOnly cookie, does not reach
-// the app that launches: the iOS shell calls api.flockcorp.com from
-// capacitor://localhost, a different site, and WKWebView does not send
-// third-party cookies. Flock sets no auth cookie at all (see the sign-out note
-// below). What bounds the damage instead: the credential rotates on every use
-// and the server ends the whole sign-in the moment a spent one, or a second
-// answer to one, is presented (backend/services/refreshTokens.js), so a stolen
-// copy lasts only until the real device next renews, about daily while it is
-// in use. A sign-out, a password change or "sign out everywhere" ends it at
-// once, and the page runs under a script-src CSP (vercel.json, and the meta
-// tag in public/index.html for the shell). Weakening any of these reopens it.
+// Renews the access token, which lasts a day. Sent only to /api/auth/refresh and
+// /api/auth/logout. It is in storage because the iPhone app's web view does not send third-party
+// cookies. It changes on every use, and the server ends the sign-in when a used one comes back.
 const REFRESH_TOKEN_KEY = 'flockRefreshToken';
 // When THIS device received the access token it holds, by its own clock.
 const TOKEN_RECEIVED_KEY = 'flockTokenReceivedAt';
@@ -2737,28 +2718,8 @@ export async function getCrowdAlternatives(placeId) {
   return request(`/api/crowd/${encodeURIComponent(placeId)}/alternatives?localHour=${now.getHours()}&localDay=${now.getDay()}`);
 }
 
-// day_of_week / hour on a feedback row are bucket keys, and the read side
-// (/api/crowd) looks them up with this same device's clock. The backend
-// prefers the venue's own timezone from ml_venues, but most venues are not in
-// that table, and without a hint it falls back to the server clock, which is
-// UTC on Railway: a 9pm Friday report gets filed as 2am Saturday, so the
-// Friday-night lookup never finds it and the Saturday lookup finds a crowd
-// level from a different part of the week entirely.
-//
-// snake_case here on purpose: routes/feedback.js validates `local_day` and
-// `local_hour`, while the crowd routes take camelCase. A caller that supplies
-// its own values keeps them.
-//
-// The device's zone rides along too, as `time_zone`. A report on a plan
-// counts until noon the day after it on the venue's clock when the reporter
-// had said yes by an hour after the plan began, the plan was locked in and one
-// other member had said yes by then too (routes/feedback.js, the plan window),
-// and for a venue the server has no zone for, the phone of someone who was
-// there is the best clock it has. The server uses it only when it fits the
-// plan venue's longitude (within three hours of its solar time), for that one
-// sum, and does not store it. Left off when the runtime cannot answer, or
-// answers with something no zone name is; the server then keeps the old 12
-// hours. 64 is the server's bound, as for push and Birdie.
+// The device's day, hour and zone go along, because most venues have no zone on the server and
+// its own clock is UTC. The server uses the zone only for the plan window and does not store it.
 export async function submitVenueFeedback(data) {
   const now = new Date();
   const body = { ...data };

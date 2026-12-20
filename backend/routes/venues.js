@@ -65,29 +65,10 @@ async function votingClosedReason(flockId, db = pool) {
     : 'This plan is finished, so its venue vote is closed';
 }
 
-// Switching a vote deletes the member's old venue_votes row and then inserts
-// the new one, and that INSERT's foreign key takes a key share on the plan's
-// flocks row. Every way a plan is deleted (DELETE /:id, a host's leave, the
-// last member leaving, an account deletion through ACCOUNT_FLOCK_LOCKS_SQL in
-// routes/users.js) locks that row FOR UPDATE first and then cascades through
-// the plan's vote rows, the old one included. So the vote held the old row
-// while it waited for the plan, the delete held the plan while it waited for
-// the old row, and Postgres failed one of them with a deadlock: whichever had
-// been waiting longer, which could as easily be the host's delete.
-//
-// Taken right after the flockvote: lock, before any vote row, so whichever
-// side reaches the plan's row first finishes and the other waits holding
-// nothing the first needs: flockvote:, then the plan, then the rows it
-// writes, the order every join takes them in (utils/guestRsvp.js
-// lockVoteSlot). A KEY SHARE, not FOR UPDATE: it is the lock the INSERT's
-// foreign key takes anyway, only taken earlier, so votes by different members
-// still never wait on each other and a status change is not held up; it
-// conflicts only with the FOR UPDATE the deletes, joins, bills and budget
-// settles take. A plan deleted while this waits returns no row, and the write
-// that follows then writes nothing, which each vote writer already answers as
-// a plan that is gone. Shared with sockets/handlers.js vote_venue, and with the
-// guest link's vote (routes/guest.js), whose switch deletes a guest's old
-// vote row the same way, after its own guest_vote: lock.
+// Taken before any vote row. Switching a vote deletes one row and inserts another, and deleting
+// a plan takes those rows in the other order, so without this the two can deadlock. KEY SHARE,
+// so votes by different members never wait on each other. Shared with sockets/handlers.js and
+// routes/guest.js.
 const VOTE_PLAN_LOCK_SQL = `SELECT id FROM flocks WHERE id = $1 FOR KEY SHARE`;
 
 // Every tally in this file comes from here so the REST responses, the socket

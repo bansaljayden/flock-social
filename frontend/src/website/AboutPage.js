@@ -60,26 +60,8 @@ const STORY = [
   'Asad Ali joined in August 2026 to grow it and take it to competitions. The timeline below has the rest, from the first website to the App Store.',
 ];
 
-//   June 2026        the iPhone app rebuilt on the web app's code (June 17),
-//                    first TestFlight build June 18
-//   August 2026      flockcorp.com and Starling both went live August 12
-//   August 2026      Asad Ali joined, late August (PEOPLE, below)
-//   September 2026   Flock Social LLC organized, Pennsylvania
-//   September 2026   the first Flux prototype ran, September 25
-//   October 2026     the research paper, published here October 13
-//   November 2026    Apple released Flock 1.0, November 4
-//   November 2026    LionCage, November 6 (HONORS in competitions.js)
-//   November 2026    AwardX International named Flock one of its 10 finalists,
-//                    November 25, public from AwardX's own list on November 28
-//                    (HONORS in competitions.js)
-//   December 2026    3rd place and $500 in seed money in the Jacobson
-//                    Institute's (University of Iowa) Fall 2026 Innovator
-//                    Competition, December 16 (HONORS in competitions.js)
-// The four competition dots carry the competition's logo, the same file the
-// Competitions ledger shows; AwardX's carries both of its row's logos, AwardX's and
-// LaunchX's. The App Store dot is the one set apart (.is-milestone), and its
-// words "on the App Store" link to the picture of the listing on the home
-// page (AppStoreListing.js); Apple's badge is in "Where things stand" below.
+// Competition dots carry the competition's logo, the same file the Competitions list shows. The
+// App Store dot is set apart and links to the listing on the home page.
 const TIMELINE = [
   { stage: 'It started', when: 'December 2025', date: '2025-12', what: 'Jayden began building Flock, an app for making plans with friends.' },
   { stage: 'First win', when: 'Early 2026', what: 'Flock’s Innovation Plan took 1st place at the Pennsylvania DECA state conference.', logo: { src: '/logos/competitions/deca.png', width: 640, height: 132 } },

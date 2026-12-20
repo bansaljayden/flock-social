@@ -1066,41 +1066,12 @@ const NO_WINDOW_LEFT = 'No good window left today';
 // HOUR_ORDERING_MIN_GAP. Naming one of them would be naming noise.
 const NO_QUIET_HOUR = 'No quiet hour stands out';
 
-// The SHAPE is a different question with a different answer. On within-night
-// hour pairs the trained delta layer orders hours 62.7% right and the baseline
-// curve alone orders the same pairs 63.1% right; a venue-block bootstrap of
-// model minus baseline is -0.49pp, CI95 [-0.88, -0.12], negative in every gap
-// bucket (HOUR-RANKING-EVAL.md sections 2 and 4). The delta layer is not
-// merely useless for ordering hours, it is significantly slightly negative. So
-// every "which hour is better" decision in this file ranks on the baseline
-// curve, and the model keeps the number on the dial.
+// Which hour is better is ranked on the baseline curve, because the trained layer orders hours
+// slightly worse than the curve does. The dial still shows the model's number. The whole set
+// uses one axis: if any hour has no baseline, they all use model scores.
 //
-// Entries carry `baselineScore` when mlPredictor produced them (the SMOOTHED
-// anchor the delta is added to — services/mlPredictor.js getBaseline, the same
-// quantity the evaluation's baseline arm used, not the raw popular_times cell).
-// The axis is chosen for the WHOLE candidate set at once and never mixed: half
-// a ranking on one number and half on another is a third predictor nobody
-// measured. Rule-engine hours have no baseline, so a set containing one falls
-// back to model scores entirely, which is the old behaviour and is still what
-// the hedge above protects.
-//
-// Production serves an hour with no fresh reading as round(curve + 0.85 x the
-// venue's trailing offset): one shift for every hour of the strip, so ranking
-// later hours on that number orders them exactly as the curve does (on the
-// month of live readings, 2026-09-09..10-08, 67.83% against 67.86% of
-// within-night pairs; the difference is the clamp at 0 and 100). Where the
-// two differ is "go later instead of now": the card's number for now is the
-// venue's reading an hour old when there is one, and that is a far better
-// account of now than the curve's point. Comparing it with later hours on the
-// same scale (their curve plus the shift) put the named hour really quieter
-// 75.4% of the time against 69.5% for curve against curve, +5.9 points
-// (venue-block CI95 [5.5, 6.3]), speaking about as often (41.2% of decisions
-// against 41.6%) and naming an hour 18.5 points quieter instead of 12.8
-// (scripts/ml/HOUR-RANKING-EVAL.md section 10). `servedShift` is that shift,
-// read off any hour the curve + offset arithmetic made (numberSource
-// venue_pattern or venue_pattern_live) and clear of the clamp, or null when
-// no hour was made that way (the model serving, a rule-engine strip, a strip
-// with every switch off), and then "now" is the curve's point as before.
+// "Now" is the venue's fresh reading when there is one, compared with later hours on the same
+// scale. These are the sources that carry that shift.
 const CURVE_OFFSET_SOURCES = new Set(['venue_pattern', 'venue_pattern_live']);
 function servedCurveShift(entries) {
   if (!Array.isArray(entries)) return null;

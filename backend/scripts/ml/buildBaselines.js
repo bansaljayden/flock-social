@@ -56,38 +56,12 @@ const DELETE_STALE_SQL = `
     )
 `;
 
-// THE STAMP MOVES ONLY WITH THE VALUE IT DESCRIBES. Whenever the row is
-// written, updated_at is the average's own MAX(collected_at), the evidence
-// date of the value being written, and nothing else. It used to be GREATEST(old stamp, new
-// evidence), kept so that a row migration 023 had stamped with NOW() on
-// 2026-08-15 would not move backwards. That made (baseline, updated_at) two
-// facts from two different moments: a value that changed because rows moved
-// under it (the venue repair does exactly that) kept the older, newer-looking
-// stamp; and two refreshes running at once could publish the OLDER value with
-// the NEWER stamp, because the value was overwritten whenever it differed
-// while the stamp took the maximum on its own. The date of the evidence is
-// what the column means, so a value whose evidence is older than the stamp it
-// replaces gets the older date, and baselineMeta says stale sooner rather than
-// claiming freshness the rows cannot support.
+// updated_at is the date of the evidence behind the value, its own MAX(collected_at), and moves
+// only with it.
 //
-// ONLY THE ROWS THAT CHANGE ARE TOUCHED (2026-11-19). This was one statement,
-// INSERT ... SELECT ... ON CONFLICT DO UPDATE ... WHERE <the row changed>, and
-// Postgres locks every conflicting row before it evaluates that WHERE ("all
-// rows will be locked when the ON CONFLICT DO UPDATE action is taken", the
-// INSERT documentation). A row lock is a write, to the row's header and to the
-// WAL, so every rebuild wrote to every row of the table even when it changed
-// none, and its cost grew with the table, not with the change: about three
-// minutes at ~3.5M rows in October, 43 to 60 minutes at 7 to 10M on 2026-11-18
-// (blamed then on the harvest's new rows), and on 2026-11-19 the daily rebuild
-// over ~12M rows, with nearly nothing left to write, held the corpus lock from
-// 09:03 UTC past 10:33, which skipped the 09:00 and 10:00 sweeps and held up
-// the harvest's commit behind it. Now the average goes into a temporary table
-// first (FRESH_SQL) and three statements read it: the DELETE removes slots it
-// lacks, the UPDATE rewrites only rows whose value or evidence moved, and the
-// INSERT adds only slots the table lacks. An UPDATE locks only the rows it
-// writes, so a rebuild that changes nothing writes nothing. Same rows written,
-// same values, same stamps: the old statement updated a slot whatever its
-// source and inserted a missing one as 'collected', and so do these.
+// The averages go into a temporary table first, and only rows that changed are written. INSERT
+// ... ON CONFLICT DO UPDATE locks every conflicting row even when nothing changed, which took
+// over an hour on 12M rows.
 function averageSql(placeFilter = '') {
   return `
   SELECT

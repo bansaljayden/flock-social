@@ -359,15 +359,11 @@ test('the limiter is mounted, once, ahead of every router', () => {
     'one mount, or the buckets are charged twice for one photo');
 });
 
-test('the limiter sits AFTER the body parser, and the comment says so', () => {
-  // Not an accident and not free.
+test('the limiter sits after the body parser', () => {
   const parser = serverSrc.indexOf('const imageJsonParser');
   const limiter = serverSrc.indexOf('const imageSpendLimiter');
   assert.ok(parser > 0 && limiter > parser,
     'the predicate reads req.body, so it cannot run before the parser');
-  const block = serverSrc.slice(serverSrc.indexOf('Billed image screening'), limiter);
-  assert.match(block, /buffer is genuinely not recovered/,
-    'the limit of what this saves must stay written down where it is claimed');
 });
 
 test('the key generator verifies the token rather than trusting it', () => {

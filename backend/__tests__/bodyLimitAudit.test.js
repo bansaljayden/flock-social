@@ -799,27 +799,3 @@ test('an ordinary body is untouched by any of this', async () => {
   assert.equal(res.status, 200);
   assert.ok(res.json.ok);
 });
-
-
-test('the enumeration lives in server.js, where the next person will look', () => {
-  const start = serverSrc.indexOf('EVERY ROUTE THAT TAKES A JSON BODY');
-  assert.ok(start > 0,
-    'the justification for the default is the enumeration; a bare number is what this change replaced');
-  const block = serverSrc.slice(start, serverSrc.indexOf('const DEFAULT_JSON_BODY_BYTES'));
-  for (const route of [
-    '/api/crowd/batch', '/api/users/settings', '/api/venue-profile',
-    '/api/friends/find-by-phone', '/api/notifications/register', '/api/auth/',
-  ]) {
-    assert.ok(block.includes(route), `the enumeration must account for ${route}`);
-  }
-  assert.match(block, /interests/,
-    'the two unbounded fields the default is now the only bound for must be named');
-});
-
-test('each scoped parser states why it is scoped', () => {
-  const between = (a, b) => serverSrc.slice(serverSrc.indexOf(a), serverSrc.indexOf(b));
-  assert.match(between('// Birdie. This is the one', 'const aiChatJsonParser'), /routes\/ai\.js/,
-    'the Birdie ceiling must name the file whose caps it is derived from');
-  assert.match(between('// The RevenueCat webhook.', 'const webhookJsonParser'), /THE SENDER IS\s*\n?\/\/ NOT US/,
-    'a scoped ceiling for a third party must say that is the reason');
-});

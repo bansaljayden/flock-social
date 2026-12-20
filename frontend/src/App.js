@@ -7734,29 +7734,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     const seq = ++entitlementsSentRef.current;
     (takeBootRead('entitlements') || getEntitlements()).then((data) => applyEntitlements(seq, data)).catch(() => {});
   }, [applyEntitlements]);
-  // A purchase only becomes premium once RevenueCat's webhook reaches our
-  // backend, which can land after the app asks. One request could lose that
-  // race and leave a paying user locked out, so retry on a short, finite
-  // schedule and stop the moment premium shows up. Before every read the
-  // server is asked to read RevenueCat itself (POST /api/pro/sync): a restore
-  // sends no new webhook, so a purchase whose webhook was missed would
-  // otherwise never become Pro however long this polled. Every try, not only
-  // the first, so one sync that fails on a RevenueCat hiccup is tried again
-  // instead of leaving the rest of the poll reading an account nothing will
-  // update.
-  //
-  // AND IT SAYS SO WHEN IT GIVES UP AFTER A PURCHASE. The Pro sheet calls this
-  // with what the App Store just did: 'purchase' after a purchase that went
-  // through, whether or not Pro came back with it (and after a restore that
-  // matched such a payment to Pro), and 'restore' after any other restore
-  // that found Pro. A poll that ended quietly after a purchase left a person
-  // who had just paid still metered, with nothing on screen to say why or
-  // what to do, so that one ends in an error toast that stays until it is
-  // closed; Restore purchases, in the sheet the You tab's Flock Pro row opens,
-  // is the fix to try first. A restore took no payment, so it never ends in
-  // that sentence, and an account the server already counts as Pro never
-  // comes here at all (the sheet's onAlreadyPro is refreshEntitlements, one
-  // read and no poll).
+  // Pro arrives through RevenueCat's webhook, which can land after the app asks, so this polls a
+  // few times and has the server read RevenueCat before each try. If it gives up after a purchase
+  // it says so on screen; after a restore it stays quiet.
   const upgradePollRef = useRef(null);
   const confirmUpgrade = useCallback((after) => {
     const delays = [0, 1500, 3000, 5000, 8000]; // 5 tries over ~17s, then stop

@@ -197,40 +197,10 @@ const PREMIUM_BY_EVENT = new Map([
   ['SUBSCRIPTION_PAUSED', false],
 ]);
 
-// IDEMPOTENCE, REPLAY AND ORDERING
-//
-// IDEMPOTENCE holds structurally, not defensively. RevenueCat redelivers on any
-// non-200 (five times, at 5/10/20/40/80 minutes) and may redeliver anyway, so
-// duplicates are normal traffic. Every write on this route is an ABSOLUTE
-// assignment of a boolean — never a toggle, never a delta, never a read-modify-
-// write — so applying the same event twice lands on exactly the state applying
-// it once does. There is nothing to double. The `IS DISTINCT FROM` guard on the
-// UPDATE makes that observable (a redelivery reports rowCount 0) and keeps a
-// monthly RENEWAL storm from rewriting every subscriber's row to the value it
-// already holds. It is `IS DISTINCT FROM` and not `<>` because is_premium is
-// nullable — `<> true` skips a NULL row and would leave it unset for ever.
-//
-// REPLAY AND ORDERING. With REVENUECAT_SECRET_API_KEY set, which production
-// has, order does not matter. Every event, TRANSFER included, is only a prompt
-// to read the subscriber's whole state from RevenueCat and write THAT
-// (syncPremiumFromRevenueCat, at the foot of this file). An INITIAL_PURCHASE
-// whose delivery was retried for eighty minutes and lands after the EXPIRATION
-// that superseded it writes "not premium", because that is what RevenueCat
-// says now; a late EXPIRATION after a real RENEWAL writes "premium". A
-// watermark column would add nothing on that path. Two re-reads racing each
-// other are handled where the read happens.
-//
-// WITHOUT the key the handler falls back to writing from the event's type, and
-// the fallback is applied in ARRIVAL order: users.is_premium is a bare boolean
-// with no watermark, so a stale INITIAL_PURCHASE replayed after an EXPIRATION
-// leaves the account premium until the next real event, and a late EXPIRATION
-// after a RENEWAL drops a paying subscriber until the following month's
-// renewal. That path is for a deployment that never configured the API key,
-// and it is never taken quietly (WRITING FROM THE EVENT BODY, below). If the
-// fallback ever has to carry real traffic, the fix is a per-account watermark:
-// `users.premium_event_at TIMESTAMPTZ` written with is_premium, the UPDATE
-// conditioned on `premium_event_at IS NULL OR premium_event_at < $3` from the
-// event's own `event_timestamp_ms`, which RevenueCat supplies on every event.
+// RevenueCat sends events more than once and out of order. With REVENUECAT_SECRET_API_KEY set,
+// an event is only a prompt to read the subscriber's current state and write that, so neither
+// matters. Without the key the event's own type is written as it arrives, which a late event can
+// get wrong.
 
 // Which path an event takes is decided on every request by whether
 // REVENUECAT_SECRET_API_KEY is configured. Without it the route stops asking

@@ -10,28 +10,10 @@ const OPERATOR = 'Flock Social LLC';
 const OPERATOR_KIND = 'a Pennsylvania limited liability company';
 const OPERATOR_ADDRESS = '2610 Long Ridge Dr, Hellertown, PA 18055';
 
-// EVERY CLAIM ON THIS PAGE IS SOURCED TO CODE. If you change behaviour in the
-// backend or the client, change this page in the same commit. The rule that
-// keeps it honest: a sentence here that no file can back up does not ship.
-// frontend/src/__tests__/legalPagesMatchCode.test.js pins the load-bearing ones
-// to the files they came from, so a feature that lands or leaves fails a test
-// rather than quietly making this page a lie.
-//
-// The vendor list in "Who we share with" is derived from the DEPENDENCIES
-// inventory in backend/services/costModel.js, which is the one place in the
-// repo that enumerates every outside service Flock touches. When a row is added
-// there, decide here whether it receives anything about a person, and say so.
-//
-// ONE ENTRY IS NOT DERIVED FROM THAT FILE: Cloudflare. It runs the DNS and the
-// Email Routing behind the contact address on flockcorp.com (DOMAIN.md,
-// 2026-08-12), it costs
-// nothing, and costModel.js only carries services that have a meter or a bill,
-// so it never appeared there and therefore never appeared here. It handles
-// every access request, deletion request, child-safety report and copyright
-// notice a person sends us, which makes it a processor whatever it costs. A
-// list that calls itself the whole list has to be derived from what we USE and
-// not from what we PAY FOR; treat costModel.js as a starting point, not as the
-// boundary.
+// Every claim here is backed by code, and legalPagesMatchCode.test.js holds the main ones to it.
+// Change this page in the same commit as the behaviour. The vendor list starts from DEPENDENCIES
+// in backend/services/costModel.js, plus Cloudflare, which costs nothing and so is not in that
+// file.
 
 // Googlebot renders JS and reads the rewritten value.
 const DESCRIPTION = 'What Flock collects, what Birdie and Roost send to Google, how location and photos are handled, what venue sensors do not send, and how to delete it all.';

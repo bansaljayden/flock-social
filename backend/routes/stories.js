@@ -150,30 +150,8 @@ async function purgeExpiredStories(batch = PURGE_BATCH) {
   return result.rowCount || 0;
 }
 
-// This used to hang off ONE thing: somebody reading the feed. The reasoning was
-// "there is no scheduler in this app (routes/users.js says the same about ban
-// tombstones), so the purge hangs off the one thing that reliably happens to
-// stories". Both halves of that sentence are now false, and together they left
-// the deletion promise unenforceable in production:
-//
-//   * READING THE FEED IS NOT A THING THAT HAPPENS. The product decision of
-//     2026-08-14 is that stories never get a UI, and it held: `getStories` in
-//     frontend/src/services/api.js has zero callers, App.js holds no story
-//     state, no story screen and no call to it, and routes/admin.js's takedown
-//     map cites that absence as the reason a story takedown tells nobody. So
-//     GET /api/stories is a door the launch client never opens, which made this
-//     purge unreachable code on every deployed instance. POST is not:
-//     routes/users.js's data export says it outright ("No UI can create a story
-//     (server-only by decision), but the API can"), and server.js's
-//     KEEP_DEMO_STORIES refresh writes to this table directly. Rows can exist.
-//
-//     That is the whole privacy promise inverted. "Stories last 24 hours" was
-//     true of the VIEW, because every read path filters expires_at in SQL, and
-//     false of the ROW, which is the case the comment above this one says must
-//     not happen: photos, posted by minors, held forever, a `SELECT *` away.
-//
-// Fire-and-forget, at most once an hour per process, so it can never add
-// latency to a request or turn a cleanup failure into a failed one.
+// Expired stories are deleted on a timer, because the app never reads the feed and a read only
+// hides them. At most once an hour, and never on a request's time.
 const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 let lastPurgeAt = Date.now();
 

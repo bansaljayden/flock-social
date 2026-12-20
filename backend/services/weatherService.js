@@ -6,30 +6,8 @@ const { upstreamSignal } = require('../utils/upstream');
 const weatherCache = new Map();
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
-// BUCKETING FIRST, AND WHY IT IS NOT ENOUGH ON ITS OWN. getCacheKey buckets to
-// two decimals (~1.1 km), the same grid routes/publicCrowd.js and the crowd
-// batch route snap to before they key anything. That is the right first move
-// and it is now single-sourced (bucketCoord, below) so the key and the
-// coordinate actually SENT upstream can never drift apart. But 2dp still
-// leaves ~6.5e8 buckets, which is unbounded for every practical purpose, so
-// bucketing alone does not make this cache a control. Coarsening further would
-// buy key space with accuracy the ML feature vector is trained on — the
-// training data was collected through this same 2dp function — so the answer
-// is not a coarser key. The answer is a cache that a day's worth of paid calls
-// cannot flush.
-//
-// Every cache write in this file, including the negative ones, happens strictly
-// AFTER allowWeatherFetch() charged a unit — nothing writes on a cache hit and
-// nothing writes on a refusal. So the number of entries this map can be made to
-// take in one UTC day is exactly the number of units in the daily ceiling, and
-// keeping the cache larger than that ceiling means A WHOLE DAY OF SPENDING
-// CANNOT EVICT A SINGLE ENTRY THAT HAS NOT ALREADY EXPIRED. The eviction path
-// below still exists, and still evicts oldest-first, but it is now only
-// reachable across a UTC day boundary rather than by the third request of the
-// morning. Same shape as EVENT_USER_DAILY(400) < EVENT_CACHE_MAX(500) in
-// services/mlPredictor.js and VISION_USER_DAILY < VISION_GLOBAL_DAILY in
-// utils/visionBudget.js, and pinned by a test the same way: if WX_DAILY is ever
-// raised (see the free-tier note above), this number moves with it.
+// Larger than the daily call limit, so a day of paid calls cannot push out an entry that has not
+// expired. Raise the two together; a test holds them.
 const MAX_CACHE_ENTRIES = 1000;
 
 // A failure is remembered for sixty seconds.

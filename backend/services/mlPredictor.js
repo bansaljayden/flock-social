@@ -125,32 +125,8 @@ function allowEventFetch(userId, opts) {
   return true;
 }
 
-// HOW THAT SET GROWS. There are exactly two ways a venue acquires a baseline
-// row. One is the BestTime collector, and the paragraph here used to say it was
-// finished — key dead, zero rows since 2026-05-18. That was wrong, and wrong in
-// the direction that stops work: the 403s were BestTime's abuse guard tripping
-// on a 600/min pace against a 300/min limit, the account was never unpaid, and
-// since the pacing fix the Railway BESTTIME service has been collecting on a
-// cron (245 rows on 2026-09-03, provenance clean). The corpus is NOT frozen.
-// The other is
-// storeGoogleBaselines, which predictBusyness calls only when the venue it was
-// handed carries `popular_times` -- and no route in this repo puts that field on
-// a venue (routes/crowd.js says so at its batch whitelist, and the Places field
-// masks in that file do not request it, because the Places API does not sell
-// popular times). So baselineFromPopularTimes, storeGoogleBaselines and
-// GOOGLE_BASELINE_REFRESH_DAYS are unreachable from every request path: the
-// corpus grows only where the collector goes, and a venue outside the collected
-// set takes the rule engine until collection reaches it.
-//
-// What was missing is the number to make it on: the split is invisible in the
-// payload (a client sees one card either way), invisible in the logs (no line is
-// written per prediction), and invisible in the database (nothing is stored).
-//
-// NOTE ON WHAT IT COUNTS. predictHourlyForecast calls predictBusyness once per
-// hour of the strip, so `total` is scored VENUE-HOURS, not cards. A single card
-// view of a cold venue contributes up to 24. That is the right denominator for
-// "how often does the trained model answer", and the wrong one for "how many
-// users saw an ML number", so do not read it as the second.
+// How many scored hours the trained model answered and how many fell to the rule engine, since
+// nothing else records it. It counts venue-hours, so one card can add 24.
 const predictionMethodCounts = Object.create(null);
 let predictionCountsSince = Date.now();
 
@@ -1993,29 +1969,9 @@ const selfBaselineCache = new Map();  // place_id -> that venue's own baselines
 const HARVESTED_STATUS = 'harvested';
 const NOT_HARVESTED_SQL = `v.besttime_status IS DISTINCT FROM '${HARVESTED_STATUS}'`;
 
-// routes/crowd.js rounds the batch route's coordinates to 2 decimals, so the
-// reachable key space is ~648 million buckets, and twenty distinct coordinate
-// pairs in one request are still twenty guaranteed misses — twenty bounding-box
-// range scans over ml_venues ⋈ ml_venue_baselines, which is the same figure
-// an earlier change measured for the place_id version. At apiLimiter's 3,000 requests per
-// 15 minutes that is ~4,000 range scans a minute from one account, aimed at the
-// primary pool. The 2,000-entry FIFO makes it worse than a wasted query: the
-// map is fully churned in 100 requests, so real users' buckets miss too.
-//
-// RAISING PREDICTOR_CACHE_MAX IS NOT A FIX. No cache size beats a 648-million-
-// wide key space. The rule the round-4 audit asked to be applied to the CLASS
-// rather than to the instance is: **a cache key is a security control, and it
-// is only as good as the part of the key the caller cannot choose.** When no
-// part of the key is server-derived, the cache cannot be the control, and the
-// control has to be a budget denominated in the work a MISS actually does.
-//
-// WHO IS CHARGED. Only callers that HAVE an account, exactly as allowEventFetch
-// decides it: background producers (services/crowdAlerts.js) and the
-// unauthenticated marketing demo pass no userId and keep the un-metered
-// behaviour, because routes/publicCrowd.js already gates the demo per IP and
-// buckets its coordinates. A userId that is SUPPLIED but malformed is refused
-// rather than waved through — createUserBudget.allow() fails closed on anything
-// that is not a positive integer id.
+// The caller picks the coordinates, so no cache size protects these range scans. Misses are
+// budgeted per account instead. Callers with no account are limited elsewhere, and a malformed
+// id is refused.
 const NEIGHBOR_USER_HOURLY = 120;
 const NEIGHBOR_USER_DAILY = 400;
 const neighborUserBudget = createUserBudget({

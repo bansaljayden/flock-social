@@ -943,38 +943,9 @@ router.get('/reports/:id/content', async (req, res) => {
   }
 });
 
-// ROUND 22 — WHO IS TOLD, RE-DECIDED PER TYPE.
-//
-//   2. venue_promotion drops from `venueDetailPromos` for a viewer (App.js's
-//      venue_content effect calls dropContentById there) and stays
-//      marked-not-dropped on the owner's own list, which
-//      routes/venueDashboard.js keeps visible on purpose so the owner is told
-//      rather than mystified.
-//
-// THE ROOM. The venue-viewer room did not exist and reusing the crowd room was
-// not an option, which is why an earlier change stopped here. `venue:{placeId}` is
-// joined off `activeVenue` (the map bottom sheet) and off the venue OWNER's own
-// dashboard; the review and promotion state is keyed on `venueDetailModal`,
-// which is also opened from a flock card, a search result and a chat share. The
-// crowd room is therefore wrong in both directions at once: it misses every
-// card that was opened without a map pin, and it delivers to map-sheet viewers
-// who hold none of this state and to the owner dashboard, which App.js
-// deliberately does NOT retract from (its review header stats come from the
-// server, so dropping a row there prints "12 reviews" over eleven).
-// `venue_content:{placeId}` in sockets/handlers.js is joined and left with the
-// card that holds the content, which is exactly the lifetime of the state being
-// retracted. See emitToVenueContentViewers there for the room's own rules.
-//
-//     takedowns happen at the rate a moderator clicks a button, not at traffic
-//     rate, the predicate is two indexed EXISTS clauses, and it is bounded by
-//     the author's own friend and flock-mate count. The real reason is that
-//     there is nobody to tell: the launch client renders no stories at all
-//     (`getStories` in frontend/src/services/api.js has zero callers and App.js
-//     does not contain the word), which is why App.js's TAKEDOWN_HANDLED marks
-//     story 'none' and frontend/src/__tests__/contentTakedownWiring.test.js
-//     pins that claim to the absence of the reader. An earlier change named story as the
-//     type to widen FIRST; on current facts it is the one to widen LAST, and
-//     the commit that ships a story feed is the one that owes it.
+// Who is told when content is taken down. Reviews and promotions go to the venue_content room,
+// which is joined with the card that shows them; the crowd room misses cards opened from a chat
+// or a search. Stories tell nobody, because the app has no story screen.
 const TAKEDOWN_TARGETS = {
   // Flock chat: the audience is the flock, not the author.
   flock_message: { table: 'messages', audience: 'flock_id, NULL::int AS notify_a, NULL::int AS notify_b, NULL::text AS place_id' },

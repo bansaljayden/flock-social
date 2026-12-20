@@ -737,28 +737,9 @@ const CAN_SEE = Object.freeze({ allowed: true, uncheckable: false });
 const CANNOT_SEE = Object.freeze({ allowed: false, uncheckable: false });
 const CANNOT_TELL = Object.freeze({ allowed: false, uncheckable: true });
 
-// A NUDGE WHOSE REASON HAS PASSED IS NOT SENT. Four pushes ask the recipient
-// to do something that can be done, or stop mattering, before the push lands:
-// flock_votes_in asks the host to lock in a plan the rest of the group has
-// voted on, bill_reminder asks a member to pay back their share,
-// flock_reconfirm asks whether they are still coming, and budget_reminder asks
-// for their budget. A push held for quiet hours or queued for a retry keeps its
-// words, so a morning release could ask a host "Lock it in?" about a plan they
-// locked in at midnight, tell somebody who had paid since that the payer was
-// still waiting on them, or ask "Still in?" about a 07:00 plan at 08:00 or a
-// plan called off overnight. checkVisibility asks each one again at delivery,
-// which every path (fresh, retried, released) passes through, in the same
-// statement as the membership check:
-//
-//   bill_reminder   the recipient's own share of the plan's bill is still
-//                   unpaid, on a bill that still has a payer other than the
-//                   recipient and is not quarantined: the refusals POST
-//                   /api/billing/:flockId/remind makes before it sends, and the
-//                   rows the Nest's i_owe reads (routes/flocks.js). The
-//                   quarantine is asked here and not through BILL_PUSH_TYPES
-//                   because that list is the pushes whose body carries a
-//                   figure (migration 091 and the boot purge are held to it
-//                   word for word), and a reminder carries none.
+// Some pushes ask for something that may be done by the time they land. Each is checked again at
+// delivery, in the same statement as the membership check, and dropped when its reason has
+// passed.
 const STILL_TRUE_AT_DELIVERY = Object.freeze({
   flock_votes_in: " AND f.status = 'planning' AND f.creator_id = u.id",
   bill_reminder: ' AND EXISTS (SELECT 1 FROM bill_splits bs'

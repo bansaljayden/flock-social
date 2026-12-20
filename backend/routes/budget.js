@@ -702,42 +702,12 @@ async function settleAfterPopulationChange(io, flockId) {
   return true;
 }
 
-// WHY IT EXISTS. The ceiling is a MIN, and it is published once and never
-// moves (settledCeiling). Those two rules together mean a single cent, once it
-// has settled, is the group's budget for good: hiding its author cannot move a
-// number that is not allowed to move, and there was no path off it. A member
-// could always park one (they were chosen, and the MEMBERSHIP note concedes
-// it); a guest holding the link can now park one too, and a guest was not
-// chosen. So the creator gets the one recovery that is privacy-safe:
-// everything goes, and the next publication is a FIRST publication, with no
-// earlier number to subtract it from. Deleting every row rather than unlocking
-// around them is the whole point: an unlock that kept the rows would publish
-// a second number over the same people, which is the sequence leak.
+// Starting the budget over. One very low answer would otherwise set the group's budget for good.
+// Everything is deleted, so the next ceiling is a first one with nothing to subtract it from.
 //
-// THE ESTIMATES GO WITH THE NUMBER THEY WERE TAKEN FROM. A ghost commit
-// (routes/billing.js) writes the settled ceiling into a payerless bill: every
-// share is the ceiling and the total is the ceiling times the members. The
-// reset cleared the number and left that bill standing, and nothing the next
-// settle does reaches it (the commit's upsert only ever set `committed`), so
-// after a reset and a lower settle the bill card still quoted the old cap
-// while the budget said the new one. The shell now goes in the same
-// transaction as the answers it was estimated from, under the same flock lock
-// billing.js takes, and the first commit after the next settle starts a fresh
-// one at the new number.
-//
-// Only a bill that never had a payer, and only while it holds nothing but
-// those estimates. paid_by NULL is two states (billing.js, noPayerRefusal): a
-// shell, and a real bill whose payer deleted their account, and the shares
-// cannot tell the two apart. Posting a bill over a shell copies `committed`
-// onto the real rows, and the payer's own settled row goes with their
-// account, so a real bill can be left holding nothing but unpaid commitments
-// at real amounts. This used to call that shape an estimate "whichever way it
-// got there" and deleted a dinner somebody had rung up. bill_splits.had_payer
-// (migration 086) is set in the statement that stores a payer and nothing
-// clears it, so it is the test. The share check stays for payerless rows from
-// before that column which the migration could not prove were ever posted: a
-// share that is settled, carries a credit, or was never a commitment is a
-// record of real money, and its bill stays.
+// The bill made from the old ceiling goes too, but only one that never had a payer and holds
+// nothing but those estimates. A settled share, a credit or a real amount is a record of money
+// and stays.
 const RESET_SHELL_SQL = `DELETE FROM bill_splits b
    WHERE b.flock_id = $1 AND b.paid_by IS NULL
      AND NOT EXISTS (SELECT 1 FROM bill_split_shares s
