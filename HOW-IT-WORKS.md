@@ -393,9 +393,8 @@ beats it.
 > and `model_metadata.json` are Flock's own artifacts, built from Flock's own
 > collected data, and they are not published. Everything that produced them is
 > here: the collection scripts in `backend/scripts/ml/`, the training pipeline
-> in `backend/scripts/ml/train/`, and the runbook in
-> `backend/scripts/ml/RETRAIN.md`. See `backend/scripts/ml/models/README.md` for
-> how to train your own from your own data.
+> in `backend/scripts/ml/train/`, and the runbook for training your own from
+> your own data in `backend/scripts/ml/RETRAIN.md`.
 >
 > With no artifact on disk, `mlPredictor.js` logs
 > `Model files not found — using rule engine` once at boot and every prediction

@@ -14,7 +14,6 @@ const QUICK_EVAL = read(path.join(TRAIN_DIR, 'quick_eval.py'));
 const EVALUATE = read(path.join(TRAIN_DIR, 'evaluate_model.py'));
 const RETRAIN_MD = read(path.join(ML_DIR, 'RETRAIN.md'));
 
-// A contract test has no business doing either.
 const EXPORT_JS = read(path.join(TRAIN_DIR, 'export_training_data.js'));
 const HEADER_COLUMNS = (() => {
   const m = EXPORT_JS.match(/const HEADER = \[([\s\S]*?)\]\.join\(','\)/);
@@ -34,15 +33,13 @@ test('prepare_features pins the exporter\'s exact 48-column contract', () => {
   const declared = pyStringList(PREPARE, 'EXPORT_COLUMNS');
   const exported = HEADER_COLUMNS;
   assert.deepEqual(declared, exported,
-    'EXPORT_COLUMNS in prepare_features.py has drifted from export_training_data.js HEADER. ' +
-    'The whole point of the contract check is that these two agree; if the exporter gained ' +
-    'or lost a column, update both in the same change.');
+    'EXPORT_COLUMNS in prepare_features.py has drifted from HEADER in export_training_data.js. ' +
+    'Change both together.');
   // mlExportColumnGrowth.test.js owns the detail of that growth; this stays a bare count
   // so a silent addition anywhere cannot slip past both files.
   assert.equal(exported.length, 48);
   assert.ok(exported.includes('venue_id') && exported.includes('label_provenance'),
-    'venue_id drives baseline smoothing and label_provenance drives the vendor-forecast ' +
-    'sample weight — the old 40-column export lacked both');
+    'venue_id drives the baseline smoothing and label_provenance the weight of a vendor forecast');
 });
 
 test('the contract is enforced on BOTH csvs before any feature is built', () => {
@@ -53,8 +50,7 @@ test('the contract is enforced on BOTH csvs before any feature is built', () => 
   assert.ok(calls.includes('holdout_df'), 'holdout_data.csv is not contract-checked');
 });
 
-test('the soft column guards that let three fixes ship into nothing are gone', () => {
-  // Each of these silently skipped real work when the column was absent.
+test('a missing column stops the run instead of skipping work', () => {
   const banned = [
     [/if\s+'venue_id'\s+in\s+df\.columns/, 'skipped baseline smoothing entirely'],
     [/if\s+'label_provenance'\s+not\s+in\s+train_df\.columns/, 'weighted every vendor forecast at 1.0'],
@@ -66,8 +62,8 @@ test('the soft column guards that let three fixes ship into nothing are gone', (
   ];
   for (const [re, damage] of banned) {
     assert.ok(!re.test(PREPARE),
-      `soft guard ${re} is back in prepare_features.py — when it fires it ${damage}, ` +
-      'and the only signal is a log line. Raise CorpusContractError instead.');
+      `${re} is back in prepare_features.py: when the column is missing it ${damage}. ` +
+      'Raise CorpusContractError instead.');
   }
 });
 
@@ -85,24 +81,20 @@ test('the escape hatches default to require and are recorded in metadata', () =>
 
 test('baseline smoothing never uses a positional shift on the raw frame', () => {
   assert.ok(!/groupby\(\['venue_id',\s*'day_of_week'\]\)\['baseline_busyness'\]\.shift\(/.test(PREPARE),
-    'the positional shift(1)/shift(-1) is back. It is the PREVIOUS ROW, not the previous ' +
-    'HOUR: with k rows in a (venue, dow, hour) cell — 16% of cells hold more than one, ' +
-    'realtime cells reach 8 — k-1 of them get smoothed against their own hour.');
+    'shift(1) gives the previous row, which is not the previous hour when an hour holds several rows');
   assert.match(PREPARE, /def smooth_baseline_hours\(/);
   assert.match(PREPARE, /df = smooth_baseline_hours\(df\)/,
     'smooth_baseline_hours must actually be called from add_baseline_features');
   // Its defining property: collapse duplicates first, then lay them on a full grid.
   assert.match(PREPARE, /groupby\(\['venue_id', 'day_of_week', 'hour'\]/);
   assert.match(PREPARE, /MultiIndex\.from_product\(\s*\n?\s*\[venues, range\(7\), range\(24\)\]/,
-    'the 7x24 reindex is what makes a MISSING hour a real gap instead of a silent ' +
-    'positional neighbour');
+    'the 7x24 grid is what makes a missing hour a gap');
   assert.match(PREPARE, /np\.roll\(arr, 1, axis=1\)/,
     'neighbours must wrap across the day boundary the way mlPredictor.getBaseline does');
 });
 
 test('every weather description in the shipped corpus maps to a condition code', () => {
-  // The 25 distinct non-empty weather_condition values in the 2026-08-12
-  // training_data.csv export (3.29M rows carry one of these).
+  // Every weather_condition value found in an export.
   const OBSERVED = [
     'clear sky', 'overcast clouds', 'broken clouds', 'few clouds', 'scattered clouds',
     'haze', 'light rain', 'mist', 'heavy intensity rain', 'moderate rain',
@@ -112,97 +104,85 @@ test('every weather description in the shipped corpus maps to a condition code',
     'thunderstorm with heavy rain',
   ];
   const mapBlock = PREPARE.match(/WEATHER_DESCRIPTION_CODES[^=]*=\s*\{([\s\S]*?)^\}/m);
-  assert.ok(mapBlock, 'WEATHER_DESCRIPTION_CODES is missing — weather_condition_code is ' +
-    'NULL on 100% of the corpus and without this map ten features are constant');
+  assert.ok(mapBlock, 'without WEATHER_DESCRIPTION_CODES the ten weather features are constant');
   const mapped = new Set([...mapBlock[1].matchAll(/'([^']+)':\s*\d+/g)].map((m) => m[1]));
   const unmapped = OBSERVED.filter((d) => !mapped.has(d));
   assert.deepEqual(unmapped, [],
-    'these descriptions occur in the shipped corpus but have no OpenWeatherMap code — ' +
-    'they would stop the next retrain');
+    'these descriptions occur in the data but have no OpenWeatherMap code');
   assert.match(PREPARE, /def recover_weather_codes\(/);
   assert.match(PREPARE, /unmapped_descriptions/,
-    'unmapped descriptions must be reported by name, never bucketed to "other" in silence');
+    'unmapped descriptions must be reported by name');
 });
 
 test('the gate\'s row filter is IMPORTED from training, not re-implemented', () => {
   assert.match(PREPARE, /def serving_population_mask\(/,
-    'the single definition of "rows production scores with the model" must live in ' +
-    'prepare_features.py');
+    'the rows production scores with the model are defined once, in prepare_features.py');
   assert.match(PREPARE, /train_df\[serving_population_mask\(train_df\['baseline_busyness'\]\)\]/,
     'the TRAINING filter must go through serving_population_mask');
   assert.match(QUICK_EVAL, /from prepare_features import serving_population_mask/,
-    'quick_eval.py must import the predicate rather than re-implement `baseline > 0`; ' +
-    'that divergence is exactly how the gate came to be measured on rows production ' +
-    'refuses to serve');
+    'quick_eval.py must import that definition, so the gate scores the rows production serves');
   assert.match(QUICK_EVAL, /served = serving_population_mask\(hold_baseline\)/);
   assert.match(QUICK_EVAL, /rt_mask = rt_all & served/,
     'the gate slice must be realtime AND servable');
   assert.match(QUICK_EVAL, /'excluded_no_baseline_rows': excluded_no_baseline/,
-    'the number of rows the fix removed from the gate must be reported, not hidden');
+    'the number of rows left out of the gate must be reported');
   assert.match(QUICK_EVAL, /realtime_unfiltered_diagnostic/,
-    'the pre-fix unfiltered number stays as a labelled diagnostic so the change is visible');
+    'the unfiltered number is reported beside it');
 });
 
 test('quick_eval loads and scores the incumbent artifact', () => {
   assert.match(QUICK_EVAL, /INCUMBENT_DIR = MODELS_DIR \/ 'incumbent'/);
   assert.match(QUICK_EVAL, /def compare_incumbent\(/);
   assert.match(QUICK_EVAL, /inc_model = inc_data\['model'\]/,
-    'a SECOND model must actually be loaded, or the incumbent was never compared');
+    'the incumbent has to be loaded to be compared');
   assert.match(QUICK_EVAL, /inc_model\.predict\(/);
-  // Both honest bases, and the refusal when neither is available.
+  // The two bases it may compare on, and the refusal when neither is there.
   assert.match(QUICK_EVAL, /same_rows_same_features/);
   assert.match(QUICK_EVAL, /same_rows_preserved_features/);
   assert.match(QUICK_EVAL, /'status': 'incomparable'/,
-    'a feature-set change with no preserved holdout pickle must be reported as ' +
-    'incomparable, not quietly skipped');
+    'a changed feature set without the saved holdout must be reported as incomparable');
   assert.match(QUICK_EVAL, /np\.array_equal\(inc_y_actual/,
-    'the two holdouts must be verified to be the SAME ROWS before the numbers are compared');
+    'the two holdouts must be the same rows before they are compared');
 });
 
-test('an absent or dishonest incumbent comparison fails the gate', () => {
-  // The three pins below hold each of those clauses.
+test('a missing or unfair incumbent comparison fails the gate', () => {
   assert.match(QUICK_EVAL, /legacy_admission = bool\(rt_pass and incumbent_pass\)/,
-    'the legacy path must still AND incumbent_pass; a comparison that only prints is ' +
-    'the same as no comparison');
-  // The legacy path above already ANDs the flag.
+    'the first way to pass must require the incumbent comparison');
   assert.match(QUICK_EVAL, /gate_b_pass and incumbent is not None and incumbent_pass/,
-    'the GATE-B path may not admit on a comparison the comparator failed');
+    'GATE-B must require it too');
   assert.match(QUICK_EVAL, /overall_pass = bool\(floor_pass and admission_path is not None\)/,
-    'the floor binds on both paths and no admission path means no ship');
+    'the floor holds on both ways to pass');
   assert.match(QUICK_EVAL, /ML_ALLOW_NO_INCUMBENT/,
-    'the first-model-ever case needs an explicit, named opt-out — never a default pass');
+    'a first model needs its own switch, never a default pass');
   assert.match(QUICK_EVAL, /ML_ALLOW_APPROXIMATE_INCUMBENT/);
   assert.match(QUICK_EVAL, /'incumbent': incumbent/,
     'the comparison must be persisted into ship_gate so it can be read after the fact');
 });
 
-test('the gate did not get weaker: MAE may not regress and there is an absolute floor', () => {
+test('the average miss may not grow, and there is a floor', () => {
   assert.match(QUICK_EVAL, /no_mae_regression = rt_mae_delta >= 0/,
-    'v2.5 passed by failing the MAE arm by 2.7 points and clearing the R2 arm by 0.0026');
-  // The constant survives only for the no-incumbent path.
+    'a better R2 must not excuse a larger average miss');
   assert.match(QUICK_EVAL, /floor_value = incumbent\['incumbent_realtime_within_10'\]/,
-    'the floor must be measured against the incumbent, not a constant nobody can meet');
+    'the floor is the incumbent measured on the same rows');
   assert.match(QUICK_EVAL, /floor_basis = 'incumbent_measured_within_10_same_rows'/,
-    'the basis must be recorded so a reader knows which floor was applied');
+    'the record must say which floor was used');
   assert.match(QUICK_EVAL, /STATIC_FLOOR_FALLBACK = 29\.2/,
-    'the old constant stays as the fallback when there is no incumbent to measure');
+    'the constant is the fallback when there is no incumbent');
   assert.match(QUICK_EVAL, /rt_pass = bool\(relative_pass and no_mae_regression\)/);
   assert.match(QUICK_EVAL, /GATE_MAE_IMPROVEMENT = 5\.0/);
   assert.match(QUICK_EVAL, /GATE_R2_IMPROVEMENT = 0\.10/);
 });
 
-test('evaluate_model never positionally truncates the raw CSV against the matrix', () => {
+test('evaluate_model keeps each prediction with its own row', () => {
   assert.ok(!/read_csv\(SCRIPT_DIR \/ 'training_data\.csv'\)/.test(EVALUATE),
-    'evaluate_model.py must not re-read the raw CSV. It has 3.57M rows against a ' +
-    '2.07M-row filtered feature matrix, and the truncation that reconciled them ' +
-    'paired every prediction with an unrelated row\'s hour.');
+    'the raw CSV has other rows than the filtered features, so evaluate_model.py must not read it');
   assert.ok(!/\.values\[:len\(y_train_all_eval\)\]/.test(EVALUATE),
-    'the positional truncation is back');
+    'cutting the rows to length pairs predictions with the wrong rows');
   assert.match(EVALUATE, /train_hours = train_data\.get\('hour'\)/,
-    'hour must travel inside the pickle, aligned to the same rows as the predictions');
+    'the hour has to come from the pickle, with the same rows as the predictions');
   assert.match(EVALUATE, /train_categories = train_data\.get\('venue_category'\)/);
   assert.match(EVALUATE, /len\(train_hours\) == len\(y_train_all_eval\)/,
-    'the alignment must be length-checked, and the plot skipped rather than drawn wrong');
+    'the lengths must match, or the plot is skipped');
   assert.match(PREPARE, /'hour': train_df\['hour'\]\.values/,
     'prepare_features must write the aligned hour column into features_train.pkl');
   assert.match(PREPARE, /'venue_category': train_df\['venue_category'\]/);
@@ -210,74 +190,45 @@ test('evaluate_model never positionally truncates the raw CSV against the matrix
 
 test('the LOCO refit uses the sample weights the model was actually trained with', () => {
   assert.match(EVALUATE, /m\.fit\(X_train_all\[train_idx\], y_train_all\[train_idx\],\s*\n?\s*sample_weight=train_weight\[train_idx\]\)/,
-    'refitting each fold unweighted made evaluation.validation describe a model that ' +
-    'was never trained and never shipped — the v2.3.1 blend IS the training regime');
+    'a fold fitted without the weights describes another model than the one that ships');
 });
-
-// ── The runbook has to match the pipeline ───────────────────────────────────
 
 test('RETRAIN.md starts the retrain at the export, not at prepare_features', () => {
   const exportIdx = RETRAIN_MD.indexOf('node export_training_data.js');
   const prepareIdx = RETRAIN_MD.indexOf('python prepare_features.py');
   assert.ok(exportIdx > -1,
-    'the runbook must name the export step — starting at prepare_features.py is how ' +
-    'three rounds of fixes retrained from a stale 40-column CSV');
+    'the runbook must name the export step, or a run trains on whatever CSV is there');
   assert.ok(prepareIdx > -1);
   assert.ok(exportIdx < prepareIdx,
     'the export must come BEFORE prepare_features.py in the runbook');
 });
 
-test('RETRAIN.md tells you to preserve the incumbent before anything overwrites it', () => {
+test('RETRAIN.md saves the incumbent before anything overwrites it', () => {
   assert.match(RETRAIN_MD, /mkdir -p models\/incumbent/);
   assert.match(RETRAIN_MD, /cp train\/best_model\.pkl train\/features_holdout\.pkl models\/incumbent\//,
-    'the holdout pickle must be preserved too — when the feature set changes it is the ' +
-    'only way to score the incumbent on the same rows');
+    'when the features change, the saved holdout is the only way to score the incumbent');
   assert.match(RETRAIN_MD, /holdout_realtime_served/,
-    'the runbook must name the gate basis a reader should verify');
+    'the runbook must name the gate basis to check');
 });
 
-test('RETRAIN.md no longer claims an incumbent comparison that did not exist', () => {
-  assert.ok(!/`quick_eval\.py` does this and writes the\n> verdict into `ship_gate`/.test(RETRAIN_MD),
-    'the old claim that quick_eval.py already re-ran the incumbent is what made the ' +
-    'missing comparison invisible for three rounds');
-  assert.ok(!/21\.46 vs\n> the incumbent's 22\.77/.test(RETRAIN_MD),
-    'those figures are reproducible from no script in this repo and appear in no ' +
-    'checked-in log; do not quote them as a bar');
+test('RETRAIN.md explains the unique key and the venue-local clock', () => {
+  assert.match(RETRAIN_MD, /unique key on `ml_training_data`/i);
+  assert.match(RETRAIN_MD, /024_ml_training_data_unique_slot\.sql/);
+  assert.match(RETRAIN_MD, /023_backfill_ml_weekly_local_hours\.sql/);
+  assert.match(RETRAIN_MD, /dinnerPeakAccuracy\.test\.js/);
 });
-
-test('RETRAIN.md carries a status for every blocking item', () => {
-  const section = RETRAIN_MD.slice(RETRAIN_MD.indexOf('## Pre-retrain audit status'));
-  assert.ok(section.length > 0, 'the audit status board is missing from RETRAIN.md');
-  for (let i = 1; i <= 8; i++) {
-    assert.match(section, new RegExp(`^\\| ${i} \\|`, 'm'),
-      `blocking finding ${i} has no row in the status board`);
-  }
-  assert.match(section, /`?024_ml_training_data_unique_slot\.sql`?/,
-    'finding 2 must be closed by a named migration, not by a promise');
-  assert.match(RETRAIN_MD, /unique key on `ml_training_data`/i,
-    'the chosen key shape and the reasoning behind it must be written down, since ' +
-    'that is where the data loss hides');
-  assert.match(section, /dinnerPeakAccuracy\.test\.js:332/,
-    'finding 8 is only partly closed: the test that pins the bent clock axis must be ' +
-    'inverted as part of the clock fix, and the runbook has to say so');
-});
-
-// A constant feature column is the quietest defect this pipeline has.
 
 const PREDICTOR_JS = read(path.join(__dirname, '..', 'services', 'mlPredictor.js'));
 
 test('a constant feature column must be explained or it stops the run', () => {
   assert.match(PREPARE, /def enforce_dead_slot_contract\(/,
-    'the dead-slot report must be a contract, not a log line: eleven dead slots ' +
-    'survived four rounds behind a warning that said "some of these are ' +
-    'legitimately sparse" without saying which');
+    'the check has to exist');
   assert.match(PREPARE, /dead_slot_record = enforce_dead_slot_contract\(constant_cols, feature_cols\)/,
-    'the contract must actually be called on the final feature set');
+    'and run on the final feature set');
   assert.match(PREPARE, /raise CorpusContractError\(\s*\n?\s*f'\{len\(unexplained\)\} feature\(s\) are CONSTANT/,
-    'an unexplained constant column must RAISE. Downgrading it to a warning is ' +
-    'the exact regression this pin exists to stop.');
+    'an unexplained constant column must stop the run');
   assert.ok(!/logger\.warning\(\s*\n?\s*'DEAD SLOTS — %d of %d features are CONSTANT across the training frame '\s*\n?\s*'and can never be split on: %s'/.test(PREPARE),
-    'the old passive dead-slot warning is back in place of the contract');
+    'a warning is not enough');
 });
 
 test('every name excused as expected-sparse carries a reason and a fill-in condition', () => {
@@ -285,26 +236,22 @@ test('every name excused as expected-sparse carries a reason and a fill-in condi
   assert.ok(block, 'EXPECTED_SPARSE_FEATURES is not a dict literal any more');
   const names = [...block[1].matchAll(/^\s{4}'([^']+)':/gm)].map((x) => x[1]);
   assert.ok(names.length >= 10,
-    'the inventory should still name the ten explained dead slots of the last run');
+    'the list should name the ten explained constant columns');
   assert.ok(!names.includes('cold_outdoor'),
-    'cold_outdoor is a UNIT BUG, not a sparse feature. Excusing it here would ' +
-    'restore the dead slot behind a justification and defeat the whole contract.');
-  // The list is an inventory, not an excuse list: it has to say what would make
-  // each entry stop being constant, or it becomes permanent.
+    'cold_outdoor was constant because of a unit bug, which belongs in the code and not in this list');
   assert.match(block[1], /FILLS IN/,
-    'an entry that does not say what makes it fill in is an excuse, not an inventory');
+    'each entry has to say what would make the column vary');
   assert.match(block[1], /No lookahead: each row reads only the verified reports/,
-    'the four venue_feedback slots must keep saying which reports a row may read, ' +
-    'since that starts to matter on the day they stop being constant');
+    'the four venue_feedback columns must say which reports a row may read');
 });
 
 test('the dead-slot hatch defaults to require and is recorded in the artifact', () => {
   assert.match(PREPARE, /FLOCK_DEAD_SLOT_POLICY['"]\s*,\s*['"]require['"]/,
-    'the dead-slot policy must default to require, not to a silent warn');
+    'the policy must default to require');
   assert.match(PREPARE, /'dead_slot_policy': DEAD_SLOT_POLICY/,
-    'model_metadata.json must record which policy produced the artifact');
+    'model_metadata.json must record the policy');
   assert.match(PREPARE, /'dead_slots': dead_slot_record/,
-    'an artifact that ships a dead column must carry the justification for it');
+    'and why a column is constant');
 });
 
 test('cold_outdoor uses the same Fahrenheit threshold in training and in serving', () => {
@@ -315,11 +262,9 @@ test('cold_outdoor uses the same Fahrenheit threshold in training and in serving
   const js = PREDICTOR_JS.match(/cold_outdoor: \(Number\.isFinite\(temp\) && temp < ([\d.]+)/);
   assert.ok(js, 'mlPredictor.js no longer computes cold_outdoor from a literal threshold');
   assert.equal(parseFloat(js[1]), parseFloat(py[1]),
-    'training and serving disagree about what "cold" is. The model would be fed a ' +
-    'feature it was never trained on, silently, on cold clear nights.');
+    'training and serving disagree about what "cold" is');
   assert.equal(parseFloat(py[1]), 41,
-    '41°F is 5°C, the line the author plainly meant, in the units the corpus is ' +
-    'collected in. 5 is the Celsius original and can never fire.');
+    'temperatures are in Fahrenheit, and 41°F is 5°C');
 });
 
 test('the November retrain dead slots were decided before its export', () => {

@@ -530,7 +530,7 @@ def main():
                                'evaluated, so only the legacy path can admit this run.')
             gate_b_pass, gate_b_result = gate_b(
                 rows['y'], rows['challenger'], rows['incumbent'], gate_dates, inc_m, new_m)
-            logger.info('\n========== GATE-B (armed 2026-08-28) ==========')
+            logger.info('\n========== GATE-B ==========')
             logger.info('  B1 within-10 vs incumbent: %+.2fpp (need >= +%.1f, CI low > +%.1f) -> %s',
                         gate_b_result['b1_w10_delta'], GATE_B_W10_MIN, GATE_B_W10_CI_LOWER_MIN,
                         'PASS' if gate_b_result['b1_pass'] else 'FAIL')

@@ -16,7 +16,7 @@ const PAUSE_MS = 250;
 const FRESH_HOURS = 20;
 const REFRESH_BUDGET_MS = 3 * 60 * 1000;
 
-// The five Philadelphia pro teams from the RETRAIN.md scope.
+// The Philadelphia pro teams.
 const TRACKED = [
   { key: 'eagles', search: 'Philadelphia Eagles', league: 'NFL', code: 'NFL' },
   { key: 'sixers', search: 'Philadelphia 76ers', league: 'NBA', code: 'NBA' },

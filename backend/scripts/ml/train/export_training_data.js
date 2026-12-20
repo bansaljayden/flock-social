@@ -765,10 +765,9 @@ async function preflight(db, log = console.log) {
     }
     if (!optional.events_observed) {
       log('[Export] NOTE: ml_training_data has no events_observed column, so every row exports '
-        + 'with the provenance field empty. That is the honest reading of the pre-045 corpus: '
-        + 'an observed false and a defaulted false left identical bytes and no backfill can '
-        + 'separate them. Apply migration 045 and re-run enrichWithEvents.js to make FUTURE '
-        + 'rows separable. See MODEL-METRICS.md before weighting these rows.');
+        + 'with the provenance field empty: in rows from before migration 045, a measured false '
+        + 'and a default false cannot be told apart. Apply migration 045 and re-run '
+        + 'enrichWithEvents.js so that later rows can be.');
     }
   }
 

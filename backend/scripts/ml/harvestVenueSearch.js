@@ -31,7 +31,7 @@ function placeIdFromBestTimeId(venueId) {
 // every venue this script writes is created later.
 const SEARCH_RUNS_BEGAN = '2026-11-20T02:00:00Z';
 // The filter harvest's two statuses: a harvested venue, and one promoted out of
-// 'harvested' with its rows kept (scripts/ml/RETRAIN.md, the promotion step).
+// 'harvested' with its rows kept (RETRAIN.md, "Venue Filter harvest").
 const FILTER_HARVEST_STATUSES = [h.HARVEST_STATUS, 'harvest_measured'];
 const PSEUDO_LAST_SEEN_SQL = `(SELECT GREATEST(MAX(created_at), MAX(updated_at))
      FROM ml_venues WHERE google_place_id LIKE 'bt\\_%' ESCAPE '\\')`;

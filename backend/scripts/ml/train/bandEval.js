@@ -38,8 +38,7 @@ const BAND_GATE = Object.freeze({
 // The gate scores the model-served live readings of the time holdout, the newest 14 days.
 const BAND_GATE_CITIES = Object.freeze(['philly', 'lehigh', 'la', 'seattle', 'chicago', 'denver']);
 
-// Columns the replay reads. The export writes 45; a CSV missing any of these is
-// refused by name rather than scored on shifted fields.
+// Columns the replay reads. A CSV missing any of them is refused by name.
 const REQUIRED_COLUMNS = [
   'venue_id', 'day_of_week', 'hour', 'venue_category', 'price_level', 'rating', 'review_count',
   'temperature', 'humidity', 'wind_speed', 'weather_condition', 'weather_condition_code', 'is_raining',
@@ -177,7 +176,7 @@ async function readCorpus(files, { legacyCities = [], quarantine = true } = {}) 
         const missing = REQUIRED_COLUMNS.filter((c) => ix[c] === undefined);
         if (missing.length) {
           throw new Error(`${file} is missing ${missing.length} column(s) the replay reads: ${missing.join(', ')}. `
-            + 'Re-run export_training_data.js; a stale export is never only missing the columns you noticed.');
+            + 'Run export_training_data.js again.');
         }
         continue;
       }

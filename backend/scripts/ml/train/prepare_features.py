@@ -80,8 +80,8 @@ def require_export_columns(df: pd.DataFrame, csv_path: Path, label: str) -> None
     hint = ''
     try:
         if csv_path.stat().st_mtime < EXPORTER_PATH.stat().st_mtime:
-            hint = (f'\n  {csv_path.name} is OLDER than export_training_data.js '
-                    f'— it is a stale export from a previous round.')
+            hint = (f'\n  {csv_path.name} is older than export_training_data.js, so it is '
+                    'from an earlier run.')
     except OSError:
         pass
     raise CorpusContractError(
@@ -89,16 +89,11 @@ def require_export_columns(df: pd.DataFrame, csv_path: Path, label: str) -> None
         f'{missing}.\n'
         f'  It has {len(df.columns)} columns; the current exporter writes '
         f'{len(EXPORT_COLUMNS)}.{hint}\n'
-        f'  Fix: delete the stale CSVs and pickles, then re-run\n'
+        f'  Fix: delete the old CSVs and pickles, then run\n'
         f'    node export_training_data.js\n'
-        f'  Do NOT start a retrain at prepare_features.py. venue_id drives the '
-        f'baseline smoothing and label_provenance drives the vendor-forecast '
-        f'sample weight; without them this script used to skip both in silence.\n'
-        f'  label_source, vendor_forecast_pct and events_observed (export columns '
-        f'43 to 45) are carried, not featurised, so a CSV '
-        f'that lacks them would still TRAIN — which is precisely why their absence '
-        f'has to be an error here: it means the CSV predates the exporter, and a '
-        f'stale CSV is never only missing the columns you noticed.'
+        f'  Training on it would go wrong quietly: venue_id drives the baseline '
+        f'smoothing and label_provenance the weight of a vendor forecast. A CSV that '
+        f'lacks one column is usually missing others too.'
     )
 
 
@@ -1033,15 +1028,10 @@ def enforce_dead_slot_contract(constant_cols: List[str],
     raise CorpusContractError(
         f'{len(unexplained)} feature(s) are CONSTANT across the training frame and '
         f'nothing in this file explains why: {sorted(unexplained)}.\n'
-        '  A constant column is never a split, so the model has no signal from it, '
-        'yet metadata.feature_names advertises it and mlPredictor.js builds, ships '
-        'and parity-checks it. That is how ten weather features and five feedback '
-        'features rode along dead for four rounds.\n'
-        '  Work out which kind it is before doing anything else:\n'
-        '    BROKEN     — the computation can never fire. Check UNITS first: '
-        'cold_outdoor tested a Celsius threshold against a Fahrenheit column and '
-        'mlPredictor.js carried the same expression, so feature parity was green '
-        'while the slot was dead on both sides. Fix the computation in BOTH files.\n'
+        '  No tree splits on a constant column, so the model learns nothing from it.\n'
+        '  Work out which kind it is first:\n'
+        '    BROKEN     — the computation can never fire. Check the units, and fix it '
+        'both here and in mlPredictor.js.\n'
         '    SPARSE     — the computation is right and the corpus has no instance '
         'yet. Add the name to EXPECTED_SPARSE_FEATURES with why it is constant AND '
         'what event makes it stop being constant.\n'
@@ -1204,10 +1194,8 @@ def enforce_label_contract(stats: Dict, label: str) -> None:
         raise CorpusContractError(
             f'[{label}] {stats["unparsable_vendor_forecast"]} row(s) carry a '
             'vendor_forecast_pct that is present but not a number.\n'
-            '  Coercing it would turn a corrupt value into a missing one, which reads '
-            'as "the collector never had the forecast" — a different and much more '
-            'ordinary fact. The exporter writes an EMPTY field for absent, so anything '
-            'non-numeric here came from a writer that is not collectRealtime.js.'
+            '  The exporter writes an empty field when there is no forecast, so this is '
+            'a corrupt value, not a missing one.'
         )
     if stats['vendor_forecast_out_of_range']:
         raise CorpusContractError(
@@ -1230,11 +1218,8 @@ def enforce_label_contract(stats: Dict, label: str) -> None:
             f'[{label}] {stats["forecast_rows_disagreeing_with_vendor"]} row(s) are '
             "label_source='forecast' yet their vendor_forecast_pct differs from their "
             'busyness_pct.\n'
-            '  On a forecast row those two numbers come from ONE value in '
-            'collectRealtime.classifyReading, so they cannot differ unless that mapping '
-            'has drifted. This is the invariant that makes a "live" label falsifiable '
-            'rather than an unbacked assertion — if it fails, no label in the corpus '
-            'means what it says and the run must not continue.'
+            '  On a forecast row both come from one value in '
+            'collectRealtime.classifyReading, so if they differ no label can be trusted.'
         )
 
 
@@ -1347,9 +1332,8 @@ def fit_temperature_norms(df: pd.DataFrame, rows_without: int = None) -> pd.Data
     if d.empty:
         raise CorpusContractError(
             'No row carries a temperature reading, so there is nothing to fit a climate '
-            'norm from and nothing honest to fill a missing temperature with. The corpus '
-            'has weather on every realtime row collectRealtime.js wrote; a frame with none '
-            'is not the corpus.'
+            'norm from or to fill a missing temperature with. Every realtime row '
+            'collectRealtime.js writes has weather.'
         )
     norms = (d.groupby(['lat_band', 'month'])['temperature']
               .agg(temp_norm='mean', n_obs='size').reset_index())
@@ -2848,10 +2832,10 @@ def check_realtime_labels(train_df: pd.DataFrame, n_rt: int, unknown_train: Dict
             f'Only {n_rt} realtime rows — expected {MIN_REALTIME_ROWS}+. '
             f'{unknown_train["rows_excluded"]} realtime row(s) were excluded because their '
             'label_provenance is "unknown" (collected before label_source existed; not '
-            'separable from a vendor forecast, migration 025). The floor is the corpus '
-            'saying it does not yet hold enough PROVEN live labels to train on. Either '
+            'separable from a vendor forecast, migration 025). There are not enough proven '
+            'live labels to train on. Either '
             f'wait for collectRealtime.js to write more, or set {UNKNOWN_PROVENANCE_ENV}=true '
-            'to admit the unprovable rows at the live weight, knowing what they contain.'
+            'to admit those rows at the live weight.'
         )
 
 

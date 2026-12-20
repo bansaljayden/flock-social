@@ -178,7 +178,7 @@ test('a candidate gated through 2.6.0\'s quantile map is refused at load, so the
 
 test('RETRAIN.md\'s command block runs the registered procedure, with no hatch', () => {
   const doc = fs.readFileSync(path.join(ML_DIR, 'RETRAIN.md'), 'utf8').replace(/\r\n/g, '\n');
-  const at = doc.indexOf('### The commands, in order');
+  const at = doc.indexOf('## The commands, in order');
   assert.ok(at !== -1, 'RETRAIN.md lost "The commands, in order"');
   const open = doc.indexOf('```bash\n', at);
   const close = doc.indexOf('\n```', open + 8);

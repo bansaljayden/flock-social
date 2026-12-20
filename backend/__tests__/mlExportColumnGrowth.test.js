@@ -642,9 +642,7 @@ test('prepare_features.py, run for real', {
 
     await t.test('a 42-column CSV is refused, naming both missing columns', () => {
       assert.equal(rep.stale_refusal.raised, 'CorpusContractError',
-        'a 42-column CSV must not be accepted. The two new columns are CARRIED, so such ' +
-        'a file would train perfectly well — which is exactly why it has to stop here: ' +
-        'a CSV that predates the exporter is never only missing the columns you noticed.');
+        'a 42-column CSV must not be accepted, even though it would still train');
       for (const c of NEW_COLUMNS) {
         assert.ok(rep.stale_refusal.message.includes(c),
           `the refusal does not name ${c}. "Missing 2 columns" sends the reader looking; ` +
