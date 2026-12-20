@@ -990,7 +990,10 @@ test('on the real schema: camera looks are stored once, the old ones go, and the
     `INSERT INTO sensor_camera_looks (sensor_device_id, venue_place_id, at, received_at, look, result)
      VALUES ('sensor_live', $1, NULL, NOW() - INTERVAL '91 days', 'room', 'failed')`, [VENUE]
   );
-  const at = new Date(Date.now() - 60000).toISOString();
+  // A minute ago, or the start of today when that was yesterday: the owner
+  // reads today's looks below.
+  const DAY = 24 * 60 * 60 * 1000;
+  const at = new Date(Math.max(Date.now() - 60000, Math.floor(Date.now() / DAY) * DAY)).toISOString();
   const body = reading({
     recorded_at: new Date(Date.now() - 5000).toISOString(),
     camera_looks: [
