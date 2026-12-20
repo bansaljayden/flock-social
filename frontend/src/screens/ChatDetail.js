@@ -59,6 +59,7 @@ import { hapticSuccess, hapticSelection } from '../services/haptics';
 /* A half-written message, per flock, for the length of the session. */
 import { readFlockDraft, keepFlockDraft, flockDraftGeneration } from '../lib/flockDrafts';
 import { localeTime } from '../lib/localeFormat';
+import { withMyVoteOn } from '../lib/venuePick';
 
 /* Components/chat/useStableFn.js, with the whole explanation of what it is for and what
    it does NOT cover. */
@@ -1207,21 +1208,10 @@ export default function ChatDetail({
     // count is the real tally or nothing at all.
     const flockVotesAll = flock.votes || [];
 
-          const handleQuickVote = (venueName, venueType, venuePlaceId) => {
+    const handleQuickVote = (venueName, venueType, venuePlaceId) => {
       const existingVote = flockVotesAll.find(v => v.venue === venueName);
-      if (existingVote) {
-        if (existingVote.voters.includes('You')) return; // already voted
-        const newVotes = flockVotesAll.map(v => ({
-          ...v,
-          voters: v.venue === venueName
-            ? [...v.voters, 'You']
-            : v.voters.filter(x => x !== 'You')
-        }));
-        updateFlockVotes(selectedFlockId, newVotes);
-      } else {
-        const newVotes = [...flockVotesAll.map(v => ({ ...v, voters: v.voters.filter(x => x !== 'You') })), { venue: venueName, type: venueType || 'Venue', place_id: venuePlaceId || null, voters: ['You'] }];
-        updateFlockVotes(selectedFlockId, newVotes);
-      }
+      if (existingVote && existingVote.voters.includes('You')) return; // already voted
+      updateFlockVotes(selectedFlockId, withMyVoteOn(flockVotesAll, { name: venueName, type: venueType, place_id: venuePlaceId }));
     };
 
     // A row stays while it still counts for something, which is the rule the server's
@@ -1447,20 +1437,7 @@ export default function ChatDetail({
                   .filter(v => voteTotal(v) > 0));
                 return;
               }
-              if (mine) {
-                updateFlockVotes(selectedFlockId, current.map(v => ({
-                  ...v,
-                  voters: v.venue === vc.name
-                    ? (v.voters.includes('You') ? v.voters : [...v.voters, 'You'])
-                    : v.voters.filter(x => x !== 'You')
-                })));
-                return;
-              }
-              // Moving your vote here takes it off whatever you picked before.
-              updateFlockVotes(selectedFlockId, [
-                ...current.map(v => ({ ...v, voters: v.voters.filter(x => x !== 'You') })),
-                { venue: vc.name, type: vc.type, place_id: vc.place_id || null, voters: ['You'] },
-              ]);
+              updateFlockVotes(selectedFlockId, withMyVoteOn(current, vc));
             }}
           />
         );

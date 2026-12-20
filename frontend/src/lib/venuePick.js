@@ -6,7 +6,12 @@ export const onlySuggests = (flock, me) => Boolean(flock) && String(flock.creato
 export function withMyVoteOn(votes, { name, type, place_id: placeId }) {
   const moved = votes.map((v) => ({ ...v, voters: v.voters.filter((x) => x !== 'You') }));
   const row = moved.find((v) => v.venue === name);
-  if (row) row.voters.push('You');
-  else moved.push({ venue: name, type: type || 'Venue', place_id: placeId || null, voters: ['You'] });
+  if (row) {
+    row.voters.push('You');
+    // A row only the plan's link has voted on has no place id yet.
+    row.place_id = row.place_id || placeId || null;
+  } else {
+    moved.push({ venue: name, type: type || 'Venue', place_id: placeId || null, voters: ['You'] });
+  }
   return moved;
 }
