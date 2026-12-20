@@ -2225,7 +2225,7 @@ function buildPricing({ stripe, revenuecat, venuePriceUsd }) {
         : 'RevenueCat could not be read, so the App Store price cannot be checked.';
     } else if (liveAmounts.length > 1) {
       verdict = 'mismatch';
-      words = `Live App Store subscribers of ${productId} pay different full prices: ${liveAmounts.map((c) => money(c)).join(', ')}. The newest purchase charged ${money(lastCharged)}, and PAYWALL.md says ${money(statedCents)}.`;
+      words = `Live App Store subscribers of ${productId} pay different full prices: ${liveAmounts.map((c) => money(c)).join(', ')}. The newest purchase charged ${money(lastCharged)}, and the price we set is ${money(statedCents)}.`;
     } else if (seen === null) {
       words = 'Apple sets this price in App Store Connect, RevenueCat reported none, and no live App Store purchase carries one yet.';
     } else if (seen === statedCents) {
@@ -2234,8 +2234,8 @@ function buildPricing({ stripe, revenuecat, venuePriceUsd }) {
     } else {
       verdict = 'mismatch';
       words = listCents !== null
-        ? `RevenueCat reports an App Store price of ${money(seen)} for ${productId}, and PAYWALL.md says ${money(statedCents)}.`
-        : `The newest App Store purchase of ${productId} charged ${money(seen)}, and PAYWALL.md says ${money(statedCents)}.`;
+        ? `RevenueCat reports an App Store price of ${money(seen)} for ${productId}, and the price we set is ${money(statedCents)}.`
+        : `The newest App Store purchase of ${productId} charged ${money(seen)}, and the price we set is ${money(statedCents)}.`;
     }
     return { productId, plan: meta.plan, statedCents, listCents, lastChargedCents: lastCharged, verdict, words };
   });
