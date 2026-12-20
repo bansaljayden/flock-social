@@ -20,7 +20,7 @@ jest.mock('../services/purchases', () => ({
 const mockPhone = {};
 jest.mock('@capacitor-firebase/messaging', () => ({
   FirebaseMessaging: {
-    addListener: () => Promise.resolve({ remove: () => {} }),
+    addListener: (name, fn) => { mockPhone.listeners[name] = fn; return Promise.resolve({ remove: () => {} }); },
     checkPermissions: () => mockPhone.checkPermissions(),
     getToken: () => mockPhone.getToken(),
     deleteToken: () => mockPhone.deleteToken(),
@@ -75,22 +75,43 @@ const holdClocks = (ms) => {
 };
 const ringClocks = () => clocks.splice(0).forEach((fn) => fn());
 
+// Every watcher a test starts ends with it, or it would go on registering in the next one.
+const polls = new Set();
+const listening = [];
+const real = { setInterval: global.setInterval, clearInterval: global.clearInterval };
+const pollStopped = () => until(() => polls.size === 0);
+const watch = (target) => {
+  const add = target.addEventListener;
+  jest.spyOn(target, 'addEventListener').mockImplementation((...args) => {
+    listening.push([target, args]);
+    return add.apply(target, args);
+  });
+};
+
 beforeEach(() => {
+  global.setInterval = (...args) => { const id = real.setInterval(...args); polls.add(id); return id; };
+  global.clearInterval = (id) => { polls.delete(id); real.clearInterval(id); };
+  watch(window);
+  watch(document);
   jest.resetModules();
   localStorage.clear();
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios' };
   global.fetch = jest.fn(() => Promise.resolve(jsonRes({ ok: true })));
+  mockPhone.listeners = {};
   mockPhone.checkPermissions = GRANTED;
   mockPhone.getToken = () => Promise.resolve({ token: 'token-one' });
   mockPhone.deleteToken = () => Promise.resolve();
 });
 afterEach(() => {
   if (realSetTimeout) { global.setTimeout = realSetTimeout; realSetTimeout = null; }
+  polls.forEach((id) => real.clearInterval(id));
+  polls.clear();
+  Object.assign(global, real);
+  jest.restoreAllMocks();
+  listening.splice(0).forEach(([target, args]) => target.removeEventListener(...args));
   delete window.Capacitor;
 });
 
-// Each require starts a watcher that keeps its window listeners, so an event reaches
-// every earlier test's instance too.
 describe('a phone that never answers', () => {
   test.each([
     ['the permission check', 'checkPermissions', 'PERMISSION_WINDOW_MS', GRANTED],
@@ -170,9 +191,93 @@ describe('a deletion that lands after somebody else signed in', () => {
     expect(localStorage.getItem('flock_push_token')).toBe('token-two');
   }, 30000);
 
+  test('a phone that goes silent then is asked again on the next return to the app', async () => {
+    const second = tokenFor(8);
+    holdClocks(5000);
+    await signOutThen(async (firebase) => {
+      localStorage.setItem('flockToken', second);
+      await firebase.syncPushRegistration();
+      mockPhone.checkPermissions = NEVER;
+    });
+    // The deleted token is not this phone's any more, whatever happens next.
+    expect(localStorage.getItem('flock_push_token')).toBeNull();
+    ringClocks();
+    await flush();
+    ringClocks();
+    await flush();
+    mockPhone.checkPermissions = GRANTED;
+    window.dispatchEvent(new Event('focus'));
+    await until(() => registrations().length > 1);
+    expect(registrations().pop()).toEqual([`Bearer ${second}`, 'token-two']);
+    expect(localStorage.getItem('flock_push_token')).toBe('token-two');
+  }, 30000);
+
   test('registers nothing while nobody is signed in', async () => {
     await signOutThen(async () => {});
     expect(registrations()).toEqual([]);
     expect(localStorage.getItem('flock_push_token_delete_owed')).toBeNull();
+  }, 30000);
+});
+
+describe('a sign-in is registered by its own request', () => {
+  const load = () => ({
+    // eslint-disable-next-line global-require
+    firebase: require('../services/firebase'),
+    // eslint-disable-next-line global-require
+    api: require('../services/api'),
+  });
+
+  test('an answer to the last sign-in does not settle the next one, on the same account', async () => {
+    const first = tokenFor(7, nowS() - 3600);
+    const second = tokenFor(7);
+    localStorage.setItem('flockToken', first);
+    let answer;
+    global.fetch.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(jsonRes({ ok: true })); }));
+    const { firebase, api } = load();
+    await until(() => answer);
+    firebase.unregisterPushToken();
+    await api.logout();
+    await flush();
+    mockPhone.getToken = () => Promise.resolve({ token: 'token-two' });
+    localStorage.setItem('flockToken', second);
+    answer();
+    await flush();
+    expect(localStorage.getItem('flock_push_token')).toBeNull();
+    await until(() => localStorage.getItem('flock_push_token') === 'token-two');
+    expect(registrations().pop()).toEqual([`Bearer ${second}`, 'token-two']);
+  }, 30000);
+
+  test('signing out and in again without leaving the app registers the new session', async () => {
+    localStorage.setItem('flockToken', tokenFor(7, nowS() - 3600));
+    const { firebase, api } = load();
+    await until(() => registrations().length > 0);
+    // The poll stops once a session is settled.
+    await pollStopped();
+    firebase.unregisterPushToken();
+    await api.logout();
+    await flush();
+    global.fetch.mockClear();
+    const second = tokenFor(8);
+    localStorage.setItem('flockToken', second);
+    await until(() => registrations().length > 0);
+    expect(registrations()).toContainEqual([`Bearer ${second}`, 'token-one']);
+  }, 30000);
+
+  test('a new token the server did not hear about is sent again', async () => {
+    const session = tokenFor(7);
+    localStorage.setItem('flockToken', session);
+    load();
+    await until(() => mockPhone.listeners.tokenReceived);
+    await pollStopped();
+    global.fetch.mockClear();
+    global.fetch.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
+    mockPhone.getToken = () => Promise.resolve({ token: 'token-two' });
+    mockPhone.listeners.tokenReceived({ token: 'token-two' });
+    await until(() => registrations().length > 0);
+    global.fetch.mockClear();
+    global.fetch.mockImplementation(() => Promise.resolve(jsonRes({ ok: true })));
+    window.dispatchEvent(new Event('online'));
+    await until(() => registrations().length > 0);
+    expect(registrations()).toContainEqual([`Bearer ${session}`, 'token-two']);
   }, 30000);
 });

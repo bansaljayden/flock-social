@@ -180,11 +180,11 @@ async function completeNativeRegistration(FirebaseMessaging) {
   if (!token) return null;
   const platform = window.Capacitor.getPlatform() === 'android' ? 'android' : 'ios';
   await registerDeviceToken(token, platform, deviceTimezone());
+  // Another sign-in took over while this was out: its own registration settles it.
+  if (readSessionKey() !== session) return null;
   // The last sign-out's deletion landed while this was out, so the token just
-  // registered may be the one it deleted. Ask again, for the same session.
-  if (tokenDeletions !== deletionsBefore && session && readSessionKey() === session) {
-    return completeNativeRegistration(FirebaseMessaging);
-  }
+  // registered may be the one it deleted. Ask again.
+  if (tokenDeletions !== deletionsBefore) return completeNativeRegistration(FirebaseMessaging);
   // Registered to the session signed in now, so no earlier sign-out still owes
   // this token's deletion (see TOKEN_DELETE_OWED_KEY).
   markTokenDeleteOwed(false);
@@ -199,8 +199,13 @@ async function completeNativeRegistration(FirebaseMessaging) {
       if (event?.token) {
         rememberPushToken(event.token);
         registerDeviceToken(event.token, platform, deviceTimezone())
-          .then(() => markTokenDeleteOwed(false))
-          .catch(() => {});
+          .then(() => { markTokenDeleteOwed(false); rotationOwed = false; })
+          .catch(() => {
+            rotationOwed = true;
+            handledSession = null;
+            attempts = 0;
+            resumePoll();
+          });
       }
     }).catch(() => { tokenRotationSubscribed = false; });
   }
@@ -256,9 +261,14 @@ async function completeWebRegistration(m) {
   // Free: `m` only exists because getFirebaseMessaging awaited this same
   // promise, so it is already resolved by the time anything reaches here.
   const [, { getToken }] = await loadMessagingSdk();
+  const session = readSessionKey();
+  const deletionsBefore = tokenDeletions;
   const token = await getToken(m, tokenOptions);
   if (token) {
     await registerDeviceToken(token, 'web', deviceTimezone());
+    // As on the phone (completeNativeRegistration).
+    if (readSessionKey() !== session) return null;
+    if (tokenDeletions !== deletionsBefore) return completeWebRegistration(m);
     rememberPushToken(token);
     markSessionRegistered();
     localStorage.removeItem('flock_notif_denied');
@@ -340,6 +350,10 @@ let handledSession = null;
 let attempts = 0;
 let syncInFlight = false;
 const MAX_ATTEMPTS = 5;
+// The phone has a new token the server did not take yet.
+let rotationOwed = false;
+// Starts the watcher's poll again once it has stopped (startPushSessionWatcher).
+let resumePoll = () => {};
 
 function readAuthToken() {
   try { return getAuthToken() || null; } catch (err) { return null; }
@@ -358,6 +372,7 @@ function readSessionKey() {
 function markSessionRegistered() {
   handledSession = readSessionKey();
   attempts = 0;
+  rotationOwed = false;
 }
 
 async function syncPushForSession() {
@@ -399,7 +414,7 @@ async function syncPushForSession() {
 // is already settled in our favour, so nobody is prompted twice.
 let rearmInFlight = false;
 async function rearmIfUnresolved() {
-  if (currentPushToken || rearmInFlight) return;
+  if ((currentPushToken && !rotationOwed) || rearmInFlight) return;
   rearmInFlight = true;
   try {
     await rearmIfUnresolvedInner();
@@ -428,9 +443,12 @@ function tokenDeletionLanded(sessionBefore) {
   markTokenDeleteOwed(false);
   const session = readSessionKey();
   if (!session || session === sessionBefore) return;
+  // Whatever token this session had is the one just deleted.
+  rememberPushToken(null);
   handledSession = null;
   attempts = 0;
   syncPushForSession();
+  resumePoll();
 }
 
 // If somebody signs in while the deletion is out, their session registers again once it
@@ -460,11 +478,12 @@ export function startPushSessionWatcher() {
   let pollId = null;
   // The comment above says who that is: every signed-in web user, and the overwhelming
   // majority of them have never granted notification permission.
-  const settled = () => handledSession !== null;
+  const settled = () => handledSession !== null && handledSession === readSessionKey();
   const stopPoll = () => { if (pollId !== null) { clearInterval(pollId); pollId = null; } };
 
   const tick = () => { syncPushForSession(); if (settled()) stopPoll(); };
   const startPoll = () => { if (pollId === null && !settled()) pollId = setInterval(tick, 2000); };
+  resumePoll = startPoll;
   const retry = () => { settleOwedTokenDelete(); rearmIfUnresolved(); syncPushForSession(); if (settled()) stopPoll(); else startPoll(); };
 
   settleOwedTokenDelete();
@@ -486,6 +505,9 @@ export function unregisterPushToken() {
   const sessionBefore = readSessionKey();
   handledSession = null;
   attempts = 0;
+  rotationOwed = false;
+  // Nothing else tells this module about a sign-in made without leaving the app.
+  resumePoll();
   const token = knownPushToken();
   try { handOverPushTokenForSignOut(token); } catch (err) { /* a sign-out never fails on this */ }
   rememberPushToken(null);
@@ -520,6 +542,7 @@ export function unregisterPushToken() {
       if (!m) return;
       const [, { deleteToken }] = await loadMessagingSdk();
       await deleteToken(m);
+      tokenDeletionLanded(sessionBefore);
     } catch (err) {
       // On the device the deletion stays owed and is retried while signed out
       // (settleOwedTokenDelete). The server-side row goes with either request.
