@@ -46,6 +46,21 @@ describe('where the homepage demo asks', () => {
     expect(asked()).toEqual([DIRECT]);
   });
 
+  test('an answer cut off half way is not an empty one', async () => {
+    const cut = { ok: true, status: 200, json: () => Promise.reject(new TypeError('network error')) };
+    global.fetch.mockResolvedValueOnce(cut).mockResolvedValueOnce(ok({ venues: [3] }));
+    await expect(fetchDemo(PATH, undefined, BASES)).resolves.toEqual({ venues: [3] });
+    expect(asked()).toEqual([DIRECT, RELAY]);
+    global.fetch.mockResolvedValue(cut);
+    await expect(fetchDemo(PATH, undefined, BASES)).rejects.toThrow(/Could not reach the demo/);
+  });
+
+  test('a refusal with no readable body is still the refusal', async () => {
+    global.fetch.mockResolvedValue({ ok: false, status: 429, json: () => Promise.reject(new SyntaxError('Unexpected token <')) });
+    await expect(fetchDemo(PATH, undefined, BASES)).rejects.toThrow(/cannot answer right now/);
+    expect(asked()).toEqual([DIRECT]);
+  });
+
   test('a visitor who moved on is not asked for twice', async () => {
     const ctrl = new AbortController();
     global.fetch.mockImplementationOnce(() => { ctrl.abort(); return blocked(); });
