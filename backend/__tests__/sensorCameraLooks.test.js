@@ -343,7 +343,10 @@ test('a body that fails validation stores no looks', async () => {
 
 const LOOKS_PATH = `/api/sensors/${VENUE}/tables/camera-looks`;
 
-test('the owner reads today\'s looks, newest first, with the count and nothing else', async () => {
+test('the owner reads today\'s looks, newest first, with the count and nothing else', async (t) => {
+  // At noon: two minutes ago is yesterday for the first two minutes of a day.
+  const day = new Date().toISOString().slice(0, 10);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(`${day}T12:00:00Z`) });
   reset();
   await call('/api/sensors/data', {
     apiKey: KEY,
