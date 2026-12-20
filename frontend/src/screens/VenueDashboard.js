@@ -406,6 +406,7 @@ export default function VenueDashboard({
   replyText,
   replyingToReview,
   retryVenueIntel,
+  retryVenueProfile,
   savingVenueIntake,
   setActiveVenue,
   setCurrentScreen,
@@ -466,6 +467,7 @@ export default function VenueDashboard({
   venueMapState,
   venueOnboardingData,
   venueProfile,
+  venueProfileFailed,
   venueProfileToIntake,
   venueReservationPolicies,
   venueReviewsData,
@@ -698,8 +700,14 @@ export default function VenueDashboard({
     // 'pending', 'unverified'.
     const venueVerificationPending = venueProfile?.verification_status === 'pending';
     const venueIsVerified = venueProfile?.verification_status === 'verified';
+    // Until the profile is here nothing is said about the venue, and no editor opens: one opened
+    // blank would save the blanks.
+    const profileReady = venueProfile != null;
+    const venueNotVerified = profileReady && !venueIsVerified;
+    // With no profile the lists went unread too, so one tap asks for all of it.
+    const retryRead = (load) => () => (profileReady ? load() : retryVenueProfile());
 
-    const canAskForVerification = !venueIsVerified
+    const canAskForVerification = venueNotVerified
       && !venueVerificationPending
       && !verificationRequestNote;
     const renderVerificationAsk = () => {
@@ -808,6 +816,9 @@ export default function VenueDashboard({
     // response lands and is set from it in the same place the tier is; App.js
     // already gates the live-number and map reads on it for the same reason.
     const tierKnown = venueProfile != null && venueTierKnown;
+    const detailsFailed = !!venueProfileFailed && (profileReady
+      ? !tierKnown && ['analytics', 'tables', 'settings'].includes(venueTab)
+      : ['analytics', 'tables', 'map', 'settings'].includes(venueTab));
 
     // Roost is sold on the website only. In the iOS app a Roost price, an upgrade button or the
     // plans sheet would be a paid plan offered outside in-app purchase (App Review guideline
@@ -920,6 +931,18 @@ export default function VenueDashboard({
 
         <div ref={pageRef} data-kb-scroll="" style={{ flex: 1, overflowY: venueTab === 'map' ? 'hidden' : 'auto', padding: '12px 12px calc(12px + var(--safe-bottom))' }}>
 
+          {detailsFailed && (
+            <div style={{ padding: '10px', marginBottom: '12px', borderRadius: 'var(--r-sm)', backgroundColor: 'var(--bg-tertiary)' }}>
+              <BirdNote
+                layout="row"
+                size={48}
+                bird={WARM_BIRD}
+                body={profileReady ? "We couldn't load your plan. Nothing about it has changed." : "We couldn't load your venue's details. Nothing has been deleted."}
+                action={<button className="hit44" onClick={retryVenueProfile} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
+              />
+            </div>
+          )}
+
           {/* ANALYTICS TAB */}
           {/* How full are you right now — free at every tier, deliberately rendered
               OUTSIDE the can.analytics gate. */}
@@ -953,7 +976,7 @@ export default function VenueDashboard({
                   {venueBusyNow.unverified && renderVerificationAsk()}
                 </div>
               )}
-              {!venueMapState && (
+              {!venueMapState && !detailsFailed && (
                 <div className="skeleton" style={{ flex: 1, borderRadius: 'var(--r-md)' }} />
               )}
               {venueMapState && !venueMapState.available && (
@@ -1008,7 +1031,7 @@ export default function VenueDashboard({
 
           {/* `tierKnown` trails the tier read on both gates below because
               venueDashboardMapTab.test.js anchors a region on the lock's opening text. */}
-          {venueTab === 'analytics' && !tierKnown && (
+          {venueTab === 'analytics' && !tierKnown && !detailsFailed && (
             <div aria-hidden="true">
               <div className="skeleton" style={{ height: '120px', borderRadius: 'var(--r-md)', marginBottom: '12px' }} />
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginBottom: '12px' }}>
@@ -1451,7 +1474,7 @@ export default function VenueDashboard({
               lock in front of this body. */}
           </>)}
 
-          {venueTab === 'tables' && ownerTablesSeen && !ownerTablesLocked && !tierKnown && (
+          {venueTab === 'tables' && ownerTablesSeen && !ownerTablesLocked && !tierKnown && !detailsFailed && (
             <div aria-hidden="true">
               <div className="skeleton" style={{ height: '220px', borderRadius: 'var(--r-md)', marginBottom: '12px' }} />
               <div className="skeleton" style={{ height: '120px', borderRadius: 'var(--r-md)', marginBottom: '12px' }} />
@@ -1469,7 +1492,7 @@ export default function VenueDashboard({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {/* Deals from an unverified venue publish to nobody: the consumer surface
                   requires vp.verified. */}
-              {!venueIsVerified && (
+              {venueNotVerified && (
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
                     {venueVerificationPending || verificationRequestNote
@@ -1494,7 +1517,7 @@ export default function VenueDashboard({
                       size={48}
                       bird={WARM_BIRD}
                       body="We couldn't load your promotions. Nothing has been deleted."
-                      action={<button className="hit44" onClick={() => loadVenuePromotions()} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
+                      action={<button className="hit44" onClick={retryRead(loadVenuePromotions)} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
                     />
                   </div>
                 )}
@@ -1567,7 +1590,7 @@ export default function VenueDashboard({
                       size={48}
                       bird={BIRDIE}
                       body="We couldn't load the flocks with you in their vote."
-                      action={<button className="hit44" onClick={() => loadIncomingFlocks()} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
+                      action={<button className="hit44" onClick={retryRead(loadIncomingFlocks)} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
                     />
                   </div>
                 )}
@@ -1623,11 +1646,11 @@ export default function VenueDashboard({
 
               {/* Your Events */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
-                <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: venueIsVerified ? '0 0 10px' : '0 0 4px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.calendar(colors.navy, 14)} Your events ({venueEventsList.length})</h3>
+                <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: venueNotVerified ? '0 0 4px' : '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.calendar(colors.navy, 14)} Your events ({venueEventsList.length})</h3>
                 {/* An unverified venue is told what it is waiting on, once above the
                     list: its rows carry no status line of their own (EVENT_STATUS_LINE
                     leaves 'unverified' out). */}
-                {!venueIsVerified && (
+                {venueNotVerified && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.5 }}>
                     Your events show on your venue page in Flock once your venue is verified.
                   </p>
@@ -1641,7 +1664,7 @@ export default function VenueDashboard({
                       size={48}
                       bird={WARM_BIRD}
                       body="We couldn't load your events. Nothing has been deleted."
-                      action={<button className="hit44" onClick={() => loadVenueEvents()} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
+                      action={<button className="hit44" onClick={retryRead(loadVenueEvents)} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
                     />
                   </div>
                 )}
@@ -1700,7 +1723,7 @@ export default function VenueDashboard({
                     size={48}
                     bird={BIRDIE}
                     body="We couldn't load your reviews. Nothing has been deleted."
-                    action={<button className="hit44" onClick={() => loadVenueReviews()} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
+                    action={<button className="hit44" onClick={retryRead(loadVenueReviews)} style={{ padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', backgroundColor: 'var(--bg-card-solid)', color: colors.navy, fontWeight: '600', fontSize: 'var(--t-meta)', cursor: 'pointer' }}>Try again</button>}
                   />
                 </div>
               )}
@@ -1749,7 +1772,7 @@ export default function VenueDashboard({
               </div>
 
               {/* Said once, above the list, instead of failed once per row. */}
-              {reviews.length > 0 && !venueIsVerified && (
+              {reviews.length > 0 && venueNotVerified && (
                 <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>
                     {venueVerificationPending || verificationRequestNote
@@ -1829,6 +1852,14 @@ export default function VenueDashboard({
           {/* SETTINGS TAB */}
           {venueTab === 'settings' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {!profileReady && !detailsFailed && (
+                <div aria-hidden="true">
+                  <div className="skeleton" style={{ height: '90px', borderRadius: 'var(--r-md)', marginBottom: '12px' }} />
+                  <div className="skeleton" style={{ height: '220px', borderRadius: 'var(--r-md)', marginBottom: '12px' }} />
+                  <div className="skeleton" style={{ height: '120px', borderRadius: 'var(--r-md)' }} />
+                </div>
+              )}
+              {profileReady && (<>
               {/* VERIFICATION, and the reason it lives on this tab. */}
               <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.shield(colors.navy, 14)} Verification</h3>
@@ -1980,6 +2011,8 @@ export default function VenueDashboard({
                 )}
               </div>
 
+              </>)}
+
               {/* This is that switch, and only that switch. */}
               {weeklyDigestOffered({
                 digestEnabled: venueProfile?.digest_enabled,
@@ -2072,7 +2105,7 @@ export default function VenueDashboard({
               {/* Not in a build that does not sell on the web at all
                   (REACT_APP_PURCHASES off, or iap, the App Store one). */}
               {(process.env.REACT_APP_PURCHASES !== 'off' && process.env.REACT_APP_PURCHASES !== 'iap') && (
-              <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
+              tierKnown && <div style={{ backgroundColor: 'var(--bg-card-solid)', borderRadius: 'var(--r-md)', padding: '12px', boxShadow: 'var(--card-shadow-sm)' }}>
                 <h3 style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: colors.navy, margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px' }}>{Icons.creditCard(colors.navy, 14)} Subscription</h3>
                 {/* Billing off: every feature is on and nothing is a plan the
                     owner holds, so "Pro Plan / Set by us / No end date" with a
@@ -2248,7 +2281,7 @@ export default function VenueDashboard({
                 </div>
 
                 {/* The other axis, said once rather than in three lists. */}
-                {!venueIsVerified && (
+                {venueNotVerified && (
                   <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: '0 0 10px', textAlign: 'center', lineHeight: 1.5 }}>
                     Replies to reviews, your live number, deals on your card, the groups feed and your forecast all need a verified venue, on every plan. Settings has the request.
                   </p>

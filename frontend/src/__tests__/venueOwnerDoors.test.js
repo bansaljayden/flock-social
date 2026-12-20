@@ -29,7 +29,7 @@ test('the promotions tab says deals publish only once the venue is verified', ()
   const at = dash.indexOf("venueTab === 'promotions' && (");
   expect(at).toBeGreaterThan(-1);
   const promo = dash.slice(at, dash.indexOf('{/* Create New Promotion Button */}'));
-  expect(promo).toMatch(/!venueIsVerified && \(/);
+  expect(promo).toMatch(/\{venueNotVerified && \(/);
   expect(promo).toMatch(/renderVerificationAsk\(\)/);
 });
 
@@ -61,7 +61,7 @@ test('the analytics tab waits for the plan instead of opening on the paywall', (
   expect(dash).toMatch(/const tierKnown = venueProfile != null && venueTierKnown;/);
   const app = read('App.js');
   expect(app).toMatch(/setVenueTier\(p\.tier\);\s*setVenueTierKnown\(true\);/);
-  expect(dash).toMatch(/venueTab === 'analytics' && !tierKnown && \(/);
+  expect(dash).toMatch(/venueTab === 'analytics' && !tierKnown && !detailsFailed && \(/);
   expect(dash).toMatch(/venueTab === 'analytics' && !can\.analytics && tierKnown && \(/);
   expect(dash).toMatch(/venueTab === 'analytics' && can\.analytics && tierKnown && \(<>/);
 });
