@@ -825,6 +825,16 @@ describe('StatusLine: a receipt, or nothing at all', () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps its place under the message when a send fails and is tried again', () => {
+    // React says so when a style shorthand is about to wipe the indent of a kept element.
+    const said = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { rerender } = render(<StatusLine status="sending" />);
+    for (const status of ['failed', 'sending', 'delivered']) rerender(<StatusLine status={status} />);
+    const warnings = said.mock.calls.map((c) => String(c[0]));
+    said.mockRestore();
+    expect(warnings).toEqual([]);
+  });
+
   it('offers no button it cannot honour', () => {
     render(<StatusLine status="failed" />);
     expect(screen.queryByText('Retry')).toBeNull();
