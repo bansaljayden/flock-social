@@ -71,8 +71,8 @@ describe('the banned tile pair is gone', () => {
     expect(cta).toContain("minHeight: '44px', padding: '0 20px'");
     expect(cta).toContain("display: 'inline-flex'");
     expect(codeOnly(cta)).not.toContain("width: '100%'");
-    // The pill is a footer in the column, so nothing scrolls under it.
-    expect(cta).toContain('flexShrink: 0');
+    // The pill is a footer in the column, so nothing scrolls under it, and it clears the home bar.
+    expect(cta).toContain("flexShrink: 0, padding: '8px 14px calc(14px + var(--safe-bottom))'");
     expect(codeOnly(cta)).not.toContain("position: 'absolute'");
   });
 });

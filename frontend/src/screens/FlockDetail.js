@@ -847,7 +847,7 @@ export default function FlockDetail({
             sits in the column under the scroll area, not over it: as an
             overlay with a fade it covered the Lock it in row on first view,
             and the scroll area's 84px of padding only helped once scrolled. */}
-        <div style={{ flexShrink: 0, padding: '8px 14px 14px', display: 'flex', justifyContent: 'center', backgroundColor: 'var(--bg-primary)', borderTop: '1px solid var(--border-subtle)' }}>
+        <div style={{ flexShrink: 0, padding: '8px 14px calc(14px + var(--safe-bottom))', display: 'flex', justifyContent: 'center', backgroundColor: 'var(--bg-primary)', borderTop: '1px solid var(--border-subtle)' }}>
           <button className="hit44 glass-btn glass-navy" onClick={() => setCurrentScreen('chatDetail')} style={{ minHeight: '44px', padding: '0 20px', background: colors.navyBg, border: 'none', borderRadius: 'var(--r-pill)', color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer', boxShadow: '0 6px 20px rgba(13,40,71,0.16)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '7px', pointerEvents: 'auto' }}>
             {Icons.chat('white', 16)} Open chat
           </button>
