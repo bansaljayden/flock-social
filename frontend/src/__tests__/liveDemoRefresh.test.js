@@ -30,6 +30,13 @@ describe('the hourly refresh of the demo', () => {
   };
   const area1 = (url) => url.includes('/demo/venues?') && !url.includes('q=');
   const area2 = (url) => url.includes('/demo/venues?') && url.includes('q=tacos');
+  const search = async (words) => {
+    const box = document.querySelector('form input');
+    fireEvent.change(box, { target: { value: words } });
+    fireEvent.submit(box.closest('form'));
+    await settle();
+  };
+  const minute = () => act(async () => { jest.advanceTimersByTime(60_000); });
 
   test('a slow one does not put the last search back over a new one', async () => {
     render(<LiveDemo />);
@@ -37,18 +44,35 @@ describe('the hourly refresh of the demo', () => {
     await answer(area1, area('First Place'));
     expect(screen.getAllByText('First Place').length).toBeGreaterThan(0);
 
-    await act(async () => { jest.advanceTimersByTime(60_000); });
+    await minute();
     expect(waiting.some(({ url }) => area1(url) && url.includes('localHour=19'))).toBe(true);
 
-    const box = document.querySelector('form input');
-    fireEvent.change(box, { target: { value: 'tacos' } });
-    fireEvent.submit(box.closest('form'));
-    await settle();
+    await search('tacos');
     await answer(area2, area('Second Place'));
     expect(screen.getAllByText('Second Place').length).toBeGreaterThan(0);
 
     await answer(area1, area('First Place'));
     expect(screen.queryAllByText('First Place')).toEqual([]);
     expect(screen.getAllByText('Second Place').length).toBeGreaterThan(0);
+  });
+
+  test('a search dropped for a tap on a venue leaves the venues on screen theirs', async () => {
+    render(<LiveDemo />);
+    await settle();
+    await answer(area1, area('First Place'));
+    await minute();
+    await search('tacos');
+    fireEvent.click(screen.getByRole('button', { name: /First Place/ }));
+    await settle();
+
+    // The refresh is for the venues still on screen, so it is drawn.
+    await answer(area1, { venues: [...area('First Place').venues, ...area('Later Place').venues] });
+    expect(screen.getAllByText('Later Place').length).toBeGreaterThan(0);
+
+    waiting.length = 0;
+    jest.setSystemTime(new Date(2026, 5, 5, 20, 5));
+    await minute();
+    expect(waiting.some(({ url }) => area1(url))).toBe(true);
+    expect(waiting.some(({ url }) => area2(url))).toBe(false);
   });
 });
