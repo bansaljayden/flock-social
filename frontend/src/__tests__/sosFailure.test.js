@@ -1,6 +1,8 @@
 /* What the app says, and remembers, when an SOS request fails. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
 import { sosFailure } from '../lib/sosFailure';
 import { sendEmergencyAlert, userMessage } from '../services/api';
 import EmergencySheet from '../components/safety/EmergencySheet';
@@ -147,6 +149,11 @@ test('a failure never contradicts the alert that is already out', async () => {
   expect(await offline('maybe')).toMatch(/Your earlier alert may have gone out\. Call 911/);
   expect(await offline(false)).toMatch(/None of your contacts have been emailed\. Call 911/);
 
+  // Nobody took this one, and the server says so in its own words.
+  const error = 'Your alert could not be delivered to any contact. If you are in danger, call 911.';
+  global.fetch = jest.fn(() => Promise.resolve(reply({ error, contactsAlerted: 0 }, 502)));
+  expect((await press(true)).text).toBe(`${error} Your earlier alert did go out.`);
+
   global.fetch = jest.fn(() => Promise.reject(new TypeError('Load failed')));
   expect((await press(true)).text).toMatch(/can't tell whether this one went out\. Your earlier alert did\..*call 911/i);
   expect((await press('maybe')).text).toMatch(CANT_TELL);
@@ -174,5 +181,72 @@ test('the band offers "I\'m OK" without claiming the contacts were alerted', () 
   render(<EmergencySheet contactCount={1} onAlertContacts={noop} onShareLocation={noop} onAddContacts={noop}
     onArmedChange={noop} onClose={noop} onStandDown={noop} alertLive contactsAlerted="maybe" />);
   expect(screen.getByText('Your contacts may have been alerted. Flock could not confirm it.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /tell them i'm ok/i }).disabled).toBe(false);
+});
+
+// App.js's own memory of an alert, and its "I'm OK".
+const standDown = (answers) => {
+  const APP = fs.readFileSync(path.join(__dirname, '..', 'App.js'), 'utf8').replace(/\r\n/g, '\n');
+  const part = (from, to) => APP.slice(APP.indexOf(from), APP.indexOf(to, APP.indexOf(from)) + to.length);
+  const code = [
+    part('const standingSosAlert = useCallback(', '}, [standingSosAlert, keepSosAlert]);'),
+    part('const handleStandDown = useCallback(', 'cancelSosLocationFollowUp, sosFollowUp]);'),
+  ].join('\n');
+  const seen = { said: [], sheet: 'open' };
+  const deps = {
+    useCallback: (fn) => fn,
+    sosAlertMemoryRef: { current: { at: 0, reached: true } },
+    SOS_CANCEL_WINDOW_MS: 6 * 60 * 60 * 1000,
+    SOS_STAND_DOWN_UNREACHED: 'unreached',
+    setSosAlertAt: (at) => { seen.at = at; },
+    setSosContactsReached: (reached) => { seen.reached = reached; },
+    setSosStandingDown: () => {},
+    setShowSOS: () => { seen.sheet = 'closed'; },
+    cancelSosLocationFollowUp: () => {},
+    sosFollowUp: { settled: async () => {} },
+    currentAccount: () => 'a',
+    cancelEmergencyAlert: () => answers.shift()(),
+    showToast: (text, kind) => seen.said.push([text, kind]),
+    userMessage,
+  };
+  // eslint-disable-next-line no-new-func
+  const run = new Function(...Object.keys(deps), `${code}\nreturn { rememberSosAlert, standingSosAlert, handleStandDown };`)(...Object.values(deps));
+  return { ...run, seen };
+};
+
+test('"I\'m OK" that missed somebody stays on screen for them, and the next one ends it', async () => {
+  const missed = 'Mum has been told you are OK. We could not confirm it reached Dad, so call them';
+  const { rememberSosAlert, standingSosAlert, handleStandDown, seen } = standDown([
+    async () => ({ success: true, message: missed, contactsMissed: 1 }),
+    async () => ({ success: true, message: 'Dad has been told you are OK', contactsMissed: 0 }),
+  ]);
+  const pressedAt = Date.now() - 60_000;
+  rememberSosAlert(pressedAt, true);
+  await handleStandDown();
+  expect(seen).toMatchObject({ said: [[missed, 'error']], sheet: 'open', at: pressedAt, reached: 'untold' });
+  expect(standingSosAlert()).toBe('untold');
+  // Still so after the app is closed and opened again.
+  expect(localStorage.getItem('flock.sosContactsReached')).toBe('untold');
+
+  await handleStandDown();
+  expect(seen.said[1]).toEqual(['Dad has been told you are OK', undefined]);
+  expect(seen).toMatchObject({ sheet: 'closed', at: 0 });
+  expect(localStorage.getItem('flock.sosContactsReached')).toBeNull();
+});
+
+test('an alert after one that was stood down is judged by itself', () => {
+  const { rememberSosAlert, seen } = standDown([]);
+  localStorage.setItem('flock.sosContactsReached', 'untold');
+  rememberSosAlert(Date.now(), true);
+  expect(seen.reached).toBe(true);
+  rememberSosAlert(Date.now(), false);
+  expect(seen.reached).toBe(true);
+});
+
+test('the band says who still has to hear it, and offers to tell them', () => {
+  const noop = () => {};
+  render(<EmergencySheet contactCount={2} onAlertContacts={noop} onShareLocation={noop} onAddContacts={noop}
+    onArmedChange={noop} onClose={noop} onStandDown={noop} alertLive contactsAlerted="untold" />);
+  expect(screen.getByText('Some of your contacts have not been told you are OK. Call them, or try again.')).toBeTruthy();
   expect(screen.getByRole('button', { name: /tell them i'm ok/i }).disabled).toBe(false);
 });

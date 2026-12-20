@@ -480,6 +480,9 @@ describe('privacy claims that depend on how the code behaves', () => {
       expect(p).toMatch(/who it reached, when you stood it down, and who has had the all-clear/);
       expect(p).toContain('so an all-clear goes back to the people it reached. The all-clear in the app leaves out anyone who has since been banned, or who has since blocked you or been blocked by you.');
       expect(p).not.toMatch(/an all-clear reaches the same people/);
+      // A contact whose email nobody could confirm hears it too.
+      expect(p).toContain('goes to the contacts your alert reached, or may have reached when our email provider could not tell us');
+      expect(safety).toMatch(/we could not confirm that it reached you\. They have withdrawn it/);
     });
   });
 

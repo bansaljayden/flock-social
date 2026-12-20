@@ -65,7 +65,7 @@ test('an alarm the flock heard can be withdrawn even when every email failed', (
   assert.strictEqual(reachedAnybody({ ...nobody, flock_recipient_ids: [21] }), true);
   assert.strictEqual(reachedAnybody({ ...nobody, contacts_alerted: 1 }), true);
   assert.strictEqual(reachedAnybody({ ...nobody, contact_recipients: [{ email: 'mum@example.com', unconfirmed: true }] }), true);
-  assert.match(safety, /if \(!found\.rows\.some\(reachedAnybody\)\) \{/);
+  assert.match(safety, /const reached = found\.rows\.some\(reachedAnybody\);/);
   // Who the alarm reached is written on the row, both legs.
   assert.match(safety, /UPDATE emergency_alerts SET flock_recipient_ids = \$1::int\[\] WHERE id = \$2/);
   assert.match(safety, /UPDATE emergency_alerts SET contacts_alerted = \$1, contact_recipients = \$3::jsonb WHERE id = \$2/);

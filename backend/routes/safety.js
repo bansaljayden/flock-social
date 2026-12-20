@@ -887,8 +887,9 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
     const updateLine = updateKind
       ? `<p style="font-size:14px;color:#b45309;margin:0 0 10px"><strong>This is an update to the alert sent ${agoPhrase(updateAgeMs)}.</strong> ${updateKind === 'moved' ? 'Their location has changed; the map below is the newest position.' : 'Their location is now available; the first alert had none.'}</p>`
       : '';
-    const alsoLine = withEmail.length > 1
-      ? `<p style="color:#6b7280;font-size:13px">You are one of ${withEmail.length} people ${safeName} asked us to alert.</p>`
+    const mailboxes = new Set(withEmail.map((c) => addressKey(c.contact_email))).size;
+    const alsoLine = mailboxes > 1
+      ? `<p style="color:#6b7280;font-size:13px">You are one of ${mailboxes} people ${safeName} asked us to alert.</p>`
       : `<p style="color:#6b7280;font-size:13px">You are the only contact ${safeName} asked us to alert.</p>`;
 
     const htmlBody = `
@@ -920,15 +921,22 @@ router.post('/alert', authenticateAllowBanned, async (req, res) => {
     }
 
     const unconfirmed = [];
-    const settled = await Promise.allSettled(
-      withEmail.map((c) => sendAlertEmail(
-        c.contact_email,
-        `🚨 ${updateKind ? 'Update: ' : ''}Emergency Alert from ${safeSubjectText(userName)}`,
-        htmlBody,
-        // The one send in Flock that the do-not-mail list does not get a vote on.
-        { category: EMERGENCY_CATEGORY }
-      ))
-    );
+    // Two contacts can share one address. It gets one email, and how it went stands for both.
+    const mailed = new Map();
+    const mailOnce = (c) => {
+      const key = addressKey(c.contact_email);
+      if (!mailed.has(key)) {
+        mailed.set(key, sendAlertEmail(
+          c.contact_email,
+          `🚨 ${updateKind ? 'Update: ' : ''}Emergency Alert from ${safeSubjectText(userName)}`,
+          htmlBody,
+          // The one send in Flock that the do-not-mail list does not get a vote on.
+          { category: EMERGENCY_CATEGORY }
+        ));
+      }
+      return mailed.get(key);
+    };
+    const settled = await Promise.allSettled(withEmail.map(mailOnce));
     // Who the stand-down has to reach, whether or not they are still on the list by then
     // (migration 063).
     const recipients = [];
@@ -1110,6 +1118,8 @@ function standDownCoverage(found, marked = []) {
   }
 
   const contacts = [];
+  // Named by an "I'm OK" that was itself repeated, and told by the first one already.
+  const alreadyTold = new Map();
   const seen = new Map();
   const add = (c) => {
     if (!c || !isMailableAddress(c.email)) return;
@@ -1126,14 +1136,17 @@ function standDownCoverage(found, marked = []) {
     contacts.push(contact);
   };
   let legacyCutoff = null;
-  for (const { now } of covered) {
+  for (const { was, now } of covered) {
     // A recorded empty list is "no contact got this alarm", so nobody gets an
     // all-clear from it; only the pre-snapshot NULL reads the contact list.
     if (!Array.isArray(now.contact_recipients)) {
       if (legacyCutoff === null) legacyCutoff = now.created_at;
       continue;
     }
-    now.contact_recipients.forEach(add);
+    now.contact_recipients.forEach((c) => {
+      if (was.withdrawn_at != null && c && c.told === true) alreadyTold.set(addressKey(c.email), c.name);
+      else add(c);
+    });
   }
   // Anybody an earlier "I'm OK" did not tell, or was cut off before it could say, still holds that
   // alarm, whichever one this is for.
@@ -1150,7 +1163,9 @@ function standDownCoverage(found, marked = []) {
   const stamps = covered.map(({ now }) => Number(now.withdrawn_ms)).filter((n) => Number.isFinite(n) && n > 0);
   const stoodDownAt = stamps.length > 0 ? Math.max(...stamps) : null;
   const ids = [...new Set([...covered.map(({ now }) => Number(now.id)), ...owed.map((row) => Number(row.id))])];
-  return { alerts: covered.length, flockIds, contacts, legacyCutoff, oldestAt: oldest, stoodDownAt, ids };
+  return {
+    alerts: covered.length, flockIds, contacts, alreadyTold: [...alreadyTold.values()], legacyCutoff, oldestAt: oldest, stoodDownAt, ids,
+  };
 }
 
 router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
@@ -1180,22 +1195,16 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
           FOR UPDATE`,
         [req.user.id, CANCEL_WINDOW_MS]
       );
-      if (!found.rows.some(reachedAnybody)) {
-        await client.query('ROLLBACK');
-        return res.status(400).json({
-          error: 'You have not sent an alert that reached anyone recently, so there is nothing to stand down.',
-          nothingToCancel: true,
-        });
-      }
-
-      if (!allowCancel(req.user.id)) {
+      const reached = found.rows.some(reachedAnybody);
+      if (reached && !allowCancel(req.user.id)) {
         await client.query('ROLLBACK');
         return res.status(429).json({
           error: 'You have already told your contacts you are OK a few times just now. Give it a few minutes.',
         });
       }
-      counted = true;
+      counted = reached;
 
+      // An alert that has reached nobody is marked too: its flock leg may still be on its way.
       // withdrawn_at and nothing else: created_at and contacts_alerted are what the
       // cooldown reads, and this must never block the next real SOS.
       const ids = found.rows.map((r) => Number(r.id)).filter((id) => Number.isInteger(id) && id > 0);
@@ -1210,6 +1219,12 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
         marked = withdrawn.rows;
       }
       await client.query('COMMIT');
+      if (!reached) {
+        return res.status(400).json({
+          error: 'You have not sent an alert that reached anyone recently, so there is nothing to stand down.',
+          nothingToCancel: true,
+        });
+      }
     } catch (txErr) {
       await client.query('ROLLBACK').catch(() => {});
       throw txErr;
@@ -1247,7 +1262,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
     // from before migration 063 falls back to the list as it stood when that
     // alarm went out, merged in without repeating anybody the recorded lists
     // already name.
-    let { contacts: withEmail, ids: coveredIds } = cover;
+    let { contacts: withEmail, ids: coveredIds, alreadyTold } = cover;
     const alertIds = found.rows.map((r) => Number(r.id));
     let now = found;
     // One read that fails is not the end of an all-clear, so this clock ends the wait too.
@@ -1267,7 +1282,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
           nothingToCancel: true,
         });
       }
-      ({ contacts: withEmail, ids: coveredIds } = standDownCoverage(found.rows, now.rows));
+      ({ contacts: withEmail, ids: coveredIds, alreadyTold } = standDownCoverage(found.rows, now.rows));
     }
     if (cover.legacyCutoff !== null) {
       const contacts = await pool.query(
@@ -1285,6 +1300,17 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
         named.add(key);
         withEmail.push(c);
       }
+    }
+    if (withEmail.length === 0 && alreadyTold.length > 0) {
+      // The same "I'm OK" sent twice, the first answer having been lost on the way to the phone.
+      giveBackCancel(req.user.id);
+      return res.json({
+        success: true,
+        message: `${namePhrase(alreadyTold)} been told you are OK`,
+        contactsToldCount: alreadyTold.length,
+        contactsMissed: 0,
+        flockStoodDown: flockCount > 0,
+      });
     }
     if (withEmail.length === 0) {
       // The flock leg above has already gone out.
@@ -1317,8 +1343,8 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
           <p style="color:#166534;margin:0;font-size:16px"><strong>${safeName}</strong> says they are OK</p>
         </div>
         <p style="font-size:15px;color:#1e293b">${unconfirmed
-    ? `${safeName} sent an emergency alert earlier, and we could not confirm that it reached you. They have withdrawn it and say they are safe. Nothing further is needed.`
-    : `${safeName} has withdrawn the emergency alert you were sent earlier and says they are safe. Nothing further is needed.`}</p>
+    ? `${safeName} sent an emergency alert earlier, and we could not confirm that it reached you. They have withdrawn it and say they are safe.`
+    : `${safeName} has withdrawn the emergency alert you were sent earlier and says they are safe.`} Nothing further is needed, unless you have an alert sent after ${time}.</p>
         <p style="font-size:15px;color:#1e293b">This came from ${safeName}'s own phone, not from us. If you are not satisfied that they are safe, contact them directly.</p>
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0">
         <p style="color:#6b7280;font-size:12px">Stood down at ${time}</p>
@@ -1344,6 +1370,7 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
     );
 
     const told = [];
+    const missed = [];
     const toldKeys = [];
     settled.forEach((outcome, i) => {
       const c = withEmail[i];
@@ -1353,6 +1380,8 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
       if (outcome.status === 'fulfilled' && outcome.value?.sent === true) {
         told.push(c.contact_name);
         toldKeys.push(addressKey(c.contact_email));
+      } else {
+        missed.push(c.contact_name);
       }
     });
     // Who has been told goes on the rows, so anybody this did not reach is owed it by the next one.
@@ -1381,14 +1410,15 @@ router.post('/alert/cancel', authenticateAllowBanned, async (req, res) => {
       });
     }
 
-    const missed = withEmail.length - told.length;
     const parts = [`${namePhrase(told)} been told you are OK`];
-    if (missed > 0) parts.push(`${missed} contact${missed > 1 ? 's' : ''} could not be reached, so call them`);
+    if (missed.length > 0) parts.push(`We could not confirm it reached ${nameList(missed)}, so call them`);
 
     res.json({
       success: true,
       message: parts.join('. '),
       contactsToldCount: told.length,
+      // The app keeps "I'm OK" on screen for these, and the next press goes to them alone.
+      contactsMissed: missed.length,
       flockStoodDown: flockCount > 0,
     });
 

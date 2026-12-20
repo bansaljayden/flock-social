@@ -7602,7 +7602,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [sosContactsReached, setSosContactsReached] = useState(() => {
     try {
       const raw = window.localStorage.getItem('flock.sosContactsReached');
-      return raw === 'maybe' ? raw : raw !== '0';
+      return raw === 'maybe' || raw === 'untold' ? raw : raw !== '0';
     } catch (_) {
       return true;
     }
@@ -7616,23 +7616,28 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     return at > 0 && (Date.now() - at) < SOS_CANCEL_WINDOW_MS ? reached : null;
   }, []);
 
-  const rememberSosAlert = useCallback((at, contactsReached = true) => {
-    // The most any live alert is known to have done: true, then 'maybe', then false.
-    const before = standingSosAlert() || false;
-    const reached = !!at && (before === true || contactsReached === true || contactsReached || before);
+  const keepSosAlert = useCallback((at, reached) => {
     sosAlertMemoryRef.current = { at, reached };
     setSosAlertAt(at);
     setSosContactsReached(reached);
     try {
       if (at) {
         window.localStorage.setItem('flock.sosAlertAt', String(at));
-        window.localStorage.setItem('flock.sosContactsReached', reached === 'maybe' ? reached : reached ? '1' : '0');
+        window.localStorage.setItem('flock.sosContactsReached', typeof reached === 'string' ? reached : reached ? '1' : '0');
       } else {
         window.localStorage.removeItem('flock.sosAlertAt');
         window.localStorage.removeItem('flock.sosContactsReached');
       }
     } catch (_) { /* see above */ }
-  }, [standingSosAlert]);
+  }, []);
+
+  const rememberSosAlert = useCallback((at, contactsReached = true) => {
+    // The most any live alert is known to have done: true, then 'maybe', then false. One that was
+    // stood down for some of its contacts ('untold') is no longer live.
+    const standing = standingSosAlert();
+    const before = standing === 'untold' ? false : standing || false;
+    keepSosAlert(at, !!at && (before === true || contactsReached === true || contactsReached || before));
+  }, [standingSosAlert, keepSosAlert]);
 
   const sosAlertLive = sosAlertAt > 0 && (Date.now() - sosAlertAt) < SOS_CANCEL_WINDOW_MS;
 
@@ -12220,6 +12225,12 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     try {
       await sosFollowUp.settled();
       const data = await cancelEmergencyAlert({ account });
+      if (data.contactsMissed > 0) {
+        // The message names who was missed. The sheet stays, and the next tap goes to them alone.
+        keepSosAlert(sosAlertMemoryRef.current.at || Date.now(), 'untold');
+        showToast(data.message, 'error');
+        return;
+      }
       rememberSosAlert(0);
       showToast(data.message || 'Your contacts have been told you are OK');
       setShowSOS(false);
@@ -12245,7 +12256,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     } finally {
       setSosStandingDown(false);
     }
-  }, [rememberSosAlert, showToast, cancelSosLocationFollowUp, sosFollowUp]);
+  }, [rememberSosAlert, keepSosAlert, showToast, cancelSosLocationFollowUp, sosFollowUp]);
 
   const handleExportData = useCallback(async () => {
     const held = exportHeldRef.current;

@@ -160,7 +160,9 @@ const EmergencySheet = ({
         {alertLive && (
           <div className="es-standdown">
             <p className="es-standdown-line">
-              {contactsAlerted === 'maybe'
+              {contactsAlerted === 'untold'
+                ? 'Some of your contacts have not been told you are OK. Call them, or try again.'
+                : contactsAlerted === 'maybe'
                 ? 'Your contacts may have been alerted. Flock could not confirm it.'
                 : contactsAlerted
                   ? 'Your contacts were alerted. They have not been told anything since.'

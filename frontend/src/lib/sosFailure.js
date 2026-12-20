@@ -17,7 +17,7 @@ export function sosFailure(err, line, earlier = null) {
   if (status === 429 && data.alreadySent === true) return { reached: true, text: line };
   if (status === 429 && data.sending === true) return { reached: 'maybe', text: line };
   if (status === 502 && data.contactsAlerted === 0) {
-    return { reached: data.contactsUnconfirmed > 0 ? 'maybe' : false, text: line };
+    return { reached: data.contactsUnconfirmed > 0 ? 'maybe' : false, text: earlier === true ? `${line} ${EARLIER.true}` : line };
   }
   // A 429 nobody could read may be the one that says an alert is already out.
   const refused = status >= 400 && status < 500 && status !== 408 && (status !== 429 || said !== '');
