@@ -670,6 +670,121 @@ test('the same venue sent again with less than the plan has keeps what the plan 
   assert.strictEqual((await venueOf(flockId)).venue_latitude, 40.7);
 });
 
+// A vote holds a place's name and id and nothing else, so the rest is asked of Google.
+async function withGoogle(answer, run) {
+  const realFetch = global.fetch;
+  const asked = [];
+  process.env.GOOGLE_PLACES_API_KEY = 'test-key';
+  global.fetch = async (url) => { asked.push(String(url)); return answer(); };
+  try {
+    return await run(asked);
+  } finally {
+    global.fetch = realFetch;
+    delete process.env.GOOGLE_PLACES_API_KEY;
+  }
+}
+const googleSays = (id) => ({
+  status: 200,
+  json: async () => ({
+    id, formattedAddress: '9 Elm St', location: { latitude: 39.74, longitude: -104.98 }, rating: 4.4,
+    photos: [{ name: `places/${id}/photos/p1` }],
+  }),
+});
+const onElm = (id) => ({
+  venue_name: 'Oakwood', venue_address: '9 Elm St', venue_id: id, venue_latitude: 39.74, venue_longitude: -104.98,
+  venue_rating: 4.4, venue_photo_url: `/api/venues/photo?ref=places%2F${id}%2Fphotos%2Fp1&maxwidth=400`,
+});
+
+test('a plan given only a name and a place id gets the rest: locked in from votes, or just started', async () => {
+  const host = await mkUser('Host Elm');
+  const voted = await mkFlock(host, { hoursFromNow: 24 });
+  await withGoogle(() => googleSays('ChIJoakwood001'), async (asked) => {
+    const locked = await call('PUT', `/api/flocks/${voted}`, {
+      token: host.token,
+      body: { venue_name: 'Oakwood', venue_address: '', venue_id: 'ChIJoakwood001', status: 'confirmed' },
+    });
+    assert.strictEqual(locked.status, 200, JSON.stringify(locked.body));
+    assert.deepStrictEqual(await venueOf(voted), onElm('ChIJoakwood001'));
+    assert.strictEqual(locked.body.flock.venue_latitude, 39.74, 'and the host is answered with it');
+    assert.strictEqual(locked.body.flock.status, 'confirmed');
+
+    // The plan has it all now, so locking in again asks nobody.
+    await call('PUT', `/api/flocks/${voted}`, { token: host.token, body: { venue_name: 'Oakwood', venue_id: 'ChIJoakwood001', status: 'confirmed' } });
+    assert.strictEqual(asked.length, 1);
+  });
+  await withGoogle(() => googleSays('ChIJoakwood002'), async () => {
+    const made = await call('POST', '/api/flocks', { token: host.token, body: { name: 'Tacos', venue_name: 'Oakwood', venue_id: 'ChIJoakwood002' } });
+    assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+    assert.deepStrictEqual(await venueOf(made.body.flock.id), onElm('ChIJoakwood002'));
+  });
+});
+
+test('a slow answer about a place never lands over a later pick, and never holds the plan up', async () => {
+  const host = await mkUser('Host Slow');
+  const flockId = await mkFlock(host, { hoursFromNow: 24 });
+  let answerNow;
+  const later = new Promise((resolve) => { answerNow = resolve; });
+  await withGoogle(async () => { await later; return googleSays('ChIJslowplace1'); }, async () => {
+    const first = call('PUT', `/api/flocks/${flockId}`, { token: host.token, body: { venue_name: 'Slow', venue_id: 'ChIJslowplace1' } });
+    while ((await venueOf(flockId)).venue_id !== 'ChIJslowplace1') await sleep(5);
+    await call('PUT', `/api/flocks/${flockId}`, {
+      token: host.token, body: { venue_name: 'Next', venue_id: 'ChIJnextplace1', venue_latitude: 40.8, venue_longitude: -73.9 },
+    });
+    answerNow();
+    assert.strictEqual((await first).body.flock.venue_name, 'Next', 'the host is answered with the later pick');
+    const held = await venueOf(flockId);
+    assert.deepStrictEqual([held.venue_name, held.venue_latitude, held.venue_address], ['Next', 40.8, null]);
+  });
+  await withGoogle(() => new Promise(() => {}), async () => {
+    const saved = await call('PUT', `/api/flocks/${flockId}`, { token: host.token, body: { venue_name: 'Silent', venue_id: 'ChIJsilentone1' } });
+    assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepStrictEqual([saved.body.flock.venue_name, saved.body.flock.venue_latitude], ['Silent', null]);
+  });
+  const query = pool.query;
+  pool.query = (sql, ...rest) => (/NULLIF\(venue_address/.test(sql)
+    ? Promise.reject(new Error('database away')) : query.call(pool, sql, ...rest));
+  try {
+    await withGoogle(() => googleSays('ChIJunsaved001'), async () => {
+      const saved = await call('PUT', `/api/flocks/${flockId}`, { token: host.token, body: { venue_name: 'Kept', venue_id: 'ChIJunsaved001' } });
+      assert.strictEqual(saved.status, 200, 'the pick was saved, so the host is not told it failed');
+      assert.strictEqual(saved.body.flock.venue_name, 'Kept');
+    });
+  } finally {
+    pool.query = query;
+  }
+});
+
+test('whatever comes of the lookup, the answer is the pick the plan holds by then', async () => {
+  const host = await mkUser('Host Twice');
+  const flockId = await mkFlock(host, { hoursFromNow: 24 });
+  const mistapThenRight = async (id, google, release = () => {}) => {
+    await withGoogle(google, async () => {
+      const first = call('PUT', `/api/flocks/${flockId}`, { token: host.token, body: { venue_name: 'Mistap', venue_id: id, status: 'confirmed' } });
+      while ((await venueOf(flockId)).venue_id !== id) await sleep(5);
+      await call('PUT', `/api/flocks/${flockId}`, {
+        token: host.token, body: { venue_name: 'Right', venue_id: `${id}right`, venue_latitude: 40.8, venue_longitude: -73.9 },
+      });
+      release();
+      assert.strictEqual((await first).body.flock.venue_name, 'Right');
+    });
+  };
+  const gated = (result) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    return [async () => { await gate; return result; }, release];
+  };
+  await mistapThenRight('ChIJrefused001', ...gated({ status: 500, json: async () => ({}) }));
+  await mistapThenRight('ChIJsilence001', () => new Promise(() => {}));
+  const { query } = pool;
+  pool.query = (sql, ...rest) => (/NULLIF\(venue_address/.test(sql)
+    ? Promise.reject(new Error('database away')) : query.call(pool, sql, ...rest));
+  try {
+    await mistapThenRight('ChIJunfilled01', ...gated(googleSays('ChIJunfilled01')));
+  } finally {
+    pool.query = query;
+  }
+});
+
 test('the same name at a different place id is a different venue', async () => {
   const host = await mkUser('Host Nineteen');
   const flockId = await atKome(host);
