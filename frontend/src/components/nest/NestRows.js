@@ -29,7 +29,7 @@ function RowLine({ when, venue }) {
     <span style={{ display: 'block', marginTop: '2px', fontSize: 'var(--t-label)', fontWeight: '500', color: 'var(--text-secondary)' }}>
       {when && <span style={{ whiteSpace: 'nowrap' }}>{when}</span>}
       {when && venue && ' '}
-      {venue && <span style={{ whiteSpace: 'nowrap' }}>{when ? '· ' : ''}{venue}</span>}
+      {venue && <span style={{ display: 'inline-block', maxWidth: '100%', verticalAlign: 'bottom', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{when ? '· ' : ''}{venue}</span>}
     </span>
   );
 }

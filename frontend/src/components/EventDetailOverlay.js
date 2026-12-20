@@ -32,10 +32,11 @@ export default function EventDetailOverlay({
           {/* An opaque full-bleed overlay with the whole app still tabbable behind it. */}
           <DialogBehavior onClose={() => setEventDetail(null)} label={eventDetail.name || 'Event'} />
           {/* The image grows by the top inset rather than shifting down, so it still
-              bleeds into the status bar the way a native hero header does. */}
-          <div style={{ position: 'relative', height: 'calc(220px + var(--safe-top))', flexShrink: 0, backgroundColor: colors.navyBg }}>
+              bleeds into the status bar the way a native hero header does. A long title
+              makes it taller, so its first line never reaches the back arrow. */}
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', boxSizing: 'border-box', minHeight: 'calc(220px + var(--safe-top))', padding: 'calc(56px + var(--safe-top)) 14px 14px', flexShrink: 0, backgroundColor: colors.navyBg }}>
             {(eventDetail.photos?.[0] || eventDetail.image_url) && (
-              <img src={eventDetail.photos?.[0] || eventDetail.image_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.style.display = 'none'; }} />
+              <img src={eventDetail.photos?.[0] || eventDetail.image_url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.target.style.display = 'none'; }} />
             )}
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(transparent 30%, rgba(0,0,0,0.8) 100%)' }} />
             <button aria-label="Back" className="hit44" onClick={() => setEventDetail(null)} style={{ position: 'absolute', top: 'calc(12px + var(--safe-top))', left: '12px', width: '36px', height: '36px', borderRadius: 'var(--r-pill)', border: 'none', backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(8px)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{Icons.arrowLeft('white', 18)}</button>
@@ -44,7 +45,7 @@ export default function EventDetailOverlay({
                 <span style={{ fontSize: 'var(--t-meta)', fontWeight: '500', color: 'white' }}>On Sale</span>
               </div>
             )}
-            <div style={{ position: 'absolute', bottom: '14px', left: '14px', right: '14px' }}>
+            <div style={{ position: 'relative', minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
                 {(() => { const cc = { concert: '#4a7ba7', sports: '#22C55E', arts: '#EC4899', comedy: '#F59E0B', festival: '#EF4444', film: '#3B82F6', other: 'white' }; return (
                   <span style={{ fontSize: 'var(--t-micro)', fontWeight: '700', color: cc[eventDetail.category] || 'white', textTransform: 'uppercase', letterSpacing: '1px' }}>{eventDetail.segment || eventDetail.category}</span>

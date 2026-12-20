@@ -193,8 +193,8 @@ export default function ChatListScreen({
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
-                        <h2 style={{ fontSize: 'var(--t-body)', fontWeight: dm.unread ? '600' : '600', color: colors.navy, margin: 0 }}>{dm.name}</h2>
-                        {dm.lastMessageTime && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', fontWeight: '500' }}>{conversationStamp(dm.lastMessageTime)}</span>}
+                        <h2 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: 0, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dm.name}</h2>
+                        {dm.lastMessageTime && <span style={{ fontSize: 'var(--t-meta)', color: 'var(--text-tertiary)', fontWeight: '500', flexShrink: 0, marginLeft: '8px', whiteSpace: 'nowrap' }}>{conversationStamp(dm.lastMessageTime)}</span>}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                                 <p style={{ fontSize: 'var(--t-meta)', color: dm.unread ? colors.navy : 'var(--text-tertiary)', fontWeight: dm.unread ? '500' : '400', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lastMsgPreview && lastMsg?.sender === 'You' ? 'You: ' : ''}{lastMsgPreview || 'Start a conversation'}</p>
@@ -234,7 +234,7 @@ export default function ChatListScreen({
                     {Icons.mail('white', 20)}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <h2 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</h2>
+                    <h2 style={{ fontSize: 'var(--t-body)', fontWeight: '600', color: colors.navy, margin: '0 0 2px', overflowWrap: 'anywhere' }}>{f.name}</h2>
                     {/* Tapping it opens the person card. */}
                     <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0 }}>
                       Invited by{' '}
@@ -249,7 +249,7 @@ export default function ChatListScreen({
                       ) : f.host}
                     </p>
                     {/* A decision needs the when, the where and the who. */}
-                    <p role={joining ? 'status' : undefined} style={{ fontSize: 'var(--t-meta)', color: joining ? 'var(--text-secondary)' : 'var(--text-tertiary)', fontWeight: joining ? '600' : undefined, margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <p role={joining ? 'status' : undefined} style={{ fontSize: 'var(--t-meta)', color: joining ? 'var(--text-secondary)' : 'var(--text-tertiary)', fontWeight: joining ? '600' : undefined, margin: '2px 0 0', overflowWrap: 'anywhere' }}>
                       {joining
                         ? 'Joining…'
                         : <>{f.time && f.time !== 'TBD' ? f.time : 'Time still open'} · {f.venue && f.venue !== 'TBD' ? f.venue : 'Venue still open'} · {f.memberCount || 1} going</>}

@@ -35,7 +35,7 @@ export function NestPlanCard({ card, level = 3 }) {
       <p id={`${base}-when`} style={{ margin: '4px 0 0', fontSize: 'var(--t-label)' }}>
         {card.time && <span style={{ whiteSpace: 'nowrap', fontWeight: '600', color: 'var(--text-primary)' }}>{card.time}</span>}
         {card.time && ' '}
-        <span style={{ whiteSpace: 'nowrap', fontWeight: '500', color: 'var(--text-secondary)' }}>{card.time ? '· ' : ''}{card.place}</span>
+        <span style={{ display: 'inline-block', maxWidth: '100%', verticalAlign: 'bottom', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: '500', color: 'var(--text-secondary)' }}>{card.time ? '· ' : ''}{card.place}</span>
       </p>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '12px' }}>
         <FaceRow people={card.faces} total={card.total} size={28} max={4} />
