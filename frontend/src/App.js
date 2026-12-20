@@ -143,6 +143,7 @@ import { nextKeyGaps, searchWaitMs } from './lib/searchCadence';
 import { formatDistance } from './lib/distance';
 import { categorizeVenueTypes } from './lib/categoryGlyph';
 import { COMMITTED_FIT_RADIUS_KM } from './lib/fitResults';
+import { onlySuggests, withMyVoteOn } from './lib/venuePick';
 
 /* Module scope, not state: restoring is a layout write on attach and re-rendering the app
    to remember a number would be worse than the problem. */
@@ -11068,6 +11069,16 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     setShowVenueShareModal(false);
   }, [transmitFlockMessage]);
 
+  // What both venue cards do with a pick for a plan that already exists (lib/venuePick.js).
+  const pickVenueForFlock = useCallback((flockId, venue) => {
+    const flock = flocksRef.current.find(f => f.id === flockId);
+    if (!onlySuggests(flock, meRef.current)) { updateFlockVenue(flockId, venue); return; }
+    shareVenueToChat(flockId, venue);
+    updateFlockVotes(flockId, withMyVoteOn(flock.votes || [], venue));
+    showToast(`${venue.name} is on the table, with your vote.`);
+  }, [shareVenueToChat, showToast, updateFlockVenue, updateFlockVotes]);
+  const pickSuggests = pickingVenueForFlockId != null && onlySuggests(flocks.find(f => f.id === pickingVenueForFlockId), authUser);
+
   // The pending image is cleared FIRST so a second tap on Send cannot queue the same
   // photo twice while the first is still in flight.
   const shareImageToChat = useCallback((flockId) => {
@@ -14184,11 +14195,11 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       activeVenue, allVenues, checkinJustSaved, checkinSaving, colors, confirmClick,
       crowdAlternatives, crowdData, crowdFetchFailed, crowdLoading, handleCheckIn, lastCheckinAt,
       openVenueDetail, partySize, pickingVenueForCreate, pickingVenueForDm, pickingVenueForFlockId,
-      pinDmVenueNow, selectedDmId, sensorData, sensorHistory, setActiveVenue, setCrowdAlternatives,
+      pickSuggests, pickVenueForFlock, pinDmVenueNow, selectedDmId, sensorData, sensorHistory, setActiveVenue, setCrowdAlternatives,
       setCrowdData, setCurrentScreen, setCurrentTab, setPartySize, setPaywallTrigger: openPaywall,
       setPickingVenueForCreate, setPickingVenueForDm, setPickingVenueForFlockId, setSelectedDmId,
       setSelectedFlockId, setSelectedVenueForCreate, setVenueDetailHistory, setVenueDetailReturnTo,
-      skipCrowdFetchRef, tableParty, updateFlockVenue, venueDetailHistory, venueDetailReturnTo,
+      skipCrowdFetchRef, tableParty, venueDetailHistory, venueDetailReturnTo,
     };
     // Shorthand on purpose, so the name at this call site and the parameter in the module
     // cannot drift apart.
@@ -17260,8 +17271,6 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             setCurrentTab={setCurrentTab}
             setCurrentScreen={setCurrentScreen}
             flocks={flocks}
-            flocksRef={flocksRef}
-            meRef={meRef}
             venueDetailCrowd={venueDetailCrowd}
             partySize={partySize}
             setPartySize={setPartySize}
@@ -17274,9 +17283,8 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
             showToast={showToast}
             setModerationTarget={setModerationTarget}
             pinDmVenueNow={pinDmVenueNow}
-            updateFlockVenue={updateFlockVenue}
-            updateFlockVotes={updateFlockVotes}
-            shareVenueToChat={shareVenueToChat}
+            pickSuggests={pickSuggests}
+            pickVenueForFlock={pickVenueForFlock}
           />
         </React.Suspense>
       )}

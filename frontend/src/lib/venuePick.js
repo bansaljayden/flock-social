@@ -1,0 +1,12 @@
+/* A venue picked for a plan that already exists. The host's pick is where the plan goes; anybody
+   else's goes on the table, as a card in the chat with their vote on it. */
+export const onlySuggests = (flock, me) => Boolean(flock) && String(flock.creatorId) !== String(me?.id);
+
+// The votes with mine moved to this venue: onto its row, or a new one.
+export function withMyVoteOn(votes, { name, type, place_id: placeId }) {
+  const moved = votes.map((v) => ({ ...v, voters: v.voters.filter((x) => x !== 'You') }));
+  const row = moved.find((v) => v.venue === name);
+  if (row) row.voters.push('You');
+  else moved.push({ venue: name, type: type || 'Venue', place_id: placeId || null, voters: ['You'] });
+  return moved;
+}

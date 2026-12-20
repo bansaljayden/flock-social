@@ -191,8 +191,7 @@ describe('the venue sheet', () => {
       reviewText: '',
       reviewSubmitting: false,
       flocks: [],
-      flocksRef: { current: [] },
-      meRef: { current: null },
+      pickSuggests: false,
       // The sheet's own crowd read: none of this place, none on the way.
       venueDetailCrowd: null,
       venueOwnerView: false,
@@ -268,15 +267,11 @@ describe('the venue sheet', () => {
   });
 
   test('and so does one a member puts on a plan\'s table', () => {
-    const p = props({
-      pickingVenueForFlockId: 5,
-      flocksRef: { current: [{ id: 5, creatorId: 99, votes: [] }] },
-      meRef: { current: { id: 7 } },
-    });
+    const p = props({ pickingVenueForFlockId: 5, pickSuggests: true });
     render(React.createElement(VenueDetailSheet, p));
     fireEvent.click(screen.getByRole('button', { name: /Suggest to flock/ }));
-    expect(p.shareVenueToChat).toHaveBeenCalledTimes(1);
-    expect(p.shareVenueToChat.mock.calls[0][1]).toMatchObject({ photo_url: PHOTO_A, photo_attribution: CREDIT_A });
+    expect(p.pickVenueForFlock).toHaveBeenCalledTimes(1);
+    expect(p.pickVenueForFlock.mock.calls[0][1]).toMatchObject({ photo_url: PHOTO_A, photo_attribution: CREDIT_A });
   });
 });
 

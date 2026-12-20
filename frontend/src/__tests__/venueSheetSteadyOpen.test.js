@@ -19,7 +19,7 @@ const sheetProps = (modal) => ({
   showReviewForm: false, setShowReviewForm: noop, reviewRating: 0, setReviewRating: noop, reviewText: '', setReviewText: noop, reviewSubmitting: false, setReviewSubmitting: noop,
   pickingVenueForDm: false, setPickingVenueForDm: noop, pickingVenueForFlockId: null, setPickingVenueForFlockId: noop, setPickingVenueForCreate: noop, setSelectedVenueForCreate: noop,
   selectedDmId: null, setSelectedDmId: noop, setSelectedFlockId: noop, setCurrentTab: noop, setCurrentScreen: noop,
-  flocks: [], flocksRef: { current: [] }, meRef: { current: null }, venueDetailCrowd: null, partySize: null, setPartySize: noop, setPaywallTrigger: noop, venueOwnerView: false,
+  flocks: [], venueDetailCrowd: null, partySize: null, setPartySize: noop, setPaywallTrigger: noop, venueOwnerView: false,
   CROWD_FRESH_MS: 300000, HOUR_ORDERING_MIN_GAP: 10, crowdColorFor: () => '#22c55e', crowdInkFor: () => '#166534',
   confirmClick: noop, showToast: noop, setModerationTarget: noop, pinDmVenueNow: noop, updateFlockVenue: noop, updateFlockVotes: noop, shareVenueToChat: noop,
 });
