@@ -544,6 +544,33 @@ test('the app asks nothing about analytics, and Share usage analytics is kept on
   expect(errors).toEqual([]);
 });
 
+test("the website's analytics answer can be changed, and the focus follows", async ({ browser }) => {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+    const context = await browser.newContext({ baseURL: WEB, viewport });
+    const page = await context.newPage();
+    const errors = [];
+    failOnPageErrors(page, errors);
+    await page.goto('/privacy');
+    const bar = page.getByRole('dialog', { name: 'Analytics choice' });
+    await bar.getByRole('button', { name: 'No thanks' }).click();
+    await expect(bar).toHaveCount(0);
+
+    const change = page.getByRole('button', { name: 'Change your answer' });
+    // Several times over: Safari drops a badly timed focus only now and then.
+    for (const [answer, stored] of [["That's fine", 'yes'], ['No thanks', 'no'], ["That's fine", 'yes'], ['No thanks', 'no']]) {
+      await change.click();
+      await page.waitForTimeout(150);
+      await expect(bar.getByRole('button', { name: 'No thanks' })).toBeFocused({ timeout: 1 });
+      await bar.getByRole('button', { name: answer }).click();
+      await expect(bar).toHaveCount(0);
+      await expect(change).toBeFocused();
+      expect(await page.evaluate(() => window.localStorage.getItem('flock_analytics_consent'))).toBe(stored);
+    }
+    expect(errors).toEqual([]);
+    await context.close();
+  }
+});
+
 /* ═══ GET a copy of my data ════════════════════════════════════════════════ */
 
 test('the data export refuses a wrong password in words', async ({ page }) => {

@@ -693,7 +693,7 @@ export default function PrivacyPolicy() {
                 time, and a no after a yes also clears the identifier PostHog stored.
               </p>
               {/* The iPhone app shows this page too, and has no bar to open. */}
-              {!isNativeShell() && <button type="button" className="pp-btn" onClick={askAgain}>Change your answer</button>}
+              {!isNativeShell() && <button type="button" className="pp-btn" onClick={(e) => askAgain(e.currentTarget)}>Change your answer</button>}
               <p>
                 Only signed-in people get a profile in PostHog at all. Like any web request, the
                 one that carries an event also carries your IP address to PostHog's servers.

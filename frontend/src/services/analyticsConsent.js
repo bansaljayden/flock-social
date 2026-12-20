@@ -77,7 +77,8 @@ export function restoreConsentFor(account) {
   announceConsentChange();
 }
 
-/** The bar opens again for somebody changing an answer. The old one stands until they tap. */
+/** The bar opens again for somebody changing an answer. The old one stands until they tap.
+ *  The button that asked gets the focus back. */
 const askers = new Set();
 
 export function onAskAgain(listener) {
@@ -85,8 +86,8 @@ export function onAskAgain(listener) {
   return () => { askers.delete(listener); };
 }
 
-export function askAgain() {
-  askers.forEach((listener) => listener());
+export function askAgain(button) {
+  askers.forEach((listener) => listener(button));
 }
 
 /** Remove this device's stored answer, and anything held for a sign-in. */
