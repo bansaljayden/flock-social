@@ -234,11 +234,19 @@ test('"I\'m OK" that missed somebody stays on screen for them, and the next one 
   expect(localStorage.getItem('flock.sosContactsReached')).toBeNull();
 });
 
-test('an alert after one that was stood down is judged by itself', () => {
-  const { rememberSosAlert, seen } = standDown([]);
-  localStorage.setItem('flock.sosContactsReached', 'untold');
+test('an alert after one that was stood down for some is judged by itself', async () => {
+  const { rememberSosAlert, standingSosAlert, handleStandDown, seen } = standDown([
+    async () => ({ success: true, message: 'Mum has been told you are OK', contactsMissed: 1 }),
+  ]);
+  rememberSosAlert(Date.now() - 60_000, true);
+  await handleStandDown();
+  expect(standingSosAlert()).toBe('untold');
+
+  rememberSosAlert(Date.now(), false);
+  expect(seen.reached).toBe(false);
   rememberSosAlert(Date.now(), true);
   expect(seen.reached).toBe(true);
+  // A repeat that reached nobody does not take back the one that did.
   rememberSosAlert(Date.now(), false);
   expect(seen.reached).toBe(true);
 });
