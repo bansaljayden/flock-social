@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 export const DISMISS_PX = 120;
 /* A downward flick at this speed closes it from any distance. */
 export const DISMISS_PX_PER_MS = 0.5;
-/* Travel before a press becomes a drag (decision 1). */
+/* Travel before a press becomes a drag. */
 export const DRAG_START_PX = 6;
 /* The slide off, or the spring back, after the finger lifts. */
 export const SETTLE_MS = 200;

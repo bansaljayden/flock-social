@@ -453,7 +453,7 @@ describe('a sideways scroller in a drill-in screen keeps its own touches', () =>
   });
 });
 
-/* 6. From anywhere on a chat (decision 7 in the hook). */
+/* 6. From anywhere on a chat. */
 describe('a chat is swiped back from anywhere, not only the edge', () => {
   const drag = (node, points, target = node) => {
     const [first, ...rest] = points;

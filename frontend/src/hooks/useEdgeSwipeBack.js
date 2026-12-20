@@ -27,7 +27,7 @@ export const startsInEdgeBand = (clientX) => (
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
 /* Out past the band, a touch on a field or on something that swipes sideways
-   by itself (data-edge-swipe="band") is not the back swipe. Decision 7. */
+   by itself (data-edge-swipe="band") is not the back swipe. */
 const startsOnFieldOrOwnSwipe = (target, root) => {
   for (let el = target; el && el !== root; el = el.parentElement) {
     if (!el.getAttribute) continue;
@@ -86,10 +86,10 @@ export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere =
     const rect = node.getBoundingClientRect ? node.getBoundingClientRect() : { left: 0 };
     const inBand = t.clientX - (rect.left || 0) <= EDGE_PX;
     if (inBand ? !isEnabled() : !anywhere()) return;
-    // Decision 7: out past the band, a field or a swipe of its own keeps it.
+    // Out past the band, a field or a swipe of its own keeps it.
     if (!inBand && startsOnFieldOrOwnSwipe(e.target, node)) return;
-    // Decision 3, and 5 for a control that is itself a sideways drag, such as the plan's
-    // slide to complete: either one keeps every touch that starts on it.
+    // A sheet, or a control that is itself a sideways drag such as the plan's slide to
+    // complete, keeps every touch that starts on it.
     if (startsOnSheetOrOwnDrag(e.target, node)) return;
     start = { x: t.clientX, y: t.clientY, flat: inBand ? 1 : 2 };
     last = { x: t.clientX, t: clock() };
@@ -125,7 +125,7 @@ export function bindEdgeSwipe(node, { onBack, isEnabled = () => true, anywhere =
       timer = null;
       if (!goBack) { clearStyles(); return; }
       try { if (onBack) onBack(); } finally {
-        // Decision 4: leave the screen where it went unless it is still here.
+        // Leave the screen where it went unless it is still here.
         const raf = typeof window !== 'undefined' && window.requestAnimationFrame
           ? window.requestAnimationFrame.bind(window)
           : (fn) => setTimeout(fn, 16);

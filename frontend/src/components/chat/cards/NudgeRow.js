@@ -70,7 +70,7 @@ export default function NudgeRow({
       className={`${settling ? 'chat-nudge-settling ' : ''}${leaving ? 'chat-nudge-leaving ' : ''}`.trim()}
       data-nudge-row="true"
       // Its own sideways drag dismisses it, so the chat's swipe back from
-      // anywhere takes it only from the edge band (useEdgeSwipeBack, decision 7).
+      // anywhere takes it only from the edge band (useEdgeSwipeBack).
       data-edge-swipe="band"
       aria-hidden={leaving || undefined}
       onPointerDown={onPointerDown}

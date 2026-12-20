@@ -5,8 +5,7 @@ import { KEYBOARD_EASE, KEYBOARD_SHOW_MS, KEYBOARD_HIDE_MS } from '../lib/keyboa
 import { keyboardHeightFromEvent } from './useKeyboardInset';
 import { isTextField, keyboardHeightNow } from './useScrollBoxKeyboard';
 
-/* The curve and the two durations are Snapchat's, measured off the capture and written
-   down in CHAT-REBUILD-PLAN.md. */
+/* The curve and the two durations are Snapchat's, measured off a screen recording. */
 export { KEYBOARD_EASE, KEYBOARD_SHOW_MS, KEYBOARD_HIDE_MS };
 
 /* The list counts as "at the bottom" inside 2px. Anything looser and a thread
@@ -94,8 +93,8 @@ const clearLift = (el) => {
   el.style.willChange = '';
 };
 
-/* How far the messages themselves will move when the box loses `delta` of its height
-   (decision 12). */
+/* How far the messages themselves will move when the box loses `delta` of its
+   height. */
 const threadShift = (list, delta) => {
   if (!list) return 0;
   if (list.scrollHeight > list.clientHeight) return delta;
@@ -112,7 +111,7 @@ export default function useKeyboardComposer(options = {}) {
   const keyboardHeightRef = useRef(0);
   const transitioningRef = useRef(false);
   const [bottomInset, setBottomInset] = useState(0);
-  /* Bumped once per commit and nothing else. See decision 10. */
+  /* Bumped once per commit and nothing else. */
   const [snapTick, setSnapTick] = useState(0);
 
   const listRef = useRef(null);
@@ -122,13 +121,13 @@ export default function useKeyboardComposer(options = {}) {
   const safeBottomRef = useRef(0);
   const insetRef = useRef(0);
   /* Where the CURRENT slide is going, written the moment one is armed.
-     `insetRef` is where the last one ARRIVED. Decision 10 is the difference. */
+     `insetRef` is where the last one ARRIVED. */
   const targetRef = useRef(0);
   const distanceRef = useRef(0);
   const timerRef = useRef(null);
   const pendingSnapRef = useRef(false);
   /* The fall waiting for its layout: how far the bar has to travel, how long it
-     takes, and where the thread was scrolled to before. See decision 11. */
+     takes, and where the thread was scrolled to before. */
   const dropRef = useRef(null);
   const dragStartRef = useRef(null);
   const mountedRef = useRef(true);
@@ -157,7 +156,7 @@ export default function useKeyboardComposer(options = {}) {
 
     const target = Math.max(0, nextHeight - safeBottomRef.current);
 
-    /* Decision 10, and the ORDER of these two lines is the whole of it. */
+    /* In this order, so a repeat of the same target never cancels the slide already running. */
     if (target === targetRef.current) return;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -218,7 +217,7 @@ export default function useKeyboardComposer(options = {}) {
     const drop = dropRef.current;
     dropRef.current = null;
     if (drop) {
-      /* Decision 11. The layout is already the one with no keyboard in it.
+      /* The layout is already the one with no keyboard in it.
          Both elements start from where they just were and travel down. */
       applyLift(barRef.current, drop.by, 0);
       applyLift(listRef.current, list ? drop.scrollTop - list.scrollTop : 0, 0, true);
@@ -250,7 +249,7 @@ export default function useKeyboardComposer(options = {}) {
     moveTo(height, { hiding: height === 0, instant: true });
   }, [moveTo]);
 
-  /* Device path: the native half's events on window (decision 1). */
+  /* Device path: the native half's events on window. */
   const heardNativeRef = useRef(false);
   useEffect(() => {
     if (!enabled || !isBrowser()) return undefined;
@@ -318,7 +317,7 @@ export default function useKeyboardComposer(options = {}) {
   }, []);
 
   const handleFocusOut = useCallback((event) => {
-    // Decision 6. The app is told when the keys move; a browser has to guess.
+    // The app is told when the keys move; a browser has to guess.
     if (heardNativeRef.current) return;
     if (event && isTextField(event.relatedTarget)) return;
     moveTo(0, { hiding: true });
