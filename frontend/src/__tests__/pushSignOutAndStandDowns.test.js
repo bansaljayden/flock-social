@@ -128,7 +128,8 @@ describe('a sign-out with no network keeps owing the token deletion', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'firebase.js'), 'utf8');
     const reg = src.slice(src.indexOf('async function completeNativeRegistration('), src.indexOf('async function requestNativePermission('));
     expect(reg.indexOf('markTokenDeleteOwed(false);')).toBeGreaterThan(reg.indexOf('await registerDeviceToken(token, platform, deviceTimezone());'));
-    expect(reg).toMatch(/registerDeviceToken\(event\.token, platform, deviceTimezone\(\)\)\s*\.then\(\(\) => \{ markTokenDeleteOwed\(false\);/);
+    // One way to register a phone, so no other one can forget the debt.
+    expect(reg.match(/registerDeviceToken\(/g)).toHaveLength(1);
   });
 });
 

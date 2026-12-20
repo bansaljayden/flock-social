@@ -175,16 +175,20 @@ export const TOKEN_WINDOW_MS = 30000;
 // replaces them entirely on device.
 async function completeNativeRegistration(FirebaseMessaging) {
   const session = readSessionKey();
-  const deletionsBefore = tokenDeletions;
+  const changesBefore = tokenChanges;
   const { token } = await withinWindow(FirebaseMessaging.getToken(), TOKEN_WINDOW_MS);
   if (!token) return null;
   const platform = window.Capacitor.getPlatform() === 'android' ? 'android' : 'ios';
-  await registerDeviceToken(token, platform, deviceTimezone());
-  // Another sign-in took over while this was out: its own registration settles it.
+  try {
+    await registerDeviceToken(token, platform, deviceTimezone());
+  } finally {
+    // That sign-in ended while this was out, and the server may hold the token for it.
+    if (readSessionKey() !== session) markTokenDeleteOwed(true);
+  }
+  // Another sign-in took over: its own registration settles it.
   if (readSessionKey() !== session) return null;
-  // The last sign-out's deletion landed while this was out, so the token just
-  // registered may be the one it deleted. Ask again.
-  if (tokenDeletions !== deletionsBefore) return completeNativeRegistration(FirebaseMessaging);
+  // The phone's token changed while this was out. Ask again.
+  if (tokenChanges !== changesBefore) return completeNativeRegistration(FirebaseMessaging);
   // Registered to the session signed in now, so no earlier sign-out still owes
   // this token's deletion (see TOKEN_DELETE_OWED_KEY).
   markTokenDeleteOwed(false);
@@ -196,17 +200,10 @@ async function completeNativeRegistration(FirebaseMessaging) {
   if (!tokenRotationSubscribed) {
     tokenRotationSubscribed = true;
     FirebaseMessaging.addListener('tokenReceived', (event) => {
-      if (event?.token) {
-        rememberPushToken(event.token);
-        registerDeviceToken(event.token, platform, deviceTimezone())
-          .then(() => { markTokenDeleteOwed(false); rotationOwed = false; })
-          .catch(() => {
-            rotationOwed = true;
-            handledSession = null;
-            attempts = 0;
-            resumePoll();
-          });
-      }
+      // Also sent on every launch, naming the token already registered.
+      if (!event?.token || event.token === currentPushToken) return;
+      tokenChanges += 1;
+      registerAgain();
     }).catch(() => { tokenRotationSubscribed = false; });
   }
   localStorage.removeItem('flock_notif_denied');
@@ -262,13 +259,13 @@ async function completeWebRegistration(m) {
   // promise, so it is already resolved by the time anything reaches here.
   const [, { getToken }] = await loadMessagingSdk();
   const session = readSessionKey();
-  const deletionsBefore = tokenDeletions;
+  const changesBefore = tokenChanges;
   const token = await getToken(m, tokenOptions);
   if (token) {
     await registerDeviceToken(token, 'web', deviceTimezone());
     // As on the phone (completeNativeRegistration).
     if (readSessionKey() !== session) return null;
-    if (tokenDeletions !== deletionsBefore) return completeWebRegistration(m);
+    if (tokenChanges !== changesBefore) return completeWebRegistration(m);
     rememberPushToken(token);
     markSessionRegistered();
     localStorage.removeItem('flock_notif_denied');
@@ -350,8 +347,9 @@ let handledSession = null;
 let attempts = 0;
 let syncInFlight = false;
 const MAX_ATTEMPTS = 5;
-// The phone has a new token the server did not take yet.
-let rotationOwed = false;
+// Counts a deletion that landed and a new token from Firebase, so a registration
+// that was out meanwhile knows the token it sent may be dead.
+let tokenChanges = 0;
 // Starts the watcher's poll again once it has stopped (startPushSessionWatcher).
 let resumePoll = () => {};
 
@@ -372,7 +370,6 @@ function readSessionKey() {
 function markSessionRegistered() {
   handledSession = readSessionKey();
   attempts = 0;
-  rotationOwed = false;
 }
 
 async function syncPushForSession() {
@@ -414,7 +411,7 @@ async function syncPushForSession() {
 // is already settled in our favour, so nobody is prompted twice.
 let rearmInFlight = false;
 async function rearmIfUnresolved() {
-  if ((currentPushToken && !rotationOwed) || rearmInFlight) return;
+  if (currentPushToken || rearmInFlight) return;
   rearmInFlight = true;
   try {
     await rearmIfUnresolvedInner();
@@ -435,20 +432,22 @@ async function rearmIfUnresolvedInner() {
   attempts = 0;
 }
 
-// `sessionBefore` is the session that signed out, which its own sign-out must never
-// register again.
-let tokenDeletions = 0;
-function tokenDeletionLanded(sessionBefore) {
-  tokenDeletions += 1;
-  markTokenDeleteOwed(false);
-  const session = readSessionKey();
-  if (!session || session === sessionBefore) return;
-  // Whatever token this session had is the one just deleted.
+// The token this session registered is dead. Forget it and register the one there is now.
+function registerAgain() {
   rememberPushToken(null);
   handledSession = null;
   attempts = 0;
   syncPushForSession();
   resumePoll();
+}
+
+// `sessionBefore` is the session that signed out, which its own sign-out must never
+// register again.
+function tokenDeletionLanded(sessionBefore) {
+  tokenChanges += 1;
+  markTokenDeleteOwed(false);
+  const session = readSessionKey();
+  if (session && session !== sessionBefore) registerAgain();
 }
 
 // If somebody signs in while the deletion is out, their session registers again once it
@@ -505,7 +504,6 @@ export function unregisterPushToken() {
   const sessionBefore = readSessionKey();
   handledSession = null;
   attempts = 0;
-  rotationOwed = false;
   // Nothing else tells this module about a sign-in made without leaving the app.
   resumePoll();
   const token = knownPushToken();

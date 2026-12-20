@@ -84,9 +84,10 @@ describe('the device reports the clock quiet hours are decided on', () => {
   test('registration sends an IANA zone', () => {
     expect(firebaseSrc).toMatch(/function deviceTimezone\(\)/);
     expect(firebaseSrc).toMatch(/Intl\.DateTimeFormat\(\)\.resolvedOptions\(\)\.timeZone/);
-    // All three registration paths: native, native token rotation, and web.
-    const calls = firebaseSrc.match(/registerDeviceToken\([^)]*deviceTimezone\(\)\)/g) || [];
-    expect(calls.length).toBe(3);
+    // Every registration, the phone's and the browser's, carries it.
+    const calls = firebaseSrc.match(/\bregisterDeviceToken\([^;]*;/g) || [];
+    expect(calls).toHaveLength(2);
+    calls.forEach((call) => expect(call).toMatch(/, deviceTimezone\(\)\);$/));
   });
 
   test('an unresolvable zone is omitted rather than guessed', () => {
