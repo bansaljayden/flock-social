@@ -982,6 +982,15 @@ const Icons = {
     </>
   ),
 
+  // userPlus with the plus cut to its crossbar.
+  userMinus: make(
+    <>
+      <circle cx="9" cy="6.25" r="3.5" />
+      <path d="M2 20.75A7 7 0 0 1 16 20.75" />
+      <path d="M16.5 9 21.5 9" />
+    </>
+  ),
+
   // A ballot going into the box: the slip (with its tick) stands in the slot and the box
   // sits under it.
   vote: make(

@@ -11,7 +11,7 @@ import { getCurrentUser, logout, isLoggedIn, getFlocks, getFlock, reconfirmFlock
 // The address book lives behind one service, so nothing in this file has to know which
 // platform it is on or which API answers.
 import { contactsAvailable, contactsPermissionState, syncContacts } from './services/contacts';
-import { cancelFriendRequest, getFriendshipStatus, getFriendByCode } from './services/api';
+import { cancelFriendRequest, removeFriend, getFriendshipStatus, getFriendByCode } from './services/api';
 // A friend's code in every shape it arrives in, the code waiting through a
 // sign-in, and the share sheet that carries it. See lib/friendCode.js.
 import { friendCodeFrom, friendCodeLink, friendQrText, rememberFriendCode, pendingFriendCode, forgetFriendCode, shareFriendCode } from './lib/friendCode';
@@ -7162,6 +7162,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   const [userProfileCard, setUserProfileCard] = useState({ forId: null, status: 'idle', bio: null });
   const [profileBlockStep, setProfileBlockStep] = useState(false);
   const [profileBlocking, setProfileBlocking] = useState(false);
+  const [profileRemoveStep, setProfileRemoveStep] = useState(null); // null | 'ask' | 'working'
   const blockedIdsRef = useRef(new Set());
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [blockedLoading, setBlockedLoading] = useState(false);
@@ -11824,6 +11825,9 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
     if (!person || person.id == null) return;
     setProfileBlockStep(false);
     setProfileBlocking(false);
+    setProfileRemoveStep(null);
+    // Remove friend is offered to a friend, so ask when it is not known here yet.
+    if (friendStatusesRef.current[person.id] === undefined) settleFromServer({ id: person.id, name: person.name, profile_image_url: person.image });
     setUserProfileTarget({
       id: person.id,
       name: person.name || 'This person',
@@ -11842,16 +11846,18 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       .catch(() => {
         setUserProfileCard(prev => (String(prev.forId) !== String(person.id) ? prev : { forId: person.id, status: 'done', bio: null }));
       });
-  }, []);
+  }, [settleFromServer]);
 
+  const profileSheetBusy = profileBlocking || profileRemoveStep === 'working';
   const closeUserProfile = useCallback(() => {
-    if (profileBlocking) return;
+    if (profileSheetBusy) return;
     setUserProfileTarget(null);
     setProfileBlockStep(false);
-  }, [profileBlocking]);
+    setProfileRemoveStep(null);
+  }, [profileSheetBusy]);
   // The grabber on the person card pulls it down to close it, with the same close and the
   // same refusal while a block is being sent (hooks/useSheetDrag.js).
-  const personSheetDrag = useSheetDrag(closeUserProfile, { enabled: !profileBlocking });
+  const personSheetDrag = useSheetDrag(closeUserProfile, { enabled: !profileSheetBusy });
 
   const confirmProfileBlock = useCallback(async () => {
     const person = userProfileTarget;
@@ -11869,6 +11875,30 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
       setProfileBlocking(false);
     }
   }, [userProfileTarget, handleUserBlocked, showToast]);
+
+  const confirmProfileRemove = useCallback(async () => {
+    const person = userProfileTarget;
+    if (!person || person.id == null) return;
+    const id = String(person.id);
+    setProfileRemoveStep('working');
+    try {
+      await removeFriend(person.id);
+    } catch (err) {
+      // A 404 is a friendship that is already over, from their side or another device.
+      if (err?.status !== 404) {
+        setProfileRemoveStep('ask');
+        if (!err?.sessionExpired) showToast(userMessage(err, `Couldn't remove ${person.name}. Try again.`), 'error');
+        return;
+      }
+    }
+    applyRelationship({ id: person.id, name: person.name, profile_image_url: person.image }, 'none');
+    refreshFriendCount();
+    setFriendsPulses(prev => prev.filter(p => String(p.id) !== id));
+    setFlockInviteAllFriends(prev => (Array.isArray(prev) ? prev.filter(f => String(f.id) !== id) : prev));
+    showToast(`${person.name} removed`);
+    setUserProfileTarget(null);
+    setProfileRemoveStep(null);
+  }, [userProfileTarget, applyRelationship, refreshFriendCount, showToast]);
 
   // --- Safety handlers ---
   const loadTrustedContacts = useCallback(async () => {
@@ -16877,8 +16907,31 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
                       </button>
                     </div>
                   </div>
+                ) : profileRemoveStep ? (
+                  <div style={{ padding: '0 16px 20px' }}>
+                    <h4 style={{ fontSize: 'var(--t-body)', fontWeight: '700', color: 'var(--text-primary)', margin: '0 0 6px' }}>Remove {userProfileTarget.name} as a friend?</h4>
+                    <p style={{ fontSize: 'var(--t-label)', color: 'var(--text-secondary)', margin: '0 0 16px', lineHeight: 1.5 }}>
+                      They won't be told, and your chat stays. Neither of you will see when the other is down tonight.
+                    </p>
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                      <button className="hit44" onClick={() => setProfileRemoveStep(null)} disabled={profileSheetBusy} style={{ flex: 1, padding: '13px', borderRadius: 'var(--r-md)', border: '1px solid var(--border-default)', backgroundColor: 'transparent', color: 'var(--text-secondary)', fontSize: 'var(--t-label)', fontWeight: '600', cursor: profileSheetBusy ? 'not-allowed' : 'pointer' }}>Cancel</button>
+                      <button className="hit44" onClick={confirmProfileRemove} disabled={profileSheetBusy} style={{ flex: 2, padding: '13px', borderRadius: 'var(--r-md)', border: 'none', backgroundColor: '#EF4444', color: 'white', fontSize: 'var(--t-label)', fontWeight: '700', cursor: profileSheetBusy ? 'not-allowed' : 'pointer', opacity: profileSheetBusy ? 0.6 : 1 }}>
+                        {profileSheetBusy ? 'Removing...' : 'Remove friend'}
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   <div>
+                    {/* First, so the rows under it stay put when the answer arrives late. */}
+                    {friendStatuses[userProfileTarget.id] === 'accepted' && (
+                      <button
+                        className="hit44 glass-btn"
+                        onClick={() => setProfileRemoveStep('ask')}
+                        style={{ width: '100%', padding: '15px 16px', textAlign: 'left', border: 'none', borderTop: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-solid)', cursor: 'pointer', fontSize: 'var(--t-body)', fontWeight: '600', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '10px' }}
+                      >
+                        <span aria-hidden style={{ display: 'inline-flex' }}>{Icons.userMinus('currentColor', 16)}</span> Remove friend
+                      </button>
+                    )}
                     <button
                       className="hit44 glass-btn"
                       onClick={() => {

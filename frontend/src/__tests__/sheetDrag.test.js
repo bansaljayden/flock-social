@@ -194,7 +194,7 @@ describe('the report sheet, rendered', () => {
 describe('every sheet is wired to the close its X already uses', () => {
   // file, the hook call, the element the handle spreads onto
   const WIRED = [
-    ['App.js', 'const personSheetDrag = useSheetDrag(closeUserProfile, { enabled: !profileBlocking });', '{...personSheetDrag.handleProps}', 'ref={personSheetDrag.sheetRef}'],
+    ['App.js', 'const personSheetDrag = useSheetDrag(closeUserProfile, { enabled: !profileSheetBusy });', '{...personSheetDrag.handleProps}', 'ref={personSheetDrag.sheetRef}'],
     ['components/ModerationSheet.js', 'useSheetDrag(onClose, { enabled: !busy, sheetRef });', '{...grabProps}', 'ref={sheetRef}'],
     ['components/PaywallSheet.js', 'useSheetDrag(onClose, { enabled: !busy && !restoring, sheetRef });', '{...grabProps}', 'ref={sheetRef}'],
     ['screens/ChatDetail.js', 'const inviteSheetDrag = useSheetDrag(() => setShowFlockInviteModal(false));', '{...inviteSheetDrag.handleProps}', 'ref={inviteSheetDrag.sheetRef}'],

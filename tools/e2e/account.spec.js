@@ -4,7 +4,7 @@
 const path = require('path');
 const { createRequire } = require('module');
 const { test, expect, devices } = require('@playwright/test');
-const { signUp, failOnPageErrors } = require('./helpers');
+const { signUp, failOnPageErrors, randomTag } = require('./helpers');
 const { zoneForLocalHour, localTime } = require('./clock');
 
 const backendRequire = createRequire(path.join(__dirname, '..', '..', 'backend', 'package.json'));
@@ -13,21 +13,25 @@ const WEB = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
 
 const PASSWORD = 'E2eTesting!2026';
 
-/** Open the link the signup email would have carried, for ONE address. */
-async function confirmEmail(email) {
+async function withDb(work) {
   const { Client } = backendRequire('pg');
   const c = new Client({ connectionString: PG_URL });
   await c.connect();
   try {
-    const r = await c.query(
-      'UPDATE users SET email_verified = TRUE, verified_email = email WHERE email = $1 RETURNING id',
-      [email]
-    );
-    expect(r.rowCount, `confirmEmail found no account for ${email}`).toBe(1);
-    return r.rows[0].id;
+    return await work(c);
   } finally {
     await c.end();
   }
+}
+
+/** Open the link the signup email would have carried, for ONE address. */
+async function confirmEmail(email) {
+  const r = await withDb((c) => c.query(
+    'UPDATE users SET email_verified = TRUE, verified_email = email WHERE email = $1 RETURNING id',
+    [email]
+  ));
+  expect(r.rowCount, `confirmEmail found no account for ${email}`).toBe(1);
+  return r.rows[0].id;
 }
 
 /** A second phone, for the tests that need two people. */
@@ -207,6 +211,55 @@ test('the bio you saved is still in the box when you come back', async ({ page }
 });
 
 // The Edit Profile "no editable Username box" guard lived here.
+
+/* ═══ REMOVING A FRIEND ════════════════════════════════════════════════════ */
+
+test('a friend can be removed from their card, and added again', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const alpha = await newPhone(browser);
+  const beta = await newPhone(browser);
+  try {
+    const stamp = randomTag(5);
+    const betaName = `Remi ${stamp}`;
+    const a = await enterApp(alpha.page, `Asa ${stamp}`);
+    const b = await enterApp(beta.page, betaName);
+    const alphaId = await confirmEmail(a.email);
+    const betaId = await confirmEmail(b.email);
+    await withDb((c) => c.query(
+      "INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, 'accepted')",
+      [betaId, alphaId]
+    ));
+    const { page } = alpha;
+    await page.reload();
+
+    await (await searchPeople(page, betaName)).click();
+    const card = page.getByRole('dialog', { name: `About ${betaName}` });
+    await card.getByRole('button', { name: 'Remove friend' }).click();
+    await expect(card.getByRole('heading', { name: `Remove ${betaName} as a friend?` })).toBeVisible();
+    // Cancel goes back to the card with nothing done.
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await card.getByRole('button', { name: 'Remove friend' }).click();
+    await card.getByRole('button', { name: 'Remove friend' }).click();
+    await expect(page.getByText(`${betaName} removed`)).toBeVisible({ timeout: 15_000 });
+    await expect(card).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Add ${betaName}`, exact: true })).toBeVisible();
+    const left = await withDb((c) => c.query('SELECT 1 FROM friendships WHERE requester_id = ANY($1) AND addressee_id = ANY($1)', [[alphaId, betaId]]));
+    expect(left.rowCount).toBe(0);
+
+    // The card of somebody who is not a friend has no such row.
+    await page.getByRole('button', { name: `About ${betaName}` }).click();
+    await expect(card.getByRole('button', { name: new RegExp(`^Block ${betaName}`) })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Remove friend' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: `Add ${betaName}`, exact: true }).click();
+    await expect(page.getByText('Pending').first()).toBeVisible({ timeout: 15_000 });
+    expect(a.errors).toEqual([]);
+  } finally {
+    await alpha.context.close();
+    await beta.context.close();
+  }
+});
 
 /* ═══ BLOCKING ═════════════════════════════════════════════════════════════ */
 
