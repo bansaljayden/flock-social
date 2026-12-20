@@ -4,7 +4,7 @@
 const path = require('path');
 const { createRequire } = require('module');
 const { test, expect, devices } = require('@playwright/test');
-const { newEmail, adultDob, pinToLocalApi, failOnPageErrors, randomTag } = require('./helpers');
+const { newEmail, adultDob, pinToLocalApi, expectToast, failOnPageErrors, randomTag } = require('./helpers');
 
 const WEB_BASE = `http://127.0.0.1:${process.env.E2E_WEB_PORT || 3199}`;
 
@@ -383,6 +383,82 @@ test('a vote can be cast, moved and taken back, and every surface agrees', async
   expect(errors).toEqual([]);
   for (const p of [alpha, bravo, charlie]) await p.context.close();
 });
+
+// This stack has no venue search, so one place is answered here, for its own name only.
+const ROOKERY = {
+  place_id: 'ChIJrookeryCoffeeTest01',
+  name: 'Rookery Coffee',
+  formatted_address: '5 Rookery Row, Bethlehem, PA 18015',
+  rating: 4.4,
+  price_level: 2,
+  types: ['cafe'],
+  photos: [],
+  photo_url: null,
+  location: { latitude: 40.6152, longitude: -75.3701 },
+};
+async function answerVenueSearch(page) {
+  const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route((url) => url.pathname === '/api/venues/search', (route) => {
+    const asked = new URL(route.request().url()).searchParams.get('query') || '';
+    return json(route, { venues: /rookery/i.test(asked) ? [ROOKERY] : [] });
+  });
+  await page.route((url) => url.pathname === '/api/venues/details', (route) => json(route, { venue: ROOKERY }));
+  await page.route((url) => url.pathname.startsWith('/api/crowd/'), (route) => json(route, { error: 'No crowd data for this venue' }, 404));
+}
+
+async function pickRookery(page, button) {
+  await expect(page.getByText('Tap venue to select')).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('textbox', { name: /search venues/i }).fill('rookery');
+  await page.getByRole('button', { name: /^Rookery Coffee/ }).first().click({ timeout: 20_000 });
+  await page.getByRole('button', { name: button, exact: true }).click({ timeout: 20_000 });
+  await expect(IN_CHAT(page)).toBeVisible({ timeout: 25_000 });
+}
+
+test('a place a guest finds on Discover is suggested with their vote, and one the host finds is the venue', async ({ browser }) => {
+  test.setTimeout(420_000);
+  const errors = [];
+  const t = tag();
+  const alpha = await newSignedInPhone(browser, `Alpha ${t}`, errors);
+  const bravo = await newSignedInPhone(browser, `Bravo ${t}`, errors);
+  const charlie = await newSignedInPhone(browser, `Charlie ${t}`, errors);
+  await createFlock(alpha.page, [`Bravo ${t}`, `Charlie ${t}`]);
+  await acceptInvite(bravo.page);
+  const plan = () => withDb(async (c) => {
+    const { rows: [flock] } = await c.query('SELECT id, venue_name, venue_id FROM flocks WHERE creator_id = $1 ORDER BY id DESC LIMIT 1', [alpha.account.id]);
+    const cards = await c.query("SELECT venue_data FROM messages WHERE flock_id = $1 AND message_type = 'venue_card'", [flock.id]);
+    const votes = await c.query('SELECT user_id, venue_name FROM venue_votes WHERE flock_id = $1', [flock.id]);
+    return { venue: flock.venue_name, venueId: flock.venue_id, cards: cards.rows.map((r) => r.venue_data), votes: votes.rows };
+  });
+
+  // The guest. The panel has nothing to offer, so it sends them to Discover.
+  await answerVenueSearch(bravo.page);
+  await openVotePanel(bravo.page);
+  await sheet(bravo.page).getByRole('button', { name: /browse venues on discover/i }).click();
+  await pickRookery(bravo.page, 'Suggest to flock');
+  await expectToast(bravo.page, /Rookery Coffee is on the table, with your vote\./);
+
+  await expect.poll(async () => (await plan()).votes, { timeout: 20_000 })
+    .toEqual([{ user_id: bravo.account.id, venue_name: 'Rookery Coffee' }]);
+  const suggested = await plan();
+  expect(suggested.venueId).toBeNull();
+  expect(suggested.cards).toHaveLength(1);
+  expect(suggested.cards[0]).toMatchObject({ place_id: ROOKERY.place_id, latitude: 40.6152, longitude: -75.3701 });
+
+  // The host hears it without doing anything, then picks the same place from the plan.
+  await expect(alpha.page.getByText('Rookery Coffee').first()).toBeVisible({ timeout: 25_000 });
+  await answerVenueSearch(alpha.page);
+  await alpha.page.getByRole('button', { name: 'Open the plan' }).click();
+  await alpha.page.getByRole('button', { name: /^pick a venue$/i }).click({ timeout: 20_000 });
+  await pickRookery(alpha.page, 'Add to Flock');
+  await expect.poll(async () => (await plan()).venueId, { timeout: 20_000 }).toBe(ROOKERY.place_id);
+
+  expect(errors).toEqual([]);
+  for (const p of [alpha, bravo, charlie]) {
+    expect(p.offences).toEqual([]);
+    await p.context.close();
+  }
+});
+
 
 test('the home screen stops asking for a vote once you have cast one', async ({ browser }) => {
   test.setTimeout(360_000);
