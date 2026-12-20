@@ -217,8 +217,7 @@ describe('the audit log shows the reason when it exists and nothing when it does
   test('a present reason renders on its row; an absent one leaves no artifact', async () => {
     logWith([
       { id: 1, action: 'user_banned', target_user_name: 'Sam', moderator_name: 'Jay', created_at: '2026-08-14T11:00:00Z', reason: 'threats in DMs after a warning' },
-      // No reason key at all: the shape an older backend serves. The other
-      // agent's GET work adds the field; this row is the world before it.
+      // No reason key at all: the shape an older backend serves.
       { id: 2, action: 'content_hidden', content_type: 'dm', content_id: 9, moderator_name: 'Jay', created_at: '2026-08-14T11:01:00Z' },
       // Explicit null, the shape a backend that selects the column serves for
       // an action taken with no reason typed.
