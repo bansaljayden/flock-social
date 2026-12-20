@@ -204,6 +204,13 @@ export function safetyAlarmWasStoodDown(intent) {
   return standDownCovers(intent.at, new Date(stoodDown).toISOString());
 }
 
+// The venue in a /checkin/<place> link, or null. A broken escape is kept as it came.
+export function checkinPlaceFrom(pathname) {
+  const m = String(pathname || '').match(/^\/checkin\/([^/?#]+)/);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch (err) { return m[1]; }
+}
+
 // A URL -> what the app should open. Handles both the query form the backend
 // emits and the path form a universal link would use.
 export function intentFromUrl(rawUrl) {
@@ -236,12 +243,8 @@ export function intentFromUrl(rawUrl) {
     const code = normalizeFriendCode(raw);
     return code ? { screen: 'addFriend', code, type: 'link' } : null;
   }
-  const checkinMatch = url.pathname.match(/^\/checkin\/([^/?#]+)/);
-  if (checkinMatch) {
-    let placeId = checkinMatch[1];
-    try { placeId = decodeURIComponent(placeId); } catch (err) { /* keep raw */ }
-    return { screen: 'checkin', placeId, sig: q.get('sig') || null, type: 'link' };
-  }
+  const checkinPlace = checkinPlaceFrom(url.pathname);
+  if (checkinPlace) return { screen: 'checkin', placeId: checkinPlace, sig: q.get('sig') || null, type: 'link' };
   const inviteQ = asId(q.get('invite'));
   if (inviteQ) return { screen: 'flockInvite', flockId: inviteQ, type: 'link' };
   const flockQ = asId(q.get('flock'));
