@@ -27,6 +27,7 @@ import { hasVenueIntent } from './services/venueIntent';
 import { resendVerificationEmail, trackPurchaseCompleted, hasRenewableSession, renewSession, primeBootReads, takeBootRead, currentAccount } from './services/api';
 // The reasoning, and everything the token has to survive, is in the service.
 import { redeemPendingInvite, openJoinedFlock, rememberInvite, storedGuestTokens, pendingInvite } from './services/inviteHandoff';
+import { checkinPlaceFrom } from './services/pushNavigation';
 import { setAvailability, clearAvailability, getMyAvailability, getFriendsAvailability, getSensorCurrent, getSensorHistory, getSensorStatus, getSensorTables, getSensorTableHours, getSensorTableStats, getSensorTableCameraLooks, getSensorTableWaits, getSensorTableIncoming, getSensorTableSettings, checkInManual, getNfcCheckin, getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from './services/api';
 import { joinVenueRoom, leaveVenueRoom, joinVenueContentRoom, leaveVenueContentRoom, onVenueSensorUpdate, onVenueCheckin, onSessionRevoked, onSocketError, onAvailabilityUpdated, onBlockedBy, onUnblockedBy, onContentRemoved, onContentRestored } from './services/socket';
 import { pullSettings, queueSync, sameAsAccount, latestPull } from './services/userSettings';
@@ -3682,8 +3683,7 @@ const FlockAppInner = ({ authUser, onLogout, venueLoginFlag, onUserPatch }) => {
   // NFC tag URLs are flockcorp.com/checkin/<placeId>. We detect that path on
   // boot and route to a dedicated check-in screen. No React Router involved —
   // existing screen flow is state-based, this just slots into it.
-  const nfcMatch = (typeof window !== 'undefined' && window.location?.pathname.match(/^\/checkin\/([^/?#]+)/)) || null;
-  const nfcInitialPlaceId = nfcMatch ? decodeURIComponent(nfcMatch[1]) : null;
+  const nfcInitialPlaceId = typeof window !== 'undefined' ? checkinPlaceFrom(window.location?.pathname) : null;
   // Programmed tags carry ?sig=<hmac>, which is what proves the tap happened at a real
   // tag rather than someone opening the URL.
   const nfcInitialSig = (typeof window !== 'undefined'
