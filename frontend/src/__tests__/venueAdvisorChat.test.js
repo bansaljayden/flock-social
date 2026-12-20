@@ -367,6 +367,77 @@ describe('Roost chat: it accumulates into a conversation', () => {
     expect(screen.getByText(GROUNDED.text)).toBeTruthy();
   });
 
+  describe('an owner who opens another tab while Roost is working', () => {
+    const askThenLeave = async () => {
+      const answer = {};
+      const first = mount({ askQuestion: () => new Promise((resolve, reject) => { Object.assign(answer, { resolve, reject }); }) });
+      fireEvent.change(await waitFor(field), { target: { value: 'what should tonight cost' } });
+      fireEvent.click(send());
+      await waitFor(() => expect(screen.getByText(/working on it/i)).toBeTruthy());
+      first.unmount();
+      return answer;
+    };
+
+    test('finds the answer there on coming back', async () => {
+      const answer = await askThenLeave();
+      await act(async () => { answer.resolve(GROUNDED); });
+      mount();
+      await waitFor(field);
+      expect(screen.getByText('what should tonight cost')).toBeTruthy();
+      expect(screen.getByText(GROUNDED.text)).toBeTruthy();
+      expect(screen.queryByText(/did not go through/i)).toBeNull();
+    });
+
+    test('back before it is done, sees it still working and then the answer', async () => {
+      const answer = await askThenLeave();
+      mount();
+      const input = await waitFor(field);
+      expect(screen.getByText(/working on it/i)).toBeTruthy();
+      expect(input).toBeDisabled();
+      await act(async () => { answer.resolve(GROUNDED); });
+      expect(screen.getByText(GROUNDED.text)).toBeTruthy();
+      expect(input).not.toBeDisabled();
+    });
+
+    test('is offered another try when it failed meanwhile', async () => {
+      const answer = await askThenLeave();
+      await act(async () => { answer.reject(new Error('lost')); });
+      mount();
+      await waitFor(field);
+      expect(screen.getByText(/did not go through/i)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    });
+
+    test('gets the words back when the server wants a yes first', async () => {
+      const answer = await askThenLeave();
+      await act(async () => { answer.reject(Object.assign(new Error('no'), { status: 403, data: { code: 'ROOST_CONSENT_REQUIRED' } })); });
+      mount();
+      expect((await waitFor(field)).value).toBe('what should tonight cost');
+      expect(screen.queryByText(/working on it|did not go through/i)).toBeNull();
+    });
+
+    test('and the next person to sign in sees none of it', async () => {
+      window.localStorage.setItem('flockToken', 'token-for-owner-one');
+      const answer = await askThenLeave();
+      window.localStorage.setItem('flockToken', 'token-for-owner-two');
+      mount();
+      const input = await waitFor(field);
+      await act(async () => { answer.resolve(GROUNDED); });
+      expect(screen.queryByText('what should tonight cost')).toBeNull();
+      expect(screen.queryByText(GROUNDED.text)).toBeNull();
+      expect(input).not.toBeDisabled();
+      window.localStorage.removeItem('flockToken');
+    });
+
+    test('a question still being typed is in the box on coming back', async () => {
+      const first = mount();
+      fireEvent.change(await waitFor(field), { target: { value: 'how many on a Tuesday if' } });
+      first.unmount();
+      mount();
+      expect((await waitFor(field)).value).toBe('how many on a Tuesday if');
+    });
+  });
+
   test('a different sign-in does not inherit the last one\'s conversation', async () => {
     window.localStorage.setItem('flockToken', 'token-for-owner-one');
     const first = mount();
