@@ -41,6 +41,12 @@ export default function StaticVenueMap({
   // The URL that failed, not a flag: a venue or theme change is a new URL and
   // deserves its own try.
   const [failedSrc, setFailedSrc] = React.useState(null);
+  React.useEffect(() => {
+    if (!failedSrc) return undefined;
+    const again = () => setFailedSrc(null);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [failedSrc]);
   const src = venueStaticMapUrl({ lat, lng, size, dark });
   if (!src || failedSrc === src) return fallback;
 

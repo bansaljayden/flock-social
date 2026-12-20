@@ -9,7 +9,7 @@ import { submitVenueFeedback } from '../../services/api';
 // Tables at this venue, for venues whose Flux sensor watches them.
 import { useTableSummary } from '../../lib/tableSummaries';
 import TableAvailability from './TableAvailability';
-import { VENUE_PHOTO_PLACEHOLDER } from '../../lib/venuePhoto';
+import { onVenuePhotoError } from '../../lib/venuePhoto';
 // REACT_APP_PURCHASES=off (a build that sells nothing): a forecast the server withholds
 // is stated as a limit, with nothing offered and no Pro wording.
 
@@ -1022,7 +1022,7 @@ export default function ConsumerVenueCard({
                 alt={activeVenue.name || ''}
                 style={{ width: '100%', height: '104px', objectFit: 'cover', display: 'block' }}
                 /* Fall back to the shared placeholder rather than vanishing. */
-                onError={(e) => { e.target.onerror = null; e.target.src = VENUE_PHOTO_PLACEHOLDER; }}
+                onError={onVenuePhotoError}
               />
             )}
             <div style={{ padding: '8px 10px 10px', position: 'relative' }}>
