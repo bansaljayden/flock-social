@@ -3,7 +3,7 @@
  * the keyboard, in a screen whose content is one scroll box.
  */
 import { useEffect } from 'react';
-import { keyboardHeightFromEvent } from './useKeyboardInset';
+import { listenForKeyboard } from './useKeyboardInset';
 import { KEYBOARD_EASE, KEYBOARD_HIDE_MS, KEYBOARD_SHOW_MS, keyboardEaseAt } from '../lib/keyboardMotion';
 
 /** Room left between a lifted region and the top of the keys. */
@@ -27,7 +27,7 @@ export const isTextField = (el) => {
 /* What a tap may land on without putting the keys away. */
 const KEEPS_KEYS = 'input, textarea, select, button, a, label, [role="button"], [role="link"], [role="switch"], [role="tab"], [contenteditable=""], [contenteditable="true"]';
 
-const prefersReducedMotion = () => {
+export const prefersReducedMotion = () => {
   try {
     return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   } catch (err) {
@@ -173,8 +173,7 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
       if (delta !== 0) scrollTo(box, clampScroll(box, target));
     };
 
-    const onShow = (event) => {
-      const height = keyboardHeightFromEvent(event);
+    const onShow = (height) => {
       if (!height) return;
       keys = height;
       lift();
@@ -229,9 +228,7 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
     };
 
     const passive = { passive: true };
-    window.addEventListener('keyboardWillShow', onShow);
-    window.addEventListener('keyboardWillHide', onHide);
-    window.addEventListener('keyboardDidHide', onHide);
+    const stop = listenForKeyboard(onShow, onHide);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('touchstart', onTouchStart, passive);
     document.addEventListener('touchmove', onTouchMove, passive);
@@ -245,9 +242,7 @@ export default function useScrollBoxKeyboard(boxRef, spacerRef) {
     lift();
 
     return () => {
-      window.removeEventListener('keyboardWillShow', onShow);
-      window.removeEventListener('keyboardWillHide', onHide);
-      window.removeEventListener('keyboardDidHide', onHide);
+      stop();
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('touchstart', onTouchStart, passive);
       document.removeEventListener('touchmove', onTouchMove, passive);

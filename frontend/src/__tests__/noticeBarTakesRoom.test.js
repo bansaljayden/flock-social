@@ -199,7 +199,7 @@ describe('every screen that pads by the top inset now clears the bar', () => {
     const at = shell.indexOf('.auth-root {');
     expect(at).toBeGreaterThan(-1);
     const rule = shell.slice(at, at + shell.slice(at).search(/\}\r?\n/));
-    expect(rule).toContain('scroll-padding-top: var(--notice-h, 0px);');
+    expect(rule).toContain('scroll-padding-top: calc(var(--safe-top) + 32px);');
     expect(rule).toContain('overflow-y: auto;');
   });
 });

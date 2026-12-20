@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { render, act } from '@testing-library/react';
-import useKeyboardInset, { KB_HEIGHT_VAR, keyboardHeightFromEvent } from '../hooks/useKeyboardInset';
+import useKeyboardInset, { KB_HEIGHT_VAR, LATE_HIDE_MS, keyboardHeightFromEvent } from '../hooks/useKeyboardInset';
 
 const fs = require('fs');
 const path = require('path');
@@ -55,11 +55,20 @@ describe('useKeyboardInset, run', () => {
     expect(kbHeight()).toBe('382px');
   });
 
-  test('keyboardDidHide is a backstop for a will-hide that never arrived', () => {
-    render(<Probe />);
-    act(() => { window.dispatchEvent(nativeEvent('keyboardWillShow', { keyboardHeight: 300 })); });
-    act(() => { window.dispatchEvent(nativeEvent('keyboardDidHide')); });
-    expect(kbHeight()).toBe('0px');
+  test('keyboardDidHide is a backstop for a will-hide that never arrived, and not for the fall a show interrupted', () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      render(<Probe />);
+      act(() => { window.dispatchEvent(nativeEvent('keyboardWillShow', { keyboardHeight: 300 })); });
+      clock.mockReturnValue(1150);
+      act(() => { window.dispatchEvent(nativeEvent('keyboardDidHide')); });
+      expect(kbHeight()).toBe('300px');
+      clock.mockReturnValue(1000 + LATE_HIDE_MS + 1);
+      act(() => { window.dispatchEvent(nativeEvent('keyboardDidHide')); });
+      expect(kbHeight()).toBe('0px');
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test('unmounting removes the listeners and the variable', () => {
@@ -94,14 +103,15 @@ describe('the CSS and the mount the lift depends on', () => {
     expect(block).toMatch(/padding-bottom:\s*var\(--kb-inset,\s*0px\);/);
   });
 
-  test('the signed-in shell mounts the hook once, unconditionally', () => {
+  test('the app mounts the hook once, unconditionally, signed in or not', () => {
     expect(APP).toMatch(/^import useKeyboardInset from '\.\/hooks\/useKeyboardInset';/m);
-    const inner = APP.indexOf('const FlockAppInner = ');
+    const root = APP.indexOf('const FlockApp = ');
     const call = APP.indexOf('useKeyboardInset();');
-    expect(call).toBeGreaterThan(inner);
+    expect(root).toBeGreaterThan(-1);
+    expect(call).toBeGreaterThan(root);
     expect(APP.indexOf('useKeyboardInset();', call + 1)).toBe(-1);
     // Before the first early return of the component, so no path skips it.
-    const firstReturn = APP.indexOf('\n  if (', inner);
+    const firstReturn = APP.indexOf('\n  if (', root);
     expect(firstReturn === -1 || call < firstReturn).toBe(true);
   });
 
