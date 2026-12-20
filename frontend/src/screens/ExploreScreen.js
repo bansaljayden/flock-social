@@ -476,7 +476,9 @@ export default function ExploreScreen({
               {/* A failed search, said in the server's own words, rather than as
                   "No users found" over a lookup that never completed. */}
               {!connectSearching && connectSearchError && (
-                <BirdNote layout="row" size={48} role="status" body={connectSearchError} style={{ padding: '16px 8px' }} />
+                <BirdNote layout="row" size={48} role="status" body={connectSearchError} style={{ padding: '16px 8px' }} action={searchRetryHelps(connectSearchError) ? (
+                  <button type="button" className="hit44" onClick={() => handleConnectSearch(connectSearch)} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+                ) : null} />
               )}
 
               {!connectSearching && !connectSearchError && connectSearch.trim().length >= 1 && connectResults.length === 0 && (

@@ -1,7 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { render, screen, fireEvent, within } = require('@testing-library/react');
+const { render, screen, fireEvent, within, waitFor } = require('@testing-library/react');
+
+const mockPhotoAnswers = { queue: [], asked: [], next(kind, a) { this.asked.push([kind, ...a]); return this.queue.length ? this.queue.shift()() : new Promise(() => {}); } };
 
 // Both screens import these at module scope; none is under test, and all of
 // them reach the network, the socket or the push plugin.
@@ -13,9 +15,9 @@ jest.mock('../services/api', () => ({
   createBillSplit: jest.fn(),
   createFlockInviteLink: jest.fn(),
   getBillSplit: jest.fn(),
-  // Never answers: the viewers stay in their loading state for the test.
-  getFlockMessageImage: () => new Promise(() => {}),
-  getDmMessageImage: () => new Promise(() => {}),
+  // Never answers unless a test says otherwise: the viewers stay in their loading state.
+  getFlockMessageImage: (...a) => mockPhotoAnswers.next('flock', a),
+  getDmMessageImage: (...a) => mockPhotoAnswers.next('dm', a),
   getPaymentLinks: jest.fn(),
   ghostCommit: jest.fn(),
   lockBudget: jest.fn(),
@@ -456,6 +458,32 @@ describe('the photo viewers', () => {
     expect(within(viewer).getByRole('status').textContent).toBe('Loading the full photo');
     expectLineBesideBusyPicture(viewer, shown[0]);
     expectNoSpinnerOrLoadingText(container);
+  });
+
+  const dmRow = { id: 88, sender_id: 7, recipient_id: 1, sender_name: 'Sam Diaz', message_type: 'image', thumb_url: THUMB, image_url: null, content: '', created_at: '2026-10-30T20:00:00Z' };
+  const viewers = [
+    ['the flock chat', () => React.createElement(ChatDetail, chatProps({ flock: { messages: [photoRow] } })), 41],
+    ['the DM thread', () => React.createElement(DmDetail, dmProps({ selectedDm: { ...DM, messages: [dmRow] } })), 88],
+  ];
+
+  test.each(viewers)('%s: a photo that did not load can be asked for again', async (_, screenOf, id) => {
+    mockPhotoAnswers.asked = [];
+    mockPhotoAnswers.queue = [() => Promise.reject(Object.assign(new Error('dropped'), { isNetworkError: true })), () => Promise.resolve({ image: 'data:image/jpeg;base64,QUJD' })];
+    render(screenOf());
+    fireEvent.click(screen.getByRole('button', { name: /^Open the photo/ }));
+    expect(await screen.findByText("Couldn't load the full photo.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByAltText('Full size').getAttribute('src')).toBe('data:image/jpeg;base64,QUJD'));
+    expect(mockPhotoAnswers.asked).toHaveLength(2);
+    expect(mockPhotoAnswers.asked.every((a) => a[a.length - 1] === id)).toBe(true);
+  });
+
+  test.each(viewers)('%s: one that was taken down says so, with nothing to tap that could not work', async (_, screenOf) => {
+    mockPhotoAnswers.queue = [() => Promise.reject(Object.assign(new Error('Photo not found'), { status: 404 }))];
+    render(screenOf());
+    fireEvent.click(screen.getByRole('button', { name: /^Open the photo/ }));
+    expect(await screen.findByText("This photo isn't available anymore.")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   test('with no thumbnail in hand the wait is a photo-sized block in the dark tone, and a failure still says what went wrong', () => {

@@ -30,6 +30,7 @@ import { SkeletonBlock } from '../components/ui/Skeleton';
 // button that takes a list row's photo to the venue sheet that credits it.
 import { GoogleMapsMark, ThumbToSheet } from '../components/ui/GoogleCredit';
 import { initialOf } from '../lib/initialOf';
+import { photoFailure } from '../lib/fullPhoto';
 
 /* The stream is the chat module's now, and this is the first screen wired to it. */
 
@@ -238,7 +239,7 @@ export default function DmDetail({
     setImageViewer({ loading: true, id: m.id, thumb: m.thumb_url || m.thumb || null });
     getDmMessageImage(m.id)
       .then((d) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? { src: d.image } : prev)))
-      .catch(() => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? { error: "Couldn't load the full photo. Try again." } : prev)));
+      .catch((err) => setImageViewer((prev) => (prev && prev.loading && prev.id === m.id ? photoFailure(err, m) : prev)));
   };
 
   const [connectionState, setConnectionState] = React.useState(readConnection);
@@ -979,7 +980,12 @@ export default function DmDetail({
           {imageViewer.src ? (
             <img src={imageViewer.src} alt="Full size" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 'var(--r-sm)' }} />
           ) : imageViewer.error ? (
-            <p role="status" style={{ color: 'white', fontSize: 'var(--t-body)', textAlign: 'center' }}>{imageViewer.error}</p>
+            <div style={{ textAlign: 'center' }}>
+              <p role="status" style={{ color: 'white', fontSize: 'var(--t-body)', margin: 0 }}>{imageViewer.error}</p>
+              {imageViewer.retry && (
+                <button type="button" className="hit44" onClick={() => openImageViewer(imageViewer.retry)} style={{ marginTop: '14px', minHeight: '44px', padding: '8px 16px', borderRadius: 'var(--r-sm)', border: '1px solid rgba(255,255,255,0.5)', background: 'transparent', color: 'white', fontSize: 'var(--t-label)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+              )}
+            </div>
           ) : (
             /* While the original is fetched, the row's own thumbnail, as in ChatDetail's
                viewer, which says why, with the sentence beside the busy picture as it is

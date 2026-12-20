@@ -405,6 +405,7 @@ export default function VenueDashboard({
   renderVenueTime,
   replyText,
   replyingToReview,
+  retryOwnerTableSettings,
   retryVenueIntel,
   retryVenueProfile,
   savingVenueIntake,
@@ -2073,7 +2074,10 @@ export default function VenueDashboard({
                     <div aria-hidden="true" data-testid="tables-settings-loading" className="skeleton" style={{ height: '44px', borderRadius: 'var(--r-sm)' }} />
                   )}
                   {ownerTableSettings === null && (
-                    <p style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Couldn't load whether your tables show in the Flock app. Open Settings again to retry.</p>
+                    <div>
+                      <p role="status" style={{ fontSize: 'var(--t-meta)', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 }}>Couldn't load whether your tables show in the Flock app.</p>
+                      <button type="button" className="hit44" onClick={retryOwnerTableSettings} style={{ marginTop: '8px', minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+                    </div>
                   )}
                   {ownerTableSettings && (
                   <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>

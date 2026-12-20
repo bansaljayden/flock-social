@@ -8,6 +8,7 @@ import InviteFriendButton from './ui/InviteFriendButton';
 import { BirdieStill, BirdNote, WARM_BIRD } from './ui/BirdieBird';
 import { SkeletonRow, SkeletonStatus } from './ui/Skeleton';
 import { initialOf } from '../lib/initialOf';
+import { searchRetryHelps } from '../lib/searchRetry';
 
 const NewDmModal = ({
   DialogBehavior,
@@ -59,7 +60,9 @@ const NewDmModal = ({
             {/* A failed search, in the server's own words, rather than "No users found"
                 drawn over a lookup that never completed. */}
             {!dmModalSearching && dmSearchError && dmSearchText.trim() && (
-              <BirdNote layout="row" size={48} role="status" body={dmSearchError} style={{ padding: '16px 12px' }} />
+              <BirdNote layout="row" size={48} role="status" body={dmSearchError} style={{ padding: '16px 12px' }} action={searchRetryHelps(dmSearchError) ? (
+                <button type="button" className="hit44" onClick={() => handleDmSearch(dmSearchText)} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-mid)', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--t-meta)', fontWeight: '600', cursor: 'pointer' }}>Try again</button>
+              ) : null} />
             )}
             {!dmModalSearching && !dmSearchError && usersToShow.length === 0 && dmSearchText.trim() && (
               <BirdNote size={64} title={`No users found for "${dmSearchText}"`} body="Not on Flock yet? Send them your code." action={<InviteFriendButton colors={colors} onClick={inviteFromSearch} waiting={inviteWaiting} />} style={{ padding: '20px 12px 12px' }} />
